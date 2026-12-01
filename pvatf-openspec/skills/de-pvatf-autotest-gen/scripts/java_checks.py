@@ -72,6 +72,8 @@ def scan_items(lines, checks):
             if re.search(pattern, line, re.ASCII):
                 if rule == "MR-49" and re.search(r"static (final )?class [A-Za-z]*Builder\b", line):
                     continue
+                if rule == "MR-15" and re.match(r"\s*@(Link|TmsLink|Issue)\s*\(", line):
+                    continue  # ссылка allure на ТК или задачу - не адрес стенда и не секрет
                 if rule == "MR-53" and not re.search(r"(?i)contains\(", line + (lines[number - 2] if number > 1 else "")):
                     continue  # формат до минуты без сравнения «содержит» - не находка
                 found.append((rule, number, message, line.strip()[:140]))

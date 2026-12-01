@@ -20,7 +20,9 @@ from pathlib import Path
 
 OPENSPEC = Path("openspec")
 LEGACY = Path(".gigacode") / "data"
-SCHEMA = {"autotest": "pvatf-autotests"}  # остальные виды - pvatf-work
+SCHEMA = {"autotest": "pvatf-autotests", "autotest-class": "pvatf-autotests"}  # остальные виды - pvatf-work
+CLASS = "autotest-class"  # изменение на весь старый тест-класс; тест класса - каталог tests/<ключ>/ внутри него
+TESTS_HEAD = "| № | Метод | Ключ | Вид | Состояние |"
 
 
 def on():
@@ -52,7 +54,9 @@ def meta(folder):
 
 
 def changes(kind=None):
-    """Активные изменения набора (не архив): [(каталог, meta)], по имени."""
+    """Активные изменения набора (не архив): [(каталог, meta)], по имени. Вид autotest - вместе с тестами классов."""
+    if kind == "autotest":
+        return with_tests(changes())
     base = OPENSPEC / "changes"
     result = []
     for folder in sorted(base.iterdir()) if base.is_dir() else []:
@@ -61,6 +65,31 @@ def changes(kind=None):
         m = meta(folder)
         if m.get("x-pvatf-kind") and (kind is None or m["x-pvatf-kind"] == kind):
             result.append((folder, m))
+    return result
+
+
+def archived(kind=None):
+    """Изменения набора в openspec/changes/archive/: [(каталог, meta)], по имени (новые - последними).
+    Вид autotest - вместе с тестами классов."""
+    if kind == "autotest":
+        return with_tests(archived())
+    base = OPENSPEC / "changes" / "archive"
+    result = []
+    for folder in sorted(base.iterdir()) if base.is_dir() else []:
+        m = meta(folder) if folder.is_dir() else {}
+        if m.get("x-pvatf-kind") and (kind is None or m["x-pvatf-kind"] == kind):
+            result.append((folder, m))
+    return result
+
+
+def with_tests(found):
+    """К изменениям «автотест» - тесты внутри изменений «весь класс» (tests/<ключ>/)."""
+    result = [x for x in found if x[1].get("x-pvatf-kind") == "autotest"]
+    for folder, m in found:
+        if m.get("x-pvatf-kind") == CLASS:
+            base = folder / "tests"
+            units = sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+            result += [(u, meta(u)) for u in units if meta(u).get("x-pvatf-kind") == "autotest"]
     return result
 
 
@@ -76,7 +105,7 @@ def find_change(kind, obj=None):
 
 
 def change_name(kind, obj, task=""):
-    if kind == "de-pvatf-autotest-review":
+    if kind in ("de-pvatf-autotest-review", CLASS):
         obj = Path(obj).stem
     slug = re.sub(r"[^a-z0-9]+", "-", str(obj).lower()).strip("-")
     if not slug and str(obj).strip() not in ("", "-"):
@@ -91,12 +120,61 @@ def ensure_change(kind, obj="-", task=""):
     if found:
         return found
     folder = OPENSPEC / "changes" / change_name(kind, obj, task)
+    if meta(folder):  # имя занято другой работой: классы с одним именем из разных пакетов
+        folder = folder.with_name(folder.name + "-" + __import__("hashlib").sha256(str(obj).encode("utf-8")).hexdigest()[:6])
+    return new_folder(folder, kind, obj)
+
+
+def new_folder(folder, kind, obj):
     folder.mkdir(parents=True, exist_ok=True)
     lines = ["schema: " + SCHEMA.get(kind, "pvatf-work"), "created: " + date.today().isoformat(),
              "skip_specs: true", 'x-pvatf-kind: "' + kind + '"']
     lines.append(('x-pvatf-tc: "' if kind == "autotest" else 'x-pvatf-object: "') + str(obj).replace('"', "") + '"')
     (folder / ".openspec.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return folder
+
+
+# ---------- весь старый тест-класс ----------
+
+def work_name(folder):
+    """Имя работы для команд: имя изменения или «<изменение>/tests/<ключ>» у теста класса."""
+    folder = Path(folder)
+    return folder.parent.parent.name + "/tests/" + folder.name if in_class(folder) else folder.name
+
+
+def in_class(folder):
+    """Каталог - тест внутри изменения «весь класс»."""
+    folder = Path(folder)
+    return folder.parent.name == "tests" and meta(folder.parent.parent).get("x-pvatf-kind") == CLASS
+
+
+def class_of(key):
+    """Изменение «весь класс», в котором лежит тест этого ключа, или None."""
+    folder = find_change("autotest", key) if on() else None
+    return folder.parent.parent if folder and in_class(folder) else None
+
+
+def class_tests(root):
+    """Тесты изменения «весь класс» по порядку старого файла (outputs/TESTS.md): [dict(n, method, key, mark, state)]."""
+    rows = []
+    try:
+        text = (Path(root) / "outputs" / "TESTS.md").read_text(encoding="utf-8")
+    except OSError:
+        return rows
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().split("|")[1:-1]]
+        if len(cells) == 5 and cells[0].isdigit():
+            rows.append(dict(zip(("n", "method", "key", "mark", "state"), cells)))
+    return rows
+
+
+def peers(key, earlier=False):
+    """Ключи других тестов того же класса (без исключённых). earlier - только те, что стоят раньше."""
+    root = class_of(key)
+    rows = class_tests(root) if root else []
+    place = next((i for i, r in enumerate(rows) if r["key"] == key), len(rows))
+    return [r["key"] for i, r in enumerate(rows) if r["key"] not in ("-", key) and not r["state"].startswith("исключён")
+            and (i < place or not earlier)]
 
 
 # ---------- автотест по ТК ----------
@@ -129,7 +207,7 @@ def next_no_tc_key():
     used = list(autotest_keys())
     if on():
         used += [m.get("x-pvatf-tc", "") for f, m in changes("autotest")]
-        used += [meta(f).get("x-pvatf-tc", "") for f in (OPENSPEC / "changes" / "archive").glob("*") if f.is_dir()]
+        used += [m.get("x-pvatf-tc", "") for f, m in archived("autotest")]
     numbers = [int(k.split("-")[1]) for k in used if re.fullmatch(r"NOTC-[0-9]+", k or "")]
     return "NOTC-" + str(max(numbers, default=0) + 1)
 

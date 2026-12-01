@@ -139,11 +139,11 @@ def cmd_proposal(args):
         return 2
     tc = read(root / "outputs" / "TC.md")
     if not tc and key.startswith("NOTC-"):
-        out("НУЖНО: ТК нет - нужен файл (лог, Allure, код теста) и имя тест-класса: спроси одной строкой «Имя тест-класса?"
-            " Латиницей, окончание Test», потом tc_convert.py <файл> --key " + key + " --class <Имя>Test; потом снова")
+        out("НУЖНО: ТК нет, служебный ключ " + key + " - лог или Allure: спроси одной строкой «Имя"
+            " тест-класса? Латиницей, окончание Test», потом tc_convert.py <файл> --key " + key + " --class <Имя>Test; потом снова")
         return 1
     if not tc:
-        out("НУЖНО: тест-кейс " + key + " не загружен - шаг 1 скилла de-pvatf-autotest-plan: человек дал файл (ТК, лог, Allure, код теста)"
+        out("НУЖНО: тест-кейс " + key + " не загружен (скилл de-pvatf-autotest-plan, references/source.md): человек дал файл (ТК, лог, Allure, код теста)"
             " -> tc_convert.py <этот файл> --key " + key + "; дал только ключ -> ТК из TMS по ключу (MCP) -> tc_convert.py; потом снова")
         return 1
     import tc_plan
@@ -161,7 +161,9 @@ def cmd_proposal(args):
                 if re.match(r"^\|\s*TC-\d+", l) and l.strip().strip("|").split("|")[-1].strip() != "да"]  # блокирующие - не допущения
     text = ["# Proposal: " + name, "",
             "## Зачем",
-            ("Автоматизировать проверку «" + title + "» - ТК в TMS ещё нет, служебный ключ " + key + "." if no_tc
+            ("Перенести старый тест `" + field(tc, "Файл источника") + "` на фрейм. Источник шагов - код теста, ключ работы " + key + "."
+             if field(tc, "Источник") == "code" else
+             "Автоматизировать проверку «" + title + "» - ТК в TMS ещё нет, служебный ключ " + key + "." if no_tc
              else "Автоматизировать тест-кейс " + key + " «" + title + "».")
             + (" Цель ТК: " + field(tc, "Цель") + "." if field(tc, "Цель") not in ("-", "") else ""), "",
             "## Тест-кейс",
@@ -184,7 +186,7 @@ def cmd_proposal(args):
              "1. Каждый шаг ТК 1-" + str(len(steps)) + " - шаг теста с комментарием `// Шаг <n>: <действие>`; служебные шаги"
              " (design.md, раздел 2, тип SERVICE) - без кода.",
              "2. Каждый ожидаемый результат - проверка в коде по design.md, раздел 13; ожидаемые значения - константы тест-класса.",
-             "3. " + ("Без `@TmsLink`: ТК нет, ключ служебный." if no_tc else "`@TmsLink(\"" + key + "\")` на тест-методе."),
+             "3. " + ("`@TmsLink(\"" + tcc.tms_link(key) + "\")` на тест-методе." if tcc.tms_link(key) else "Без `@TmsLink`: ТК нет, ключ служебный."),
              "4. Компиляция тестов `" + (" ".join(project.get("compile_argv") or []) or project.get("compile_command") or "командой из ENV.json") + "` - без ошибок.",
              "5. `" + AT + " check " + key + "` - ИТОГ: находок 0.",
              "6. `" + AT + " run " + key + "` - РЕЗУЛЬТАТ: passed; тест запускается последней задачей, без вопроса человеку."
@@ -248,10 +250,12 @@ def cmd_design(args):
     if env.get("status", "failed") == "failed":
         codes = [x.get("code", "-") for x in env.get("problems", []) if x.get("severity") == "critical"]
         out("НУЖНО: окружение проекта не готово (" + ("нет ENV.json" if not env else "ENV.json failed: " + ", ".join(codes[:3]))
-            + ") - скилл de-pvatf-env-check, режим setup, потом снова")
+            + ") - скилл de-pvatf-env-check, режим "
+            + ("setup" if any(Path(n).is_file() for n in ("pom.xml", "build.gradle", "build.gradle.kts"))
+               else "init (файла сборки нет: сначала каркас проекта, потом setup)") + ", потом снова")
         return 1
     if "- Разбор агентом: нужен" in read(arts):
-        out("НУЖНО: разбор артефактов - шаг 1б скилла de-pvatf-autotest-plan: artifacts.py task " + key + " -> агент pvatf-artifacts"
+        out("НУЖНО: разбор артефактов - artifacts.py task " + key + " -> агент pvatf-artifacts"
             " -> artifacts.py merge " + key + ", потом снова")
         return 1
     changed = design.is_file() and tc_plan.tc_changed(read(design))
@@ -264,21 +268,27 @@ def cmd_design(args):
         if code != 0:
             return 1
         if any(l.startswith("ПРОВЕРИТЬ:") and "нет -" not in l for l in lines):
-            out("НУЖНО: шаг 5 скилла de-pvatf-autotest-plan - исправь в design.md только строки из ПРОВЕРИТЬ, потом снова")
+            out("НУЖНО: правка плана - " + tc_plan.SELF + " task " + key + " --steps -> агент pvatf-planner, потом снова")
             return 1
     # знакомство с технологиями ТК до разделов 11-14: обзор документации и образцы проекта-примера
     code, text = run_script("de-pvatf-autotest-plan", "intro.py", ["todo", key])
     out(*[l for l in text.splitlines() if l.startswith(("ДРАФТА НЕТ", "ПРОЕКТ", "НУЖНО", "ЗНАКОМСТВО", "ДАЛЬШЕ"))])
     if code == 1:
-        out("НУЖНО: шаг 4б скилла de-pvatf-autotest-plan - сделай строки НУЖНО знакомства по порядку, потом снова")
+        out("НУЖНО: выполни строки «НУЖНО: знакомство» по порядку, потом снова")
         return 1
     code, text = run_script("de-pvatf-autotest-plan", "tc_plan.py", ["validate", key])
-    edited = [l for l in text.splitlines() if l.startswith(("ПРАВКА ПЛАНА ПОСЛЕ ГЕНЕРАЦИИ", "ПОДТВЕРЖДЕНИЕ: нужно - план изменён"))]
     if code != 0:
         out(*[l for l in text.splitlines() if l.startswith(("ПРОБЛЕМА", "ИТОГ", "СБРОС"))])
+        problems = [l[len("ПРОБЛЕМА: "):] for l in text.splitlines() if l.startswith("ПРОБЛЕМА: ")]
         if "архитектура тестов не выбрана" in text:
-            out("НУЖНО: шаг 1в скилла de-pvatf-autotest-plan - спроси человека «steps или flow», ответ: " + tc_plan.SELF + " style " + key + " <steps|flow>")
-        out("НУЖНО: шаги 6-7 скилла de-pvatf-autotest-plan - исправь в design.md строки ПРОБЛЕМА, потом снова (не больше 3 кругов)")
+            out("НУЖНО: архитектура - спроси человека одной строкой «Как писать тесты: steps - классы шагов, или flow -"
+                " FlowRunner и классы-флоу?», ответ: " + tc_plan.SELF + " style " + key + " <steps|flow>, потом снова")
+        elif any(p.startswith(("package «", "test_file не лежит")) or "в пути «-»" in p for p in problems):
+            out("НУЖНО: пакет - " + tc_plan.SELF + " package " + key + " и команда из строки ДАЛЬШЕ, потом снова")
+        elif tc_plan.for_planner(problems):
+            out("НУЖНО: правка плана - " + tc_plan.SELF + " task " + key + " -> агент pvatf-planner, потом снова")
+        else:
+            out("НУЖНО: строки ПРОБЛЕМА выше - покажи человеку дословно и остановись")
         return 1
     code, env_out = run_script("de-pvatf-env-check", "env_tc.py", [key, "--no-compile"])
     if code != 0:
@@ -286,18 +296,12 @@ def cmd_design(args):
         out("НУЖНО: окружение под ТК не готово - скилл de-pvatf-env-check, режим setup " + key + ", потом снова")
         return 1
     head = front(read(design))
-    if not tc_plan.approved_ok(read(design)) and len(edited) == 2:
-        out(*edited)
-        out("НУЖНО: подтверждение плана - шаг 8 скилла de-pvatf-autotest-plan, вопрос из строки ПОДТВЕРЖДЕНИЕ дословно; «да» -> " + tc_plan.SELF + " approve "
-            + key + "; правки -> исправь строки, потом снова. Код не пишется до подтверждения")
-        return 1
-    if not tc_plan.approved_ok(read(design)):
-        out("НУЖНО: подтверждение плана - шаг 8 скилла de-pvatf-autotest-plan: покажи человеку разделы 11-16 design.md (файлы, методы"
-            " шагов, проверки, настройки, реализация по G - раздел 14а, привязка шагов к коду, планируемые изменения) и спроси «План верен? да / номер строки и как исправить»; «да» -> " + tc_plan.SELF + " approve "
-            + key + "; правки -> исправь строки, потом снова. Код не пишется до подтверждения")
+    need = tc_plan.plan_review.next_need(key)
+    if need:
+        out(need)
         return 1
     out("ИТОГ: design готов · plan_status " + head.get("plan_status", "-") + " · G " + str(len(gen_rows(read(design))))
-        + " · окружение готово", "ФАЙЛ: " + rel(design))
+        + " · план проверен · окружение готово", "ФАЙЛ: " + rel(design))
     return 0
 
 
@@ -359,8 +363,8 @@ def cmd_tasks(args):
         out("НУЖНО: design.md не готов (plan_status: " + front(plan).get("plan_status", "нет") + ") - сначала артефакт design")
         return 1
     import tc_plan
-    if not tc_plan.approved_ok(plan):
-        out("НУЖНО: план не подтверждён человеком или изменён после подтверждения - сначала артефакт design, шаг подтверждения")
+    if not tc_plan.plan_review.reviewed_ok(plan):
+        out("НУЖНО: эта версия плана не проверена - сначала артефакт design")
         return 1
     gens = gen_rows(plan)
     lines_of = plan.splitlines()
@@ -416,6 +420,11 @@ def cmd_tasks(args):
               " (design.md:" + str(test_line) + ")", ""]
     total = sum(1 for l in lines if l.startswith("- [ ]"))
     out("ИТОГ: tasks записан · групп " + str(n) + " · задач " + str(total), "ФАЙЛ: " + write(root / "tasks.md", "\n".join(lines)))
+    if not tc_plan.approved_ok(plan) and not pp.in_class(root) and not tc_plan.generation_started(key, plan) \
+            and tc_plan.queue_approved(key):
+        code, said = run_script("de-pvatf-autotest-plan", "tc_plan.py", ["approve", key])
+        if code == 0:  # очередь ТК: план первого подтвердил человек, этот сошёлся и проверен - подтверждается сам
+            out("ПОДТВЕРЖДЕНО АВТОМАТИЧЕСКИ: пункт очереди, план проверен; план первого теста очереди подтвердил человек")
     return sync(root)
 
 
@@ -547,6 +556,9 @@ def sync(root):
             line = ("- [x]" if hit else "- [ ]") + line[5:]
         lines.append(line)
     tasks.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if pp.in_class(root):
+        import os_class
+        os_class.refresh_tasks(root.parent.parent)  # общий список задач класса - из списков тестов
     out("СИНХРОНИЗАЦИЯ: tasks.md · отмечено сейчас " + str(marked) + (" · снято " + str(cleared) if cleared else ""))
     return 0
 
@@ -563,6 +575,9 @@ def main(argv):
     if not argv or argv[0] not in COMMANDS:
         out("Использование: os_artifacts.py new <ключ ТК> [--task <код>] | proposal | tc | design | tasks | sync <имя изменения>")
         return 2
+    if len(argv) > 1 and pp.meta(pp.OPENSPEC / "changes" / argv[1]).get("x-pvatf-kind") == pp.CLASS:
+        import os_class
+        return os_class.COMMANDS[argv[0]](pp.OPENSPEC / "changes" / argv[1])
     return COMMANDS[argv[0]](argv[1:])
 
 

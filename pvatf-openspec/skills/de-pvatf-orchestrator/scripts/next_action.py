@@ -31,7 +31,7 @@ KIT_MODE = "interactive"
 
 DATA = pp.root()
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst"]
+AGENT_NAMES = ["pvatf-artifacts", "pvatf-code-analyst", "pvatf-planner", "pvatf-plan-checker", "pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst"]
 BATCH_LIMIT = 5
 STATUSES = ["todo", "in-progress", "done", "blocked"]
 
@@ -401,14 +401,36 @@ def env(args):
 PLAN_STATUSES = ["draft", "planned", "generating", "assembled", "checked"]
 
 
+def foreign_why(foreign):
+    return ("проект не на фрейме PVATF: в сборке нет зависимостей фрейма (environment-junit5), а тест-классов "
+            + str(foreign[0]) + " на других инструментах (" + (", ".join(foreign[1]) or "не распознаны") + ")"
+            " - генерировать тест на фрейме в такой проект нельзя, сначала миграция")
+
+
+def openspec_autotest(args):
+    """Режим OpenSpec: следующий шаг автотеста решает только os_work.py next. Здесь - лишь какое изменение взять."""
+    want = args[1] if args[:1] == ["run"] and len(args) > 1 else args[0] if args else None
+    if want == "queue":
+        queue_next(explicit=True)
+    elif want and want != "run":
+        if Path(want).is_dir() and not any(Path(want).glob("*-result.json")):
+            say("очередь " + want, "каталог тест-кейсов - добавить в очередь (autotest_queue.py add " + want
+                + "), потом снова next_action.py autotest queue")
+        else:
+            say("openspec " + want, "os_work.py new autotest " + want + " (есть изменение - найдёт его), потом os_work.py next <имя изменения>")
+    elif not (queue.load() and queue_next(explicit=False)):
+        say("openspec", "os_work.py next - активное изменение или вопрос, какое продолжить")
+
+
 def autotest(args):
     """Генерация автотестов: сначала окружение, потом незаконченный план или новый тест-кейс.
     Аргумент - ключ ТК (CODE-T123) или путь к файлу ТК (новый тест-кейс)."""
     foreign = foreign_tests()
     if foreign:
-        say("нужна миграция", "проект не на фрейме PVATF: в сборке нет зависимостей фрейма (environment-junit5), а тест-классов "
-            + str(foreign[0]) + " на других инструментах (" + (", ".join(foreign[1]) or "не распознаны") + ")"
-            " - генерировать тест на фрейме в такой проект нельзя, сначала миграция")
+        say("нужна миграция", foreign_why(foreign))
+        return
+    if pp.on():
+        openspec_autotest(args)
         return
     state = env_state()
     if state is None or state.get("status") == "failed":
@@ -479,9 +501,11 @@ def queue_next(explicit):
     where = "пункт %s из %d (%s)" % (item["n"], len(rows), queue.summary(rows))
     if pp.on():  # режим OpenSpec: каждый пункт очереди - своё изменение со всеми артефактами и архивом
         obj = item["key"] if item["key"] != "-" else item["source"]
-        say("openspec " + obj, "очередь, " + where + " - os_work.py new autotest " + obj + ", потом os_work.py next <имя"
-            " изменения> (Шаг 0, пункт 2) до архива")
-        print("ЗАМЕТКА: очередь ТК - после архива скажи: «Откройте новый чат и напишите: /opsx-de-pvatf продолжи очередь»")
+        every = " --all" if queue.cs.is_code(obj) else ""  # файл старого класса - все его тесты одним изменением
+        say("openspec " + obj, "очередь, " + where + " - os_work.py new autotest " + obj + every + ", потом os_work.py next <имя"
+            " изменения> (references/work.md) до архива")
+        print("ЗАМЕТКА: очередь ТК - весь пункт и следующие идут в этом же чате: после архива - строка ДАЛЬШЕ архива."
+              " Состояние в файлах: после сжатия контекста перечитай SKILL.md de-pvatf-orchestrator и снова next_action.py autotest queue")
         return True
     if item["key"] == "-":
         say("de-pvatf-autotest-plan " + item["source"], "очередь, " + where + " - новый тест-кейс из артефакта, разбор, проверка, план")
@@ -494,7 +518,8 @@ def queue_next(explicit):
         else:
             action, why = "de-pvatf-autotest-plan " + item["key"], "загрузить ТК из Zephyr по ключу, потом разбор, проверка, план"
         say(action, "очередь, " + where + " - " + why)
-    print("ЗАМЕТКА: очередь ТК - после итога скажи: «Откройте новый чат и напишите: /opsx-de-pvatf продолжи очередь»")
+    print("ЗАМЕТКА: очередь ТК - после итога пункта сразу next_action.py autotest queue в этом же чате (следующий пункт)."
+          " После сжатия контекста перечитай SKILL.md de-pvatf-orchestrator")
     return True
 
 
@@ -572,7 +597,7 @@ def autotest_step(tc, status, tc_status):
         return ("de-pvatf-autotest-plan " + tc, "plan_status: " + status + " - план не утверждён, достроить и проверить")
     plan_text = read(pp.plan_file(tc, create=False)) or ""
     if status in ("planned", "generating") and not plan_approved(plan_text):
-        return ("de-pvatf-autotest-plan " + tc, "план сошёлся, но не подтверждён человеком - шаг 8 de-pvatf-autotest-plan: показать разделы 11-16,"
+        return ("de-pvatf-autotest-plan " + tc, "план сошёлся, но не подтверждён человеком - раздел «Подтверждение» references/plan.md скилла de-pvatf-autotest-plan: показать разделы 11-16,"
                 " после «да» tc_plan.py approve " + tc)
     if status in ("planned", "generating") and not env_tc_ready(tc):
         return ("env-setup " + tc, "окружение под ТК не готово (нет " + str(pp.autotest_dir(tc, create=False) / "ENV-TC.md").replace("\\", "/")

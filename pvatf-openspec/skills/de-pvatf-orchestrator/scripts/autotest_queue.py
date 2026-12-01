@@ -2,8 +2,8 @@
 """Очередь генерации автотестов по нескольким тест-кейсам (скилл de-pvatf-orchestrator). Запуск из корня проекта:
 
   python3 <каталог скилла>/scripts/autotest_queue.py add <каталог | файл со списком ключей | ключ ...> [--all] - добавить в очередь
-      --all: файл теста (.java .kt) с несколькими тест-методами - пункт на каждый метод («файл#метод»), по порядку
-      в файле: первый тест строит общий код (флоу, шаги), следующие его дополняют
+      --all: файл теста (.java .kt) с несколькими тест-методами. Обычный режим - пункт на каждый метод
+      («файл#метод»). OpenSpec - один пункт: все тесты класса ведёт одно изменение (os_work.py new autotest <файл> --all)
   python3 <каталог скилла>/scripts/autotest_queue.py status                - сводка очереди
   python3 <каталог скилла>/scripts/autotest_queue.py skip <№ | ключ> <причина> - пропустить пункт (решил человек)
   python3 <каталог скилла>/scripts/autotest_queue.py block <№ | ключ> <причина> - разбор ТК не удался (ошибка de-pvatf-autotest-plan)
@@ -11,7 +11,7 @@
 
 Очередь - .gigacode/data/autotest/QUEUE.md, таблица «№ | Источник | Ключ | Статус | Примечание».
 Статус пункта скрипт сам выводит из файлов генерации (.gigacode/data/autotest/<ключ>/):
-todo - не начат, in-progress - есть TC.md или PLAN.md, done - plan_status checked, blocked - проверка ТК FAIL
+todo - не начат, in-progress - есть TC.md или PLAN.md, done - plan_status checked или изменение в архиве OpenSpec, blocked - проверка ТК FAIL
 или разбор не удался (команда block, примечание «разбор: ...»), skipped - пропущен человеком. Ключ у файла ТК находится по строке
 «Файл источника» в TC.md (её пишет tc_convert.py).
 Каталог: каждый файл .md .xml .json .log .txt .java .kt - один пункт; каталог с *-result.json (Allure) -
@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pvatf_paths as pp  # noqa: E402 - копия shared/scripts
+import code_source as cs  # noqa: E402 - копия shared/scripts
 
 QUEUE = pp.env_dir() / "QUEUE.md"
 KEY = re.compile(r"[A-Z][A-Z0-9]*-T[0-9]+")
@@ -71,8 +72,10 @@ def load():
 
 def save(rows):
     QUEUE.parent.mkdir(parents=True, exist_ok=True)
-    created = head_of(read(QUEUE)).get("created") or date.today().isoformat()
-    out = ["---", "created: " + created, "---", "", "# Очередь генерации автотестов", "",
+    head = head_of(read(QUEUE))
+    created = head.get("created") or date.today().isoformat()
+    first = ["approved_first: " + head["approved_first"]] if head.get("approved_first") else []  # пишет tc_plan.py approve
+    out = ["---", "created: " + created] + first + ["---", "", "# Очередь генерации автотестов", "",
            "Статусы выводит скрипт из файлов генерации; руками меняется только skipped (команда skip).", "",
            HEADER, "|---|----------|------|--------|------------|"]
     for r in rows:
@@ -81,12 +84,37 @@ def save(rows):
 
 
 def origins():
-    """Файл источника из TC.md -> ключ ТК."""
+    """Файл источника из TC.md -> ключ ТК. Активное изменение важнее архивного."""
+    found = links([(m.get("x-pvatf-tc", ""), f / "outputs" / "TC.md") for f, m in archived_autotests()])
+    found.update(active_origins())
+    return found
+
+
+def active_origins():
+    """То же, но только работы, которые ещё не в архиве."""
+    return links([(key, pp.autotest_dir(key, create=False) / "TC.md") for key in pp.autotest_keys()])
+
+
+def links(tc_files):
     found = {}
-    for key in pp.autotest_keys():
-        m = re.search(r"(?m)^- Файл источника:\s*(.+?)\s*$", read(pp.autotest_dir(key, create=False) / "TC.md"))
-        if m and m.group(1) != "-":
+    for key, tc in tc_files:
+        m = re.search(r"(?m)^- Файл источника:\s*(.+?)\s*$", read(tc))
+        if key and m and m.group(1) != "-":
             found[norm(m.group(1))] = key
+    return found
+
+
+def archived_autotests():
+    """Изменения автотестов в архиве OpenSpec (openspec/changes/archive/). Обычный режим - пусто."""
+    return pp.archived("autotest") if pp.on() else []
+
+
+def archived_key(key):
+    """Архивное изменение ключа ТК с планом: (каталог, шапка плана) или None. Последнее по имени (дата в имени)."""
+    found = None
+    for folder, m in archived_autotests():
+        if pp.same(m.get("x-pvatf-tc", ""), key) and (folder / "design.md").is_file():
+            found = (folder, head_of(read(folder / "design.md")))
     return found
 
 
@@ -94,11 +122,17 @@ def state_of(key):
     """Статус и примечание пункта по файлам генерации ключа."""
     folder = pp.autotest_dir(key, create=False)
     head = head_of(read(pp.plan_file(key, create=False)))
+    old = archived_key(key) if not folder.is_dir() else None
+    if old:  # изменение заархивировано (os_work.py archive): тест готов, очередь идёт дальше
+        run = old[1].get("run_status", "")
+        return "done", "архив " + old[0].name + ("; запуск: " + run if run else "")
     check = read(folder / "TC-CHECK.md")
     if head.get("tc_status") == "FAIL" or re.search(r"(?m)^\W*СТАТУС:\s*FAIL", check):
         return "blocked", "проверка ТК FAIL - нужен исправленный ТК (TC-CHECK.md)"
     if head.get("plan_status") == "checked":
         run = head.get("run_status", "")
+        if pp.on():  # OpenSpec: пункт готов только после архива - до него os_work.py next ведёт запуск, итог и вопросы
+            return "in-progress", "код проверен, изменение не в архиве; запуск: " + (run or "не было")
         return "done", ("запуск: " + run) if run else "-"
     if head:
         return "in-progress", "plan_status: " + head.get("plan_status", "-")
@@ -107,14 +141,29 @@ def state_of(key):
     return "todo", "-"
 
 
+def class_state(source):
+    """Пункт - старый класс целиком (OpenSpec): (статус, примечание) изменения на весь класс или None."""
+    if not pp.on() or not cs.is_code(source):
+        return None
+    root = pp.find_change(pp.CLASS, source)
+    if root:
+        return "in-progress", "весь класс, изменение " + root.name
+    old = [f for f, m in pp.archived(pp.CLASS) if pp.same(m.get("x-pvatf-object", "-"), source)]
+    return ("done", "архив " + old[-1].name) if old else None
+
+
 def sync(rows):
     """Ключи у файлов ТК и статусы - из файлов генерации. skipped не трогает."""
-    links = origins()
+    known = origins()
     for r in rows:
         if r["status"] == "skipped":
             continue
-        if r["key"] == "-" and norm(r["source"]) in links:
-            r["key"] = links[norm(r["source"])]
+        whole = class_state(r["source"])
+        if whole:
+            r["status"], r["note"] = whole
+            continue
+        if r["key"] == "-" and norm(r["source"]) in known:
+            r["key"] = known[norm(r["source"])]
         if r["key"] != "-":
             status, note = state_of(r["key"])
             if not (status == "todo" and r["status"] == "blocked" and r["note"].startswith("разбор:")):
@@ -163,22 +212,16 @@ def keys_or_file(path):
     return [norm(path)]
 
 
-TEST_ANN = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b")
-METHOD = re.compile(r"\b(?:void|fun)\s+(\w+)\s*\(")
-
-
 def test_methods(path):
-    """Тест-методы файла .java / .kt по порядку: имя метода после аннотации @Test (и её видов)."""
-    text, names = read(path), []
-    for m in TEST_ANN.finditer(text):
-        method = METHOD.search(text, m.end())
-        if method and method.group(1) not in names:
-            names.append(method.group(1))
-    return names
+    """Тест-методы файла .java / .kt по порядку. Закомментированные тесты и обычные методы не входят."""
+    return list(dict.fromkeys(m["name"] for m in cs.tests(path)))
 
 
 def split_tests(items):
-    """--all: файл теста с несколькими тест-методами -> пункты «файл#метод»."""
+    """--all: файл теста с несколькими тест-методами -> пункты «файл#метод». OpenSpec: файл - один пункт, это
+    изменение на весь класс, все его тесты планируются вместе."""
+    if pp.on():
+        return items
     out = []
     for item in items:
         names = test_methods(item) if Path(item).suffix.lower() in (".java", ".kt") and Path(item).is_file() else []

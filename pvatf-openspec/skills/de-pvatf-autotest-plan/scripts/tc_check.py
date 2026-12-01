@@ -152,6 +152,9 @@ def main(args):
         if scores[name] < 60:
             critical = True
             findings.append(("TC-13", "оценки", name + " = " + str(scores[name]) + " < 60", True))
+    if source == "code":  # старый тест уже работает, автора ТК нет: останавливает только пустой разбор
+        findings = [(rule, where, what, crit and rule == "TC-0") for rule, where, what, crit in findings]
+        critical = any(f[3] for f in findings)
     avg = sum(scores.values()) // len(scores)
     status = "FAIL" if critical else ("PASS" if avg >= 80 and not any(f[0] in ("TC-1", "TC-14", "TC-15") for f in findings) else "WARNING")
     lines = ["# Проверка тест-кейса " + tc["key"], "",

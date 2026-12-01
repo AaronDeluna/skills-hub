@@ -70,6 +70,14 @@ def service_reason(text):
     return ""
 
 
+def tms_link(key):
+    """Значение @TmsLink теста: из кода старого теста дословно, иначе ключ ТК. Ключ служебный, ссылки нет - пусто."""
+    path = pp.autotest_dir(key, create=False) / "TC.md"
+    source = path.read_text(encoding="utf-8") if path.is_file() else ""
+    link = re.search(r"(?m)^- Ссылка ТК:\s*(.+?)\s*$", source)
+    return link.group(1) if link else "" if key.startswith("NOTC-") else key
+
+
 def lower(value):
     return " " + value.lower().replace("<br>", " ") + " "
 

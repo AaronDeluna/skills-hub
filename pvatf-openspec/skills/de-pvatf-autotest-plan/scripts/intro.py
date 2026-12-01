@@ -86,9 +86,9 @@ def save_ledger(data):
 
 
 def topics():
-    """Метка -> (раздел документации, якорь) из таблицы правила 3 references/autotest-rules.md."""
+    """Метка -> (раздел документации, якорь) из таблицы «Технологии» references/docs-questions.md."""
     try:
-        text = (SKILL / "references" / "autotest-rules.md").read_text(encoding="utf-8")
+        text = (SKILL / "references" / "docs-questions.md").read_text(encoding="utf-8")
     except OSError:
         return {}
     found = {}
@@ -398,7 +398,7 @@ def cmd_todo(key):
             print("ПРОЕКТ: " + label + " - в проекте уже свои классы на фрейме (" + ", ".join(own[label][:5]) + "): образцы"
                   " драфта не нужны, раскладка кода (классы шагов, методы, проверки) - как в этих классах; документация - да")
         if label not in info:
-            done.append(label + " (нет в таблице правила 3 - знакомства нет)")
+            done.append(label + " (нет в таблице «Технологии» - знакомства нет)")
             continue
         docs_left = not has_overview(label) and data["docs"].get(label, 0) < TRIES
         examples_left = (label not in own and draft != "-" and check_examples(label)
@@ -443,7 +443,7 @@ def dictionary(label):
 def cmd_docs_task(label):
     info = topics().get(label)
     if not info:
-        print("НЕТ МЕТКИ: " + label + " - нет в таблице правила 3 references/autotest-rules.md")
+        print("НЕТ МЕТКИ: " + label + " - нет в таблице «Технологии» references/docs-questions.md")
         return 2
     data = load_ledger()
     data["docs"][label] = data["docs"].get(label, 0) + 1
@@ -481,7 +481,7 @@ def overview_line(label):
 def cmd_collect_task(key, label):
     info = topics().get(label)
     if not info:
-        print("НЕТ МЕТКИ: " + label + " - нет в таблице правила 3 references/autotest-rules.md")
+        print("НЕТ МЕТКИ: " + label + " - нет в таблице «Технологии» references/docs-questions.md")
         return 2
     data = load_ledger()
     batch = pending_needs(key, label, data)[:5]
@@ -516,7 +516,7 @@ def cmd_collect_task(key, label):
 def cmd_examples_task(label):
     info = topics().get(label)
     if not info:
-        print("НЕТ МЕТКИ: " + label + " - нет в таблице правила 3 references/autotest-rules.md")
+        print("НЕТ МЕТКИ: " + label + " - нет в таблице «Технологии» references/docs-questions.md")
         return 2
     draft = draft_path()
     if draft == "-":

@@ -55,7 +55,7 @@ gigacode
 openspec --version
 openspec schema validate pvatf-autotests
 openspec schema validate pvatf-work
-ls .gigacode/skills/de-pvatf-orchestrator/SKILL.md .gigacode/agents/pvatf-generator.md .gigacode/agents/pvatf-artifacts.md
+ls .gigacode/skills/de-pvatf-orchestrator/SKILL.md .gigacode/agents/pvatf-generator.md .gigacode/agents/pvatf-artifacts.md .gigacode/agents/pvatf-planner.md .gigacode/agents/pvatf-code-analyst.md .gigacode/agents/pvatf-plan-checker.md
 python3 .gigacode/skills/de-pvatf-orchestrator/scripts/os_work.py next
 ```
 Последняя команда печатает `ИЗМЕНЕНИЯ: нет` и `ДЕЙСТВИЕ: создай изменение ...` - всё стоит.
@@ -67,6 +67,7 @@ python3 .gigacode/skills/de-pvatf-orchestrator/scripts/os_work.py next
 | Просьба | Изменение |
 |---------|-----------|
 | «сгенерируй автотест по CMN-T120» | `autotest-cmn-t120` (схема pvatf-autotests) |
+| «переведи весь класс old/ClientTest.java» | `autotest-class-clienttest`: сначала план и задачи всех тестов, потом код. ТК не нужен |
 | «проверь тест-кейс CMN-T120» | `autotest-cmn-t120` с остановкой после артефакта tc; «сгенерируй автотест по CMN-T120» снимает остановку |
 | «настрой окружение» | `env-setup` |
 | «обнови фрейм» | `frame-update` |

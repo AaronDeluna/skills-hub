@@ -33,13 +33,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pvatf_paths as pp  # noqa: E402 - копия shared/scripts
 import log_parse as lp  # noqa: E402
+import code_source as cs  # noqa: E402 - копия shared/scripts
 DATA = Path(".gigacode") / "data" / "autotest"
 KEY = re.compile(r"\b[A-Z][A-Z0-9]*-T[0-9]+\b")
 FIELDS = [("title", "Название"), ("key", "Ключ"), ("system", "КЭ"), ("priority", "Приоритет"),
           ("status", "Статус"), ("folder", "Папка"), ("kind", "Вид теста"), ("objective", "Цель"),
           ("precondition", "Предусловия"), ("test_data", "Требования к тестовым данным"), ("tags", "Тэги"),
           ("source", "Источник"), ("source_tech", "Технологии источника"), ("origin", "Файл источника"),
-          ("test_class", "Класс теста")]
+          ("test_class", "Класс теста"), ("test_method", "Метод теста")]
+EXTRA = [("link", "Ссылка ТК"), ("mark", "Вид старого теста"), ("analysis", "Разбор кода")]  # строки есть только у старого теста
 NO_TC = "NOTC"  # префикс служебного ключа работы без ТК: NOTC-1, NOTC-2
 JAVA_CLASS = re.compile(r"[A-Z][A-Za-z0-9]*Test")
 TAG = re.compile(r"@[A-Za-z][\w]*(?:\([^)]*\))?")
@@ -271,22 +273,6 @@ def from_log(source):
 
 # ---------- код автотеста (любой фреймворк) ----------
 
-def body_at(source, start):
-    """Тело метода: от первой «{» после start до парной «}»."""
-    open_at = source.find("{", start)
-    if open_at < 0:
-        return ""
-    depth = 0
-    for index in range(open_at, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[open_at + 1:index]
-    return source[open_at + 1:]
-
-
 METHOD = re.compile(r"((?:\s*@\w+(?:\.\w+)*(?:\((?:[^()]|\([^()]*\))*\))?)+)\s*(?:public\s+|protected\s+|private\s+|static\s+|final\s+)*"
                     r"(?:fun\s+|void\s+|[\w<>\[\],\s]+?\s+)(\w+)\s*\(", re.S)
 
@@ -325,37 +311,42 @@ def from_code(source, method):
     tc = {"steps": [], "source": "code"}
     techs = sorted({tech for prefix, tech in IMPORT_TECH for imp in re.findall(r"(?m)^\s*import\s+([\w.]+)", source) if prefix in imp})
     tc["source_tech"] = ", ".join(techs)
-    step_names, tests, before, after = {}, [], [], []
+    step_names = {}
     for m in METHOD.finditer(source):
-        notes, name = m.group(1), m.group(2)
-        label = re.search(r"@Step\s*\(\s*(?:value\s*=\s*)?\"([^\"]+)\"", notes)
+        label = re.search(r"@Step\s*\(\s*(?:value\s*=\s*)?\"([^\"]+)\"", m.group(1))
         if label:
-            step_names[name] = label.group(1)
-        if re.search(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b", notes):
-            tests.append((name, notes, m.end()))
-        elif re.search(r"@(BeforeEach|BeforeAll|BeforeMethod|BeforeClass|Before)\b", notes):
-            before.append(m.end())
-        elif re.search(r"@(AfterEach|AfterAll|AfterMethod|AfterClass|After)\b", notes):
-            after.append(m.end())
-    if method:
-        tests = [t for t in tests if t[0] == method]
+            step_names[m.group(2)] = label.group(1)
+    found = cs.methods(source)
+    every = [m for m in found if m["kind"] == "test"]
+    tests = [m for m in every if not method or m["name"] == method]
     if not tests:
         raise ValueError("в файле нет тест-метода" + (" " + method if method else " с @Test"))
     if len(tests) > 1:
-        raise LookupError("ТЕСТОВ НЕСКОЛЬКО: " + ", ".join(t[0] for t in tests) + " - один тест: --method <имя метода>;"
-                          " все тесты класса: autotest_queue.py add <файл> --all (скилл de-pvatf-orchestrator)")
-    name, notes, end = tests[0]
+        raise LookupError("ТЕСТОВ НЕСКОЛЬКО: " + ", ".join(t["name"] for t in tests) + " - один тест: --method <имя метода>;"
+                          " все тесты класса - скилл de-pvatf-orchestrator")
+    test, notes = tests[0], tests[0]["notes"]
+    body = lambda m: source[m["body"][0]:m["body"][1]]
+    tc["test_method"] = test["name"]  # имя тест-метода старого теста переносится один в один
     shown = re.search(r"@DisplayName\s*\(\s*\"([^\"]+)\"", notes)
     tms = re.search(r"@TmsLink\s*\(\s*\"([^\"]+)\"", notes)
-    tc["title"] = KEY.sub("", shown.group(1)).strip(" :-·") if shown else name
+    tc["title"] = KEY.sub("", shown.group(1)).strip(" :-·[]") if shown else test["name"]
+    tc["link"] = tms.group(1) if tms else ""  # @TmsLink старого теста переносится дословно, даже если это не ключ вида CODE-T123
+    tc["mark"] = test["mark"]
     tc["key"] = tms.group(1) if tms else (KEY.search(shown.group(1)).group() if shown and KEY.search(shown.group(1)) else "")
-    tc["tags"] = text("; ".join(t for t in TAG.findall(notes) if not re.match(r"@(Test|DisplayName|TmsLink|Step|ParameterizedTest)\b", t)))
-    pre = [s["action"] for e in before for s in code_steps(body_at(source, e), step_names)]
-    tc["precondition"] = text("; ".join(pre))
-    tc["steps"] = code_steps(body_at(source, end), step_names)
-    for e in after:
-        for s in code_steps(body_at(source, e), step_names):
-            tc["steps"].append(step("Очистить после теста: " + s["action"].replace("<br>", " "), "", s["expected"]))
+    if not tc["key"]:  # ключ в теле этого метода; ключ другого теста класса не берём
+        hit = KEY.search(body(test))
+        tc["key"] = hit.group() if hit else ""
+    tc["own_key_only"] = len(every) > 1
+    tc["tags"] = text("; ".join(t for t in TAG.findall(notes) if not re.match(
+        r"@(Test|DisplayName|TmsLink|Step|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate|\w+Source)\b", t)))
+    # проверка идёт только по коду без комментариев: закомментированный вызов - не шаг
+    code = lambda m: cs.blank(source, strings=False)[m["body"][0]:m["body"][1]]
+    tc["precondition"] = text("; ".join(x["action"] for m in found if m["kind"] == "before" for x in code_steps(code(m), step_names)))
+    tc["steps"] = code_steps(code(test), step_names)
+    for m in found:
+        if m["kind"] == "after":
+            for x in code_steps(code(m), step_names):
+                tc["steps"].append(step("Очистить после теста: " + x["action"].replace("<br>", " "), "", x["expected"]))
     return tc
 
 
@@ -363,11 +354,21 @@ def render(tc):
     out = ["# " + tc["key"] + " · " + (tc.get("title") or "-"), ""]
     for name, label in FIELDS:
         out.append("- " + label + ": " + (tc.get(name) or "-"))
+    out += ["- " + label + ": " + tc[name] for name, label in EXTRA if tc.get(name)]
     out += ["", "## Шаги", "", "| № | Действие | Тестовые данные | Ожидаемый результат |",
             "|---|----------|-----------------|---------------------|"]
     for number, s in enumerate(tc["steps"], 1):
         out.append("| %d | %s | %s | %s |" % (number, lp.mask(s["action"]) or "-", lp.mask(s["data"]) or "-", lp.mask(s["expected"]) or "-"))
     return "\n".join(out) + "\n"
+
+
+def code_key(tc):
+    """Ключ из кода старого теста годится для имени работы: вид CODE-T123, и его не занял другой тест."""
+    key = tc.get("key", "")
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]*-T?\d+", key):
+        return False
+    taken = re.search(r"(?m)^- Файл источника:\s*(.+?)\s*$", cs.read(pp.autotest_dir(key, create=False) / "TC.md"))
+    return not taken or taken.group(1) in ("-", tc["origin"])
 
 
 def option(args, name):
@@ -383,7 +384,10 @@ def main(args):
     key_arg, method, name = option(args, "--key"), option(args, "--method"), option(args, "--name")
     if "#" in args[0] and not path.exists():  # пункт очереди «файл#метод»: один тест из класса с несколькими
         path, method = Path(args[0].split("#", 1)[0]), method or args[0].split("#", 1)[1]
+    from_code_file = cs.is_code(path)
     no_tc, test_class = "--no-tc" in args or bool(re.fullmatch(NO_TC + r"-[0-9]+", key_arg)), option(args, "--class")
+    if no_tc and not test_class and path.suffix.lower() in (".java", ".kt"):
+        test_class = path.stem + "Test" if not path.stem.endswith("Test") else path.stem  # проверка формы; имя - из файла ниже
     if no_tc and ((key_arg and not re.fullmatch(NO_TC + r"-[0-9]+", key_arg)) or not JAVA_CLASS.fullmatch(test_class)):
         if not JAVA_CLASS.fullmatch(test_class):
             print("НУЖЕН --class <Имя>Test: ТК нет, имя тест-класса даёт человек - латиницей с большой буквы, окончание Test,"
@@ -423,9 +427,13 @@ def main(args):
         tc["key"] = key_arg
     if no_tc:
         tc["key"], tc["test_class"] = key_arg or pp.next_no_tc_key(), test_class
-    if not tc.get("key"):
+    if suffix in (".java", ".kt"):
+        tc["test_class"] = path.stem  # имя класса старого теста - один в один (класс есть в проекте -> тест дописывается в него)
+    if not tc.get("key") and not tc.pop("own_key_only", False):
         found = KEY.search(source)
         tc["key"] = found.group() if found else ""
+    if from_code_file and not key_arg and not no_tc and not code_key(tc):
+        no_tc, tc["key"] = True, pp.next_no_tc_key()  # источник - код старого теста: ТК не нужен, человека не спрашиваем
     if not tc.get("key"):
         print("КЛЮЧА НЕТ: в файле нет ключа тест-кейса вида CODE-T123 - спроси человека: ключ ТК (запусти с --key <ключ>)"
               " или «ТК нет» (спроси имя тест-класса и запусти с --no-tc --class <Имя>Test)")
@@ -433,7 +441,9 @@ def main(args):
     tc["key"] = re.sub(r"[^A-Za-z0-9_-]", "", tc["key"])
     steps = [s for s in tc["steps"] if s["action"] or s["expected"]]
     tc["steps"] = steps
-    if not steps:
+    if from_code_file and pp.on():
+        tc["analysis"] = "нужен"  # шаги из регулярных выражений - черновик: их заменит разбор кода агентом (code_steps.py)
+    elif not steps:
         print("ШАГОВ НЕТ: в файле не найдено ни одного шага (таблица «Шаги выполнения», steps, testScript)")
         if tc.get("source") == "log":
             print("ИСКАЛ: @Step / Allure-шаги; «Request method:» + «Request URI:» (RestAssured); «POST https://...» со словом"
