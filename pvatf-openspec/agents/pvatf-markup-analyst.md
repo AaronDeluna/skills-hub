@@ -40,7 +40,7 @@ approvalMode: auto-edit
 4. **Разметка каждого тест-класса** - команда из раздела 5 правил, по ВСЕМ каталогам сразу,
    вывод - в файл, целиком:
    ```
-   python3 .gigacode/skills/de-pvatf-migration-step/scripts/markup_keys.py classes --need <ключи> <каталоги> > openspec/changes/<имя>/outputs/MARKUP-CLASSES.txt
+   python3 .gigacode/skills/de-pvatf-orchestrator/scripts/markup_keys.py classes --need <ключи> <каталоги> > openspec/changes/<имя>/outputs/MARKUP-CLASSES.txt
    ```
    `--need` - по «Значениям разметки»: `stage,layer` всегда; `system`, `team` - если значение
    не `-`; `regress`, `story` - если `model: testops` и значение не `-`. Режим `проверка` -

@@ -229,7 +229,7 @@ def check_tc_modules(report, build_text):
     missing = []
     for plan in sorted(OUT_DIR.glob("*/PLAN.md")) if OUT_DIR.is_dir() else []:
         text = read(plan)
-        if re.search(r"(?m)^plan_status:\s*checked", text):
+        if re.search(r"(?m)^plan_status:\s*(checked|reviewed)", text):
             continue
         sect = re.search(r"(?ms)^## 8\. Окружение под ТК\s*\n(.*?)(?=^## |\Z)", text)
         for line in (sect.group(1) if sect else "").split("\n"):

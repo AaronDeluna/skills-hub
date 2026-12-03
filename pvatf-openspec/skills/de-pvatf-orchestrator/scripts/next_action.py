@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Следующее действие процесса (скилл de-pvatf-orchestrator). Запуск из корня проекта:
 
-  python3 <каталог скилла>/scripts/next_action.py              - миграция: что делать дальше
-  python3 <каталог скилла>/scripts/next_action.py M-012        - миграция: можно ли взять этот юнит
-  python3 <каталог скилла>/scripts/next_action.py M-001..M-005 - миграция: пачка (или список через запятую)
+  python3 <каталог скилла>/scripts/next_action.py              - только проверка агентов набора
   python3 <каталог скилла>/scripts/next_action.py autotest     - генерация автотестов: что делать дальше
   python3 <каталог скилла>/scripts/next_action.py autotest TC-123 - генерация: состояние этого тест-кейса
   python3 <каталог скилла>/scripts/next_action.py autotest queue - очередь ТК: следующий пункт (QUEUE.md)
@@ -12,7 +10,8 @@
   python3 <каталог скилла>/scripts/next_action.py review [файл теста] - проверка существующего автотеста
 
 Печатает строку «ДЕЙСТВИЕ: ...» и строку «ПОЧЕМУ: ...», иногда «ЗАМЕТКА: ...». Файлы процессов не
-меняет (QUEUE.md пишет autotest_queue.py). Первым делом проверяет, что агенты набора стоят в .gigacode/agents/ проекта
+меняет (QUEUE.md пишет autotest_queue.py). Миграции здесь нет: её ведёт набор pvatf-skillkit.
+Первым делом проверяет, что агенты набора стоят в .gigacode/agents/ проекта
 или в ~/.gigacode/agents/ (их кладёт человек вместе с набором: папка agents/ набора -> .gigacode/agents/).
 Python 3.8+, только стандартная библиотека. Код выхода: 0 всегда, кроме неверных аргументов (2).
 """
@@ -29,11 +28,8 @@ import pvatf_paths as pp  # noqa: E402 - копия shared/scripts
 # interactive - pvatf-skillkit (вопросы человеку), auto - pvatf-skillkit-auto (решения без человека)
 KIT_MODE = "interactive"
 
-DATA = pp.root()
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-artifacts", "pvatf-code-analyst", "pvatf-planner", "pvatf-plan-checker", "pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
-BATCH_LIMIT = 5
-STATUSES = ["todo", "in-progress", "done", "blocked"]
+AGENT_NAMES = ["pvatf-artifacts", "pvatf-code-analyst", "pvatf-planner", "pvatf-plan-checker", "pvatf-docs", "pvatf-examples", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
 
 
 def say(action, why):
@@ -64,293 +60,12 @@ def front_matter(text):
     return head
 
 
-def section(text, number):
-    start = re.search(r"(?m)^## " + re.escape(number), text)
-    if not start:
-        return ""
-    end = re.compile(r"(?m)^## ").search(text, start.end())
-    return text[start.start():end.start() if end else len(text)]
-
-
-def cells(line):
-    trimmed = line.strip()
-    if not trimmed.startswith("|"):
-        return []
-    raw = trimmed[1:].split("|")
-    while raw and raw[-1] == "":
-        raw.pop()  # хвостовые пустые ячейки отбрасываются
-    return [c.strip() for c in raw]
-
-
-def parse_int(value):
-    try:
-        return int(str(value).strip())
-    except ValueError:
-        return 0
-
-
 # ---------- агенты ----------
 
 def missing_agents():
     home_agents = Path.home() / ".gigacode" / "agents"
     return [name + ".md" for name in AGENT_NAMES
             if not (AGENTS / (name + ".md")).is_file() and not (home_agents / (name + ".md")).is_file()]
-
-
-# ---------- миграция ----------
-
-class Unit:
-    def __init__(self, uid, utype, status, deps):
-        self.id, self.type, self.status, self.deps = uid, utype, status, deps
-
-
-def units_of(text, broken):
-    units = []
-    for line in section(text, "4.").split("\n"):
-        row = cells(line)
-        if line.strip().startswith("| M-") and (len(row) < 8 or not re.fullmatch(r"M-[0-9]+", row[0])
-                                                 or row[-1] not in STATUSES):
-            broken.append(line.strip())
-            continue
-        if len(row) >= 8 and re.fullmatch(r"M-[0-9]+", row[0]):
-            units.append(Unit(row[0], row[2], row[7], re.findall(r"M-[0-9]+", row[5])))
-    return units
-
-
-def archived_of(text):
-    ids = []
-    line = re.search(r"(?m)^В архиве[^:]*:(.*)$", text)
-    if not line:
-        return ids
-    for part in re.finditer(r"M-([0-9]+)(?:\s*\.\.\s*M-([0-9]+))?", line.group(1)):
-        start = int(part.group(1))
-        stop = int(part.group(2)) if part.group(2) else start
-        width = len(part.group(1))
-        for i in range(start, stop + 1):
-            uid = "M-" + str(i).zfill(width)
-            if uid not in ids:
-                ids.append(uid)
-    return ids
-
-
-def questions(text, markup_only):
-    found = []
-    current = None
-    markup = False
-    for line in section(text, "6.").split("\n"):
-        q = re.match(r"^- (Q-[0-9]+)", line) if line.strip() else None
-        if q:
-            current = q.group(1)
-            markup = "относится к: разметка:" in line
-        elif current and re.fullmatch(r"- ответ:\s*-\s*", line.strip()) and (markup or not markup_only):
-            found.append(current)
-    return found
-
-
-def markup_questions(text):
-    return questions(text, True) if KIT_MODE == "auto" else []
-
-
-def open_questions(text):
-    found = questions(text, False)
-    if KIT_MODE == "auto":
-        marks = markup_questions(text)
-        found = [q for q in found if q not in marks]
-    return found
-
-
-def open_questions_note(text):
-    found = open_questions(text)
-    if not found:
-        return ""
-    if KIT_MODE == "auto":
-        return "; вопросы без ответа: " + ", ".join(found) + " - доведи их до решения без человека (de-pvatf-orchestrator, references/questions.md)"
-    return "; вопросы без ответа: " + ", ".join(found) + " - если пользователь ответил, передай ответы в de-pvatf-migration-map дословно"
-
-
-def card_rows(uid):
-    card = read(pp.migration_dir(create=False) / "units" / (uid + ".md"))
-    if card is None:
-        return None
-    return [row for row in (cells(line) for line in card.split("\n"))
-            if len(row) >= 5 and re.fullmatch(r"S-[0-9]+", row[0])]
-
-
-def core_steps_left(uid):
-    rows = card_rows(uid)
-    if not rows:
-        return 1   # карточки нет или в ней нет подшагов - ядро юнита не сделано, юнит нужно запустить
-    return sum(1 for row in rows if re.fullmatch(r"разбор|env|core", row[1]) and row[4] != "done")
-
-
-def allowed(unit, core):
-    if not core or unit.type == "env":
-        return True
-    return unit.type == "tech" and core_steps_left(unit.id) > 0
-
-
-def next_step(unit):
-    if unit.type != "tech":
-        return ""
-    rows = card_rows(unit.id)
-    if rows is None:
-        return "; карточки units/" + unit.id + ".md нет"
-    done = sum(1 for row in rows if row[4] == "done")
-    pending = [row for row in rows if row[4] != "done"]
-    nxt = ", следующий " + pending[0][0] + " · " + pending[0][1] if pending else ""
-    return "; подшагов done " + str(done) + " из " + str(len(rows)) + nxt
-
-
-def find(units, uid):
-    for unit in units:
-        if unit.id == uid:
-            return unit
-    return None
-
-
-def dep_satisfied(dep, units, archived, core):
-    """Зависимость выполнена: юнит done или в архиве. При scope: core юнит tech считается
-    выполненным, когда сделаны его подшаги разбор, env и core."""
-    if dep in archived:
-        return True
-    unit = find(units, dep)
-    if unit is None:
-        return False
-    if unit.status == "done":
-        return True
-    return core and unit.type == "tech" and core_steps_left(dep) == 0
-
-
-def deps_done(unit, units, archived, core):
-    return all(dep_satisfied(dep, units, archived, core) for dep in unit.deps)
-
-
-def map_size_note(text):
-    lines = len(text.splitlines())
-    if lines > 600:
-        print("ЗАМЕТКА: карта " + str(lines) + " строк - в итоговом ответе предложи: «напишите: сожми карту»")
-
-
-def requested(request, units, archived, core):
-    ids = []
-    rng = re.search(r"(M-[0-9]+)\s*\.\.\s*(M-[0-9]+)", request)
-    if rng:
-        inside = False
-        for unit in units:
-            if unit.id == rng.group(1):
-                inside = True
-            if inside:
-                ids.append(unit.id)
-            if unit.id == rng.group(2):
-                break
-    else:
-        ids = re.findall(r"M-[0-9]+", request)
-    notes, batch, earlier = [], [], []
-    for uid in ids:
-        unit = find(units, uid)
-        if unit is None:
-            notes.append(uid + " нет в таблице" + (" (в архиве - done)" if uid in archived else ""))
-            continue
-        if unit.status == "done":
-            notes.append(uid + " уже done - пропущен")
-            continue
-        if not allowed(unit, core):
-            notes.append(uid + " недоступен при scope: core")
-            continue
-        if len(batch) == BATCH_LIMIT:
-            notes.append(uid + " - следующей пачкой (больше " + str(BATCH_LIMIT) + ")")
-            continue
-        for dep in unit.deps:
-            if not (dep in earlier or dep_satisfied(dep, units, archived, core)):
-                dep_unit = find(units, dep)
-                say("нельзя", uid + " ждёт " + dep + " (" + ("нет в таблице" if dep_unit is None else dep_unit.status) + ")"
-                    + ("; " + "; ".join(notes) if notes else ""))
-                return
-        batch.append(uid)
-        earlier.append(uid)
-    tail = "; " + "; ".join(notes) if notes else ""
-    if not batch:
-        say("нечего делать", "; ".join(notes) if notes else "юниты не найдены")
-    elif len(batch) == 1:
-        say("de-pvatf-migration-step " + batch[0], "назван пользователем" + tail)
-    else:
-        say("de-pvatf-migration-step пачка: " + ", ".join(batch), "пачка проверена" + tail)
-
-
-def migration(args):
-    map_file = pp.map_file(create=False)
-    text = read(map_file)
-    if text is None:
-        say("de-pvatf-migration-map", "карты нет - строим с Этапа 1")
-        return
-    head = front_matter(text)
-    status = head.get("map_status", "-")
-    if KIT_MODE == "auto":
-        marks = markup_questions(text)
-        if marks:
-            say("вопросы разметки", "ждём ответов человека: " + ", ".join(marks)
-                + " - запусти de-pvatf-migration-map: он выведет блок вопросов (Этап 2, шаг 1б) и остановится;"
-                + " ответы приходят сообщением с JSON {\"answers\": {\"Q-<n>\": \"<значение>\"}}")
-            return
-    if status == "building":
-        say("de-pvatf-migration-map", "карта строится, продолжить с этапа " + head.get("map_stage", "?") + open_questions_note(text))
-        return
-    if status == "review":
-        if KIT_MODE == "auto":
-            say("одобрение карты", "карта построена, но не утверждена: запусти de-pvatf-migration-map - самопроверка Этапа 6 и утверждение без человека")
-        else:
-            say("одобрение карты", "карта построена, но не одобрена: покажи сводку и спроси «Карту утверждаем? да/нет»")
-        return
-    found = open_questions(text)
-    if found:
-        if KIT_MODE == "auto":
-            say("вопросы", "в разделе 6 без ответа: " + ", ".join(found) + " - доведи их до решения без человека (references/questions.md), потом снова next_action.py")
-        else:
-            say("вопросы", "в разделе 6 без ответа: " + ", ".join(found) + " - юниты не запускаются")
-        return
-    broken = []
-    units = units_of(text, broken)
-    archived = archived_of(text)
-    core = head.get("scope", "full") == "core"
-    if broken:
-        say("карта повреждена", "в разделе 4 строки юнитов не разбираются (нужно 8 колонок и статус "
-            + "/".join(STATUSES) + "): " + " | ".join(broken) + " - исправь таблицу, юниты не запускаются")
-        return
-    if not units and not archived:
-        say("карта повреждена", "в разделе 4 нет ни одного юнита и строки «В архиве» - исправь таблицу, юниты не запускаются")
-        return
-    if args:
-        requested(args[0], units, archived, core)
-        map_size_note(text)
-        return
-    for unit in units:
-        if unit.status == "in-progress" and allowed(unit, core):
-            say("de-pvatf-migration-step " + unit.id, "юнит in-progress - продолжить с места остановки" + next_step(unit))
-            map_size_note(text)
-            return
-    for unit in units:
-        if unit.status == "todo" and allowed(unit, core) and deps_done(unit, units, archived, core):
-            say("de-pvatf-migration-step " + unit.id, "первый todo сверху, все зависимости done" + next_step(unit))
-            map_size_note(text)
-            return
-    all_done = all(u.status == "done" for u in units)
-    if core and all(not allowed(u, True) for u in units if u.status != "done"):
-        say("ядро готово", "scope: core - ядро переведено, тесты не тронуты; дальше - только по просьбе о полной миграции")
-        return
-    if not all_done:
-        blocked = [u.id for u in units if u.status == "blocked"]
-        say("заблокировано", "доступных юнитов нет; blocked: " + (", ".join(blocked) if blocked else "-")
-            + "; остальные todo ждут их. Покажи блокеры из карточек и строки «решить человеку»")
-        return
-    review = head.get("review_status", "-")
-    rnd = parse_int(head.get("review_round", "0"))
-    if review == "clean":
-        say("финал", "все юниты done, проверка миграции чистая (круг " + str(rnd) + ")")
-    elif review in ("findings", "incomplete") and rnd >= 3:
-        say("проверка не сходится", "три круга проверки с находками или незаконченные - покажи сводку последнего круга, дальше решает человек")
-    else:
-        say("de-pvatf-migration-review", "все юниты done, проверка миграции " + ("ещё не запускалась" if rnd == 0 else "круг " + str(rnd + 1)))
-    map_size_note(text)
 
 
 # ---------- окружение ----------
@@ -404,7 +119,7 @@ PLAN_STATUSES = ["draft", "planned", "generating", "assembled", "checked"]
 def foreign_why(foreign):
     return ("проект не на фрейме PVATF: в сборке нет зависимостей фрейма (environment-junit5), а тест-классов "
             + str(foreign[0]) + " на других инструментах (" + (", ".join(foreign[1]) or "не распознаны") + ")"
-            " - генерировать тест на фрейме в такой проект нельзя, сначала миграция")
+            " - генерировать тест на фрейме в такой проект нельзя, сначала миграция набором pvatf-skillkit")
 
 
 def openspec_autotest(args):
@@ -681,15 +396,12 @@ def main(args):
         review(args[1:])
     elif args and args[0] == "deps":
         deps(args[1:])
-    elif args and args[0] == "update-map":
-        say("de-pvatf-migration-map", "карта устарела по словам человека - режим обновления (Этап 6)")
-    elif args and args[0] == "check-migration":
-        say("de-pvatf-migration-review", "проверка миграции по просьбе человека; карта не обязательна")
-    elif args and args[0].startswith("-"):
-        print("Использование: next_action.py [M-<n> | M-<a>..M-<b> | autotest [ключ ТК | queue | run <ключ ТК>] | env [check|setup|update|init] | review [файл теста] | deps | check-migration | update-map]")
-        return 2
+    elif not args:
+        say("агенты на месте", "работа не названа - аргумент autotest, env, review или deps; миграцию ведёт набор pvatf-skillkit")
     else:
-        migration(args)
+        print("Использование: next_action.py [autotest [ключ ТК | queue | run <ключ ТК>] | env [check|setup|update|init]"
+              " | review [файл теста] | deps]")
+        return 2
     return 0
 
 

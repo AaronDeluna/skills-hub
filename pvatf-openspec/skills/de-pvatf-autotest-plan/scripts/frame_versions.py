@@ -247,7 +247,7 @@ SOURCE_NAMES = re.compile(r"platform-v-at|pvat|perfeccionista", re.I)
 
 
 def find_clones():
-    """git-клоны фрейма и проектов-примеров на диске - те же правила, что в de-pvatf-migration-map, Этап 1, п.6."""
+    """git-клоны фрейма и проектов-примеров на диске."""
     default = (os.path.expanduser("~"), "/home", "/opt", "/work", "/data")
     # PVATF_SEARCH_ROOTS - свои каталоги поиска через «:» (например, где лежат клоны в контуре)
     custom = [r for r in os.environ.get("PVATF_SEARCH_ROOTS", "").split(":") if r]

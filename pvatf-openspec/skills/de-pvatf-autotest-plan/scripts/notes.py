@@ -6,23 +6,20 @@
   python3 <каталог скилла>/scripts/notes.py show D-rest-3 D-rest-5  - записи целиком
   python3 <каталог скилла>/scripts/notes.py next <tech>             - следующий свободный ID записи (D-<tech>-<n>)
   python3 <каталог скилла>/scripts/notes.py task <tech> <каталог>   - две строки для задания агенту pvatf-docs:
-      куда он пишет ответ и с какого ID нумерует записи; <каталог> - doc-notes или migration/doc-notes
-  python3 <каталог скилла>/scripts/notes.py merge <tech> <каталог> [<где записано>]
+      куда он пишет ответ и с какого ID нумерует записи; <каталог> - doc-notes
+  python3 <каталог скилла>/scripts/notes.py merge <tech> <каталог>
       - проверяет файл, который записал агент pvatf-docs (<каталог>/inbox/<tech>.md), дописывает
         записи в конспект <каталог>/<tech>.md, обновляет словарь, удаляет файл агента.
         Печатает строку ОК и по строке на запись: ID, статус, вопрос, «Что использовать»
         (до 200 знаков), «Как подключить» (до 150) и, если запись не «найден», «Чего не
         хватило» (до 150 знаков).
-        <где записано> - для миграции: этап карты или юнит M-nnn (строка «- Записано:»).
 
-Конспект лежит в двух местах, оба читаются: .gigacode/data/doc-notes/ (общий для окружения
-и генерации автотестов) и .gigacode/data/migration/doc-notes/ (миграция). find и list смотрят
-конспект технологии и общий (common). Слово ищется без учёта регистра
+Конспект лежит в doc-notes/ общего каталога проекта (openspec/pvatf/ или .gigacode/data/).
+find и list смотрят конспект технологии и общий (common). Слово ищется без учёта регистра
 и по началу слова (matcher найдёт matchers). Ничего не меняет. Python 3.8+, только стандартная библиотека.
 Код выхода: 0 - выполнено; 1 - merge: файл агента не прошёл проверку (печатает, что исправить,
 файл агента не трогает); 2 - неверные аргументы.
 """
-import datetime
 import re
 import sys
 from pathlib import Path
@@ -30,9 +27,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pvatf_paths as pp  # noqa: E402 - копия shared/scripts
 DATA = pp.root()
-NOTE_DIRS = [DATA / "doc-notes", pp.migration_notes()]
+NOTE_DIRS = [DATA / "doc-notes"]
 HEAD = re.compile(r"^#{2,3} D-[A-Za-z0-9-]+-[0-9]+\b")
-DIRS = {"doc-notes": DATA / "doc-notes", "migration/doc-notes": pp.migration_notes()}
+DIRS = {"doc-notes": DATA / "doc-notes"}
 STATUSES = ("найден", "найден частично", "НЕТ В ДОКЕ")
 FIELDS = ("Статус", "Что использовать", "Формулировки запросов")
 DICT_HEAD = "### Ключевые слова документации"
@@ -188,21 +185,6 @@ def check_records(tech, records, words, first):
     return errors
 
 
-def merge_migration(target, tech, records, words, where):
-    lines = target.read_text(encoding="utf-8").rstrip("\n").split("\n") if target.is_file() else [
-        "# Конспект документации PVATF: " + tech, "Ключевые слова: "]
-    if len(lines) < 2 or not lines[1].startswith("Ключевые слова:"):
-        lines.insert(1, "Ключевые слова: ")
-    old = [w.strip() for w in lines[1].split(":", 1)[1].split(",") if w.strip()]
-    new = [word_name(w) for w in words]
-    lines[1] = "Ключевые слова: " + ", ".join(old + [w for w in dict.fromkeys(new) if w not in old])
-    today = datetime.date.today().isoformat()
-    for rid, question, body in records:
-        lines += ["", "### " + rid + " · " + question] + [b for b in body if b.strip()]
-        lines.append("- Записано: " + today + " · " + (where or "-"))
-    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
 def merge_autotest(target, records, words):
     text = target.read_text(encoding="utf-8") if target.is_file() else ""
     old = []
@@ -218,7 +200,7 @@ def merge_autotest(target, records, words):
     target.write_text(text, encoding="utf-8")
 
 
-def cmd_merge(tech, folder, where):
+def cmd_merge(tech, folder):
     inbox = folder / "inbox" / (tech + ".md")
     if not inbox.is_file():
         print("ОШИБКА: файла агента нет: " + inbox.as_posix()
@@ -234,10 +216,7 @@ def cmd_merge(tech, folder, where):
         print("Запусти агента pvatf-docs ещё раз с тем же заданием и строкой: «Прошлый файл не прошёл проверку: <строки выше>».")
         return 1
     target = folder / (tech + ".md")
-    if folder.name == "doc-notes" and folder.parent.name == "migration":
-        merge_migration(target, tech, records, words, where)
-    else:
-        merge_autotest(target, records, words)
+    merge_autotest(target, records, words)
     inbox.unlink()
     count = {s: [] for s in STATUSES}
     for rid, _, body in records:
@@ -257,7 +236,7 @@ def cut(text, size):
 
 
 def short_line(rid, question, body):
-    """Одна строка на запись: этого хватает для решений на этапах карты без show."""
+    """Одна строка на запись: этого хватает для решения без show."""
     rec = Record(rid, question)
     rec.text = "\n".join(body)
     status = rec.field("Статус")
@@ -273,19 +252,19 @@ def short_line(rid, question, body):
 def main(args):
     if len(args) < 2:
         print("Использование: notes.py list <tech> | find <tech> <слова...> | show <D-id...> | next <tech>"
-              " | task <tech> <каталог> | merge <tech> <каталог> [<где записано>]")
+              " | task <tech> <каталог> | merge <tech> <каталог>")
         return 2
     command = args[0]
     if command in ("task", "merge"):
         if len(args) < 3:
-            print("Использование: notes.py " + command + " <tech> <каталог: doc-notes | migration/doc-notes>")
+            print("Использование: notes.py " + command + " <tech> <каталог: doc-notes>")
             return 2
         folder = note_dir(args[2])
         if folder is None:
             return 2
         if command == "task":
             return cmd_task(args[1], folder)
-        return cmd_merge(args[1], folder, " ".join(args[3:]))
+        return cmd_merge(args[1], folder)
     if command == "next":
         print(next_id(args[1]))
         return 0

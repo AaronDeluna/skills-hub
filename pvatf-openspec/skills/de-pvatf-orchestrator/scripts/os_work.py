@@ -5,6 +5,7 @@
 
   python3 <скилл>/scripts/os_work.py new <вид> [<объект>] [--task <код задачи>]  - создать изменение
   python3 <скилл>/scripts/os_work.py proposal <имя изменения>                     - proposal.md
+  python3 <скилл>/scripts/os_work.py tc <имя изменения>                           - tc/ (у работ без ТК - tc/<вид>.md)
   python3 <скилл>/scripts/os_work.py design <имя изменения>                       - design.md
   python3 <скилл>/scripts/os_work.py tasks <имя изменения>                        - tasks.md
   python3 <скилл>/scripts/os_work.py sync <имя изменения>                         - чекбоксы tasks.md по статусам
@@ -16,16 +17,16 @@
 
 Виды (x-pvatf-kind) и объект:
   autotest <файл> --all    - все тесты старого класса (.java .kt) одним изменением: вид autotest-class, os_class.py
-  autotest <ключ ТК>       - автотест по ТК: схема pvatf-autotests, артефакты пишет os_artifacts.py
+  autotest <ключ ТК>       - автотест по ТК: артефакты пишет os_artifacts.py
   tc-check <ключ ТК>       - только проверка ТК: то же изменение autotest, остановка после артефакта tc
   env-setup [-]            - проверка и настройка окружения проекта
   frame-update [<версия>]  - обновление версии фрейма (по умолчанию - самая новая из release notes)
-  migration [-]            - миграция на фрейм: design.md изменения - это карта миграции
   de-pvatf-autotest-review <файл>   - ревью и оптимизация автотеста
   markup [<каталог>]       - разметка тестов (аннотации Allure, TmsLink и т.п.)
   deps-review [-]          - ревью управления зависимостями
 
-Раскладка: openspec/changes/<имя>/ - proposal.md, design.md, tasks.md, outputs/ (рабочие
+Схема у всех видов одна - pvatf-autotests. Миграции здесь нет: её ведёт набор pvatf-skillkit.
+Раскладка: openspec/changes/<имя>/ - proposal.md, tc/, design.md, tasks.md, outputs/ (рабочие
 файлы скиллов). Общее для проекта - openspec/pvatf/ (конспект документации, ENV.json).
 Модель артефакты руками не пишет. Код выхода: 0 - выполнено, 1 - нужно действие (строки
 НУЖНО), 2 - неверный запуск или нет изменения. Python 3.8+, только стандартная библиотека.
@@ -51,7 +52,6 @@ KINDS = {
     "tc-check": "Проверка тест-кейса по правилам TC-n",
     "env-setup": "Проверка и настройка окружения проекта автотестов",
     "frame-update": "Обновление версии фрейма до самой новой из release notes",
-    "migration": "Миграция проекта автотестов на фрейм PVATF",
     "de-pvatf-autotest-review": "Ревью и оптимизация автотеста",
     "markup": "Разметка тестов по правилам markup-rules",
     "deps-review": "Ревью управления зависимостями проекта",
@@ -292,6 +292,12 @@ def target(args):
         return None
     root = pp.OPENSPEC / "changes" / args[0].split("/tests/")[0]  # тест из класса - работа ведётся по всему изменению
     m = pp.meta(root)
+    if m.get("x-pvatf-kind") == "migration":
+        out("МИГРАЦИЯ: " + args[0] + " - миграцию ведёт набор pvatf-skillkit, не pvatf-openspec. Покажи эту строку человеку и остановись")
+        return None
+    if root.is_dir() and m.get("schema") == "pvatf-work":  # изменение из прежней версии набора - схема одна
+        meta_file = root / ".openspec.yaml"
+        meta_file.write_text(re.sub(r"(?m)^schema:.*$", "schema: " + pp.SCHEMA, read(meta_file)), encoding="utf-8")
     if not root.is_dir() or m.get("x-pvatf-kind") not in KINDS:
         out("НЕТ ИЗМЕНЕНИЯ: " + args[0] + " - создайте его: os_work.py new <вид> [<объект>]")
         return None
@@ -355,8 +361,8 @@ def plan_review(_root, obj):
 def plan_markup(root, obj):
     scope = obj if obj != "-" else "все тест-классы проекта"
     return ["- Объект разметки: " + scope, "- Рабочие файлы: " + rel(root / "outputs"),
-            "- Правила: references/markup-rules.md скилла de-pvatf-migration-step"], \
-        [("Разметка", "de-pvatf-migration-step", "юнит типа markup для " + scope + " (агент pvatf-marker, references/markup.md)")]
+            "- Правила: references/markup-rules.md скилла de-pvatf-orchestrator"], \
+        [("Разметка", "de-pvatf-orchestrator", "разметка " + scope + " по references/markup.md (агенты pvatf-markup-analyst и pvatf-marker)")]
 
 
 def plan_deps(_root, _obj):
@@ -373,6 +379,20 @@ PLANS = {"env-setup": plan_env, "frame-update": plan_frame, "de-pvatf-autotest-r
          "markup": plan_markup, "deps-review": plan_deps}
 
 
+def cmd_tc(args):
+    """Артефакт tc: у автотеста - проверка ТК (os_artifacts.py); у других работ ТК нет - файл-отметка."""
+    t = target(args)
+    if not t:
+        return 2
+    name, root, kind, obj = t
+    if kind in AUTOTESTS:
+        return relay(OA, ["tc", name])
+    text = "\n".join(["# ТК: не нужен", "", "Вид работы: " + kind + " - " + KINDS[kind] + ".",
+                      "Работа идёт без тест-кейса. Проверка ТК не выполняется.", ""])
+    out("ИТОГ: tc записан · вид " + kind + " · ТК не нужен", "ФАЙЛ: " + write(root / "tc" / (kind + ".md"), text))
+    return 0
+
+
 def cmd_design(args):
     t = target(args)
     if not t:
@@ -380,14 +400,6 @@ def cmd_design(args):
     name, root, kind, obj = t
     if kind in AUTOTESTS:
         return relay(OA, ["design", name])
-    if kind == "migration":
-        head = front(read(root / "design.md"))
-        if head.get("map_status") != "approved":
-            out("НУЖНО: карта миграции (design.md этого изменения) не утверждена (map_status: "
-                + head.get("map_status", "нет карты") + ") - скилл de-pvatf-migration-map по этапам, затем одобрение карты человеком")
-            return 1
-        out("ИТОГ: design (карта миграции) утверждён · " + rel(root / "design.md"))
-        return 0
     state, work = PLANS[kind](root, obj)
     lines = ["# Design: " + name, "", "## Контекст", "- Вид: " + kind + " · объект: " + obj, "",
              "## Состояние"] + state + ["", "## План работ", "| № | Группа | Скилл | Что |", "|---|--------|-------|-----|"]
@@ -411,30 +423,12 @@ def cmd_tasks(args):
         return 1
     lines = ["apply-mode: single", "", "## Цель", KINDS[kind] + " · " + obj, ""]
     n = 0
-    if kind == "migration":
-        if front(design).get("map_status") != "approved":
-            out("НУЖНО: карта миграции не утверждена - сначала артефакт design")
-            return 1
-        in_units = False
-        for no, line in enumerate(design.splitlines(), 1):
-            if line.startswith("## "):
-                in_units = line.startswith("## 4.")
-                continue
-            m = re.match(r"^\| (M-\d+) \| [^|]* \| ([^|]*) \| ([^|]*) \| ([^|]*) \|", line) if in_units else None
-            if m:
-                n += 1
-                lines += ["## " + str(n) + ". " + m.group(1) + " · " + m.group(2).strip() + " · " + m.group(4).strip(),
-                          "- [ ] " + str(n) + ".1 " + m.group(1) + ": скилл de-pvatf-migration-step, юнит " + m.group(1)
-                          + " (один юнит на чат) (design.md:" + str(no) + ")", ""]
-        n += 1
-        lines += ["## " + str(n) + ". Проверка миграции", "- [ ] " + str(n) + ".1 Скилл de-pvatf-migration-review: ревью миграции", ""]
-    else:
-        for no, line in enumerate(design.splitlines(), 1):
-            m = re.match(r"^\| (\d+) \| (.*?) \| ([\w-]+) \| (.*) \|$", line)
-            if m:
-                n += 1
-                lines += ["## " + str(n) + ". " + m.group(2),
-                          "- [ ] " + str(n) + ".1 Скилл " + m.group(3) + ": " + m.group(4) + " (design.md:" + str(no) + ")", ""]
+    for no, line in enumerate(design.splitlines(), 1):
+        m = re.match(r"^\| (\d+) \| (.*?) \| ([\w-]+) \| (.*) \|$", line)
+        if m:
+            n += 1
+            lines += ["## " + str(n) + ". " + m.group(2),
+                      "- [ ] " + str(n) + ".1 Скилл " + m.group(3) + ": " + m.group(4) + " (design.md:" + str(no) + ")", ""]
     if not n:
         out("НУЖНО: в design.md нет строк плана работ")
         return 1
@@ -443,24 +437,8 @@ def cmd_tasks(args):
 
 
 def sync(root, kind):
-    """Чекбоксы tasks.md по статусам скиллов (миграция - статус юнита done в карте)."""
-    if kind in AUTOTESTS:
-        return relay(OA, ["sync", root.name])
-    tasks = root / "tasks.md"
-    text = read(tasks)
-    if not text or kind != "migration":
-        return 0
-    done = {u[0] for u in table(read(root / "design.md"), "4. Юниты работ") if len(u) >= 8 and u[7] == "done"}
-    lines, marked = [], 0
-    for line in text.splitlines():
-        m = re.match(r"^- \[ \] \S+ (M-\d+):", line)
-        if m and m.group(1) in done:
-            line = "- [x]" + line[5:]
-            marked += 1
-        lines.append(line)
-    tasks.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    out("СИНХРОНИЗАЦИЯ: tasks.md · отмечено сейчас " + str(marked))
-    return 0
+    """Чекбоксы tasks.md: у автотеста - по статусам G; у других работ отметку ставит apply после скилла."""
+    return relay(OA, ["sync", root.name]) if kind in AUTOTESTS else 0
 
 
 def cmd_sync(args):
@@ -474,9 +452,7 @@ def artifact_status(root):
     if st and st.get("artifacts"):
         return [(a.get("id"), a.get("status") == "done") for a in st["artifacts"]]
     files = [("proposal", "proposal.md"), ("tc", "tc"), ("design", "design.md"), ("tasks", "tasks.md")]
-    schema = pp.meta(root).get("schema")
-    return [(i, (root / f).exists() and (not (root / f).is_dir() or any((root / f).iterdir())))
-            for i, f in files if i != "tc" or schema == "pvatf-autotests"]
+    return [(i, (root / f).exists() and (not (root / f).is_dir() or any((root / f).iterdir()))) for i, f in files]
 
 
 def approved_ok(text):
@@ -602,8 +578,6 @@ def artifact_done(c, aid, done):
     """Артефакт готов: файл есть и не устарел (ТК не заменили, план подтверждён, tasks.md - по этой версии плана)."""
     if not done:
         return False
-    if c.kind == "migration":
-        return aid != "design" or c.head.get("map_status") == "approved"  # карта ещё строится - design не готов
     if c.kind != "autotest":
         return True
     tc_md = c.root / "outputs" / "TC.md"
@@ -929,14 +903,14 @@ def cmd_skip(args):
     return kit("os_class").skip(t[1], args[1], " ".join(args[2:]))
 
 
-COMMANDS = {"archive": cmd_archive, "new": cmd_new, "proposal": cmd_proposal, "design": cmd_design, "tasks": cmd_tasks,
+COMMANDS = {"archive": cmd_archive, "new": cmd_new, "proposal": cmd_proposal, "tc": cmd_tc, "design": cmd_design, "tasks": cmd_tasks,
             "sync": cmd_sync, "next": cmd_next, "steps-ok": cmd_steps_ok,
             "approve": cmd_approve, "skip": cmd_skip}
 
 
 def main(argv):
     if not argv or argv[0] not in COMMANDS:
-        out("Использование: os_work.py new <вид> [<объект>] | proposal | design | tasks | sync | next | steps-ok | approve | skip | archive <имя изменения>")
+        out("Использование: os_work.py new <вид> [<объект>] | proposal | tc | design | tasks | sync | next | steps-ok | approve | skip | archive <имя изменения>")
         return 2
     return COMMANDS[argv[0]](argv[1:])
 

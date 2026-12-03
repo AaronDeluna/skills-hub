@@ -33,7 +33,7 @@ MIGRATION = DATA / "migration"
 AUTOTEST = DATA / "autotest"
 REVIEW = DATA / "autotest-review"
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst"]
+AGENT_NAMES = ["pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
 BATCH_LIMIT = 5
 STATUSES = ["todo", "in-progress", "done", "blocked"]
 
@@ -400,7 +400,7 @@ def env(args):
 
 # ---------- генерация автотестов ----------
 
-PLAN_STATUSES = ["draft", "planned", "generating", "assembled", "checked"]
+PLAN_STATUSES = ["draft", "planned", "generating", "assembled", "checked", "reviewed"]
 
 
 def autotest(args):
@@ -455,7 +455,7 @@ def autotest(args):
     if queue.load() and queue_next(explicit=False):
         return
     for tc, status, tc_status in rows:
-        if status != "checked" and tc_status != "FAIL":
+        if status != "reviewed" and tc_status != "FAIL":
             say(*autotest_step(tc, status, tc_status))
             return
     failed = [tc for tc, _, tc_status in rows if tc_status == "FAIL"]
@@ -498,7 +498,7 @@ def run(key):
     """Запуск сгенерированного тест-класса: только после чистой проверки."""
     if not key:
         checked = [p.parent.name for p in sorted(AUTOTEST.glob("*/PLAN.md")) if AUTOTEST.is_dir()
-                   and front_matter(read(p) or "").get("plan_status") == "checked"]
+                   and front_matter(read(p) or "").get("plan_status") == "reviewed"]
         say("нельзя", "не назван ключ ТК - запусти: «/orchestrator запусти автотест <ключ>»"
             + ("; проверены: " + ", ".join(checked[:10]) if checked else ""))
         return
@@ -506,11 +506,11 @@ def run(key):
     if not head:
         say("нельзя", "плана " + key + " нет - сначала «/orchestrator сгенерируй автотест по ТК " + key + "»")
         return
-    if head.get("plan_status") != "checked":
+    if head.get("plan_status") != "reviewed":
         action, why = autotest_step(key, head.get("plan_status", "-"), head.get("tc_status", "-"))
-        say(action, "запуск только после чистой проверки; сейчас plan_status " + head.get("plan_status", "-") + " - " + why)
+        say(action, "запуск только после чистой проверки и ревью кода; сейчас plan_status " + head.get("plan_status", "-") + " - " + why)
         return
-    say("autotest-gen " + key + " запуск", "тест-класс прошёл проверку - запустить тест и разобрать падения"
+    say("autotest-gen " + key + " запуск", "тест-класс прошёл проверку и ревью - запустить тест и разобрать падения"
         + ("; прошлый запуск: " + head["run_status"] if head.get("run_status") else ""))
 
 
@@ -565,10 +565,12 @@ def autotest_step(tc, status, tc_status):
     if status == "generating":
         return ("autotest-gen " + tc, "генерация не закончена - продолжить с первого G со статусом todo")
     if status == "assembled":
-        return ("autotest-gen " + tc, "тест-класс собран - проверка (at_tools.py check)")
+        return ("autotest-gen " + tc, "тест-класс собран - проверка (at_tools.py check), потом ревью кода агентом pvatf-reviewer")
+    if status == "checked":
+        return ("autotest-gen " + tc, "тест-класс прошёл проверку - ревью кода агентом pvatf-reviewer (at_tools.py review)")
     if KIT_MODE == "auto":
-        return ("финал " + tc, "тест-класс прошёл проверку - покажи итог из CHECK.md")
-    return ("финал " + tc, "тест-класс прошёл проверку - покажи итог из CHECK.md и предложи разметку: «/orchestrator разметь тесты»"
+        return ("финал " + tc, "тест-класс прошёл проверку и ревью - покажи итог из CHECK.md и REVIEW.md")
+    return ("финал " + tc, "тест-класс прошёл проверку и ревью - покажи итог из CHECK.md и REVIEW.md и предложи разметку: «/orchestrator разметь тесты»"
             " и проверку по правилам: «/orchestrator проверь автотест <test_file>»")
 
 

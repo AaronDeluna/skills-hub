@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Артефакты изменения OpenSpec для автотеста по тест-кейсу (пакет pvatf-openspec, вид autotest).
+У других видов работ той же схемы pvatf-autotests команды передаются os_work.py скилла de-pvatf-orchestrator.
 Запуск из корня проекта (в нём есть openspec/config.yaml):
 
   python3 <скилл>/scripts/os_artifacts.py new <ключ ТК> [--task <код задачи>]  - создать изменение
@@ -589,10 +590,26 @@ def main(argv):
     if not argv or argv[0] not in COMMANDS:
         out("Использование: os_artifacts.py new <ключ ТК> [--task <код>] | proposal | tc | design | tasks | sync <имя изменения>")
         return 2
-    if len(argv) > 1 and pp.meta(pp.OPENSPEC / "changes" / argv[1]).get("x-pvatf-kind") == pp.CLASS:
+    kind = pp.meta(pp.OPENSPEC / "changes" / argv[1]).get("x-pvatf-kind", "") if len(argv) > 1 and argv[0] != "new" else ""
+    if kind == pp.CLASS:
         import os_class
         return os_class.COMMANDS[argv[0]](pp.OPENSPEC / "changes" / argv[1])
+    if kind and kind != "autotest":  # другие работы той же схемы: артефакты пишет os_work.py скилла de-pvatf-orchestrator
+        return work(argv)
     return COMMANDS[argv[0]](argv[1:])
+
+
+def work(argv):
+    script = SKILLS / "de-pvatf-orchestrator" / "scripts" / "os_work.py"
+    try:
+        r = subprocess.run([sys.executable, str(script)] + argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        out("ОШИБКА: " + str(script) + " - " + str(error))
+        return 2
+    text = r.stdout.decode("utf-8", "replace").rstrip()
+    if text:
+        out(text)
+    return r.returncode
 
 
 if __name__ == "__main__":

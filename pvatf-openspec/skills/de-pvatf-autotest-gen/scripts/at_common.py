@@ -11,7 +11,7 @@ import pvatf_paths as pp  # noqa: E402 - копия shared/scripts
 
 DATA = Path(".gigacode") / "data" / "autotest"
 SKILL = Path(__file__).resolve().parent.parent
-NOTE_DIRS = [pp.root() / "doc-notes", pp.migration_notes()]
+NOTE_DIRS = [pp.root() / "doc-notes"]
 MARK = "// Сгенерировано de-pvatf-autotest-gen по тест-кейсу "
 BLOCK = "// de-pvatf-autotest-gen: "  # строки-метки блока теста в тест-классе: «<BLOCK><ключ> начало» ... «<BLOCK><ключ> конец»
 GEN_RULES = ["MR-1", "MR-2", "MR-3", "MR-4", "MR-5", "MR-8", "MR-12", "MR-13", "MR-14", "MR-15", "MR-19", "MR-20",

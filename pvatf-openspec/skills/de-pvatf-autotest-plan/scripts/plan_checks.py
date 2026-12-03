@@ -55,11 +55,10 @@ def frame_names(cell):
 
 
 def note_records():
-    """ID записи конспекта -> (статус, текст) по всем файлам doc-notes (общий и миграции)."""
+    """ID записи конспекта -> (статус, текст) по всем файлам doc-notes."""
     found = {}
-    for folder in (tcc.pp.root() / "doc-notes", tcc.pp.migration_notes()):
-        if not folder.is_dir():
-            continue
+    folder = tcc.pp.root() / "doc-notes"
+    if folder.is_dir():
         for path in sorted(folder.glob("*.md")):
             for m in re.finditer(r"(?ms)^#{2,3} (D-[A-Za-z0-9-]+-\d+)\b(.*?)(?=^#{2,3} |\Z)", path.read_text(encoding="utf-8")):
                 status = re.search(r"(?m)^- Статус:\s*(.+?)\s*$", m.group(2))

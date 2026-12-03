@@ -16,7 +16,7 @@
 |--------------|-----------------------|
 | `MANDATORY_DEPENDENCIES_MISSING` (`<артефакты>`) | Как подключить зависимости `<артефакты>` фрейма в `<Maven / Gradle>`: groupId, artifactId, версия |
 | `RECOMMENDED_DEPENDENCIES_MISSING` | Какие зависимости нужны для отчёта Allure в проекте на фрейме: allure-junit5, aspectjweaver |
-| `LOGGING_MISSING` (`<чего нет>`) | вопрос не нужен: правка дословно по разделу 3, «Логирование» (то же, что в миграции) |
+| `LOGGING_MISSING` (`<чего нет>`) | вопрос не нужен: правка дословно по разделу 3, «Логирование» |
 | `ENVIRONMENT_CONFIGURATION_MISSING` | Как объявить класс конфигурации окружения (EnvironmentConfiguration) и подключить его к тестам |
 | `STASH_CONFIGURATION_MISSING` | Как объявить AllureDataSourceServiceConfiguration для передачи данных между шагами (Stash) |
 | `REST_ALLURE_MISSING` | вопрос не нужен: класс дословно по разделу 3, «Allure для REST»; импорты - вопрос «Из каких пакетов импортировать DefaultRestServiceConfiguration, RequestResponseConsoleLoggingFilter и Level» |

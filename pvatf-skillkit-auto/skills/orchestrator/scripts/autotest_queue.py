@@ -9,7 +9,7 @@
 
 Очередь - .gigacode/data/autotest/QUEUE.md, таблица «№ | Источник | Ключ | Статус | Примечание».
 Статус пункта скрипт сам выводит из файлов генерации (.gigacode/data/autotest/<ключ>/):
-todo - не начат, in-progress - есть TC.md или PLAN.md, done - plan_status checked, blocked - проверка ТК FAIL
+todo - не начат, in-progress - есть TC.md или PLAN.md, done - plan_status reviewed, blocked - проверка ТК FAIL
 или разбор не удался (команда block, примечание «разбор: ...»), skipped - пропущен человеком. Ключ у файла ТК находится по строке
 «Файл источника» в TC.md (её пишет tc_convert.py).
 Каталог: каждый файл .md .xml .json .log .txt .java .kt - один пункт; каталог с *-result.json (Allure) -
@@ -93,7 +93,7 @@ def state_of(key):
     check = read(folder / "TC-CHECK.md")
     if head.get("tc_status") == "FAIL" or re.search(r"(?m)^\W*СТАТУС:\s*FAIL", check):
         return "blocked", "проверка ТК FAIL - нужен исправленный ТК (TC-CHECK.md)"
-    if head.get("plan_status") == "checked":
+    if head.get("plan_status") == "reviewed":
         run = head.get("run_status", "")
         return "done", ("запуск: " + run) if run else "-"
     if head:

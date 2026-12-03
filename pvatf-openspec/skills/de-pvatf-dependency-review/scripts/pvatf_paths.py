@@ -5,7 +5,7 @@
 Два режима, выбираются по файлу openspec/config.yaml в корне проекта:
 - OpenSpec: всё по работе - в каталоге изменения openspec/changes/<имя>/:
   артефакты (proposal.md, design.md, tasks.md, tc/) и рабочие файлы скиллов (outputs/).
-  План автотеста и карта миграции - это design.md своего изменения.
+  План автотеста - это design.md своего изменения.
   Общее для проекта (конспект документации, паспорт окружения ENV.json, очередь ТК) -
   в openspec/pvatf/.
 - Обычный (файла нет): всё в .gigacode/data/, как в pvatf-skillkit.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 OPENSPEC = Path("openspec")
 LEGACY = Path(".gigacode") / "data"
-SCHEMA = {"autotest": "pvatf-autotests", "autotest-class": "pvatf-autotests"}  # остальные виды - pvatf-work
+SCHEMA = "pvatf-autotests"  # одна схема на все виды работ
 CLASS = "autotest-class"  # изменение на весь старый тест-класс; тест класса - каталог tests/<ключ>/ внутри него
 TESTS_HEAD = "| № | Метод | Ключ | Вид | Состояние |"
 
@@ -31,7 +31,7 @@ def on():
 
 
 def root():
-    """Общий каталог проекта: конспекты документации (doc-notes/, migration/doc-notes/)."""
+    """Общий каталог проекта: конспект документации doc-notes/."""
     return OPENSPEC / "pvatf" if on() else LEGACY
 
 
@@ -127,7 +127,7 @@ def ensure_change(kind, obj="-", task=""):
 
 def new_folder(folder, kind, obj):
     folder.mkdir(parents=True, exist_ok=True)
-    lines = ["schema: " + SCHEMA.get(kind, "pvatf-work"), "created: " + date.today().isoformat(),
+    lines = ["schema: " + SCHEMA, "created: " + date.today().isoformat(),
              "skip_specs: true", 'x-pvatf-kind: "' + kind + '"']
     lines.append(('x-pvatf-tc: "' if kind == "autotest" else 'x-pvatf-object: "') + str(obj).replace('"', "") + '"')
     (folder / ".openspec.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -220,30 +220,11 @@ def plan_files():
     return [(m.get("x-pvatf-tc", ""), f / "design.md") for f, m in changes("autotest") if (f / "design.md").is_file()]
 
 
-# ---------- миграция и другие виды ----------
+# ---------- другие виды ----------
 
 def _change(kind, create, obj="-"):
     found = ensure_change(kind, obj) if create else find_change(kind, None if obj == "-" else obj)
     return found or OPENSPEC / "changes" / change_name(kind, obj)
-
-
-def migration_dir(create=True):
-    """Рабочие файлы миграции: карточки юнитов, инвентаризация, CONNECTIONS.md, tmp/."""
-    if not on():
-        return LEGACY / "migration"
-    return _change("migration", create) / "outputs"
-
-
-def map_file(create=True):
-    """Карта миграции: design.md изменения migration (OpenSpec) или MIGRATION-MAP.md."""
-    if not on():
-        return LEGACY / "migration" / "MIGRATION-MAP.md"
-    return _change("migration", create) / "design.md"
-
-
-def migration_notes():
-    """Конспект документации миграции (общий для проекта)."""
-    return root() / "migration" / "doc-notes"
 
 
 def review_dir(test_file, create=True):

@@ -26,7 +26,7 @@ from java_checks import CHECKS, TEST_ONLY, compile_project, read, scan_items  # 
 import pvatf_paths as pp  # noqa: E402 - копия shared/scripts
 DATA = Path(".gigacode") / "data" / "de-pvatf-autotest-review"  # обычный режим; OpenSpec - pp.review_dir
 SKILL = Path(__file__).resolve().parent.parent
-NOTE_DIRS = [pp.root() / "doc-notes", pp.migration_notes()]
+NOTE_DIRS = [pp.root() / "doc-notes"]
 SKIP_DIRS = {".git", ".gigacode", "openspec", ".idea", "target", "build", "out", "node_modules", ".gradle"}
 REVIEW_STATUSES = ("found", "approved", "fixing", "checked", "rolled-back")
 ITEM_STATUSES = ("todo", "approved", "skipped", "done", "failed", "blocked")

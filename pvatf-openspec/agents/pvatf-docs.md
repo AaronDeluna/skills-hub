@@ -1,6 +1,6 @@
 ---
 name: pvatf-docs
-description: Достаёт справку из документации фрейма PVATF (MCP, инструменты get_pv_at_doc и retrieve_doc_by_log / retrieve_doc_by_code / retrieve_doc_by_test_case) по готовому заданию из скиллов de-pvatf-migration-map, de-pvatf-migration-step, de-pvatf-env-check, de-pvatf-env-update, de-pvatf-autotest-gen, de-pvatf-autotest-review и de-pvatf-dependency-review. Вызывать только из этих скиллов, по имени. Для других задач не использовать.
+description: Достаёт справку из документации фрейма PVATF (MCP, инструменты get_pv_at_doc и retrieve_doc_by_log / retrieve_doc_by_code / retrieve_doc_by_test_case) по готовому заданию из скиллов de-pvatf-env-check, de-pvatf-env-update, de-pvatf-autotest-gen, de-pvatf-autotest-review и de-pvatf-dependency-review. Вызывать только из этих скиллов, по имени. Для других задач не использовать.
 disallowedTools:
   - edit
   - run_shell_command
@@ -30,7 +30,7 @@ retrieve_doc_by_* (только для артефакта) MCP-сервера а
 - Формулировки, которые уже пробовали и они НИЧЕГО не дали: не повторяй их
 - Уже есть в конспекте: это не ищи заново, ищи только недостающее
 - Артефакт: «Лог: <текст>», «Код: <текст>», «ТК: <текст>» или «нет» (поля нет - значит «нет»)
-- Записать в: путь к файлу ответа (напр. `openspec/pvatf/migration/doc-notes/inbox/rest.md`)
+- Записать в: путь к файлу ответа (напр. `openspec/pvatf/doc-notes/inbox/rest.md`)
 - Номер первой записи: ID первого блока (напр. `D-rest-15`); следующие блоки - по порядку: D-rest-16, D-rest-17
 - Прошлый файл не прошёл проверку: строки ошибок скрипта или «нет» (поля нет - значит «нет»).
   Ошибки есть -> найди ответы заново по тем же вопросам и исправь именно эти места.

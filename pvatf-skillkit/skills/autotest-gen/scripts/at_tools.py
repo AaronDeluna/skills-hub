@@ -6,15 +6,18 @@
   python3 <скилл>/scripts/at_tools.py mark <ключ ТК> <G-n> <статус> - статус G в плане: ok / stub / blocked / todo
   python3 <скилл>/scripts/at_tools.py assemble <ключ ТК>           - собрать тест-класс из фрагментов
   python3 <скилл>/scripts/at_tools.py check <ключ ТК> [--no-compile] - самопроверка кода, покрытие шагов, компиляция
+  python3 <скилл>/scripts/at_tools.py review <ключ ТК>             - задание агенту pvatf-reviewer: ревью всего теста после check
+  python3 <скилл>/scripts/at_tools.py review-merge <ключ ТК>       - принять ответ ревью: находки -> G в todo с ИСПРАВЬ
+  python3 <скилл>/scripts/at_tools.py review-accept <ключ ТК>      - человек принял код как есть после СТОП ревью
   python3 <скилл>/scripts/at_tools.py run <ключ ТК> [--dry-run | --report-only] - запуск тест-класса, разбор отчёта JUnit
 
 run: команда - из команды компиляции ENV.json (Maven: test -Dtest=<класс>, Gradle: test --tests <класс>),
 таймаут 540 секунд; падения делит на СТЕНД (сеть, доступ), ПРОВЕРКА (ассерты), КОД (остальное);
 --dry-run - только печать команды, --report-only - разобрать отчёт прогона, который запускал человек.
-Пишет RUN.md, run.log и run_status в шапку PLAN.md.
+Пишет RUN.md, run.log и run_status в шапку PLAN.md. Запуск - только после ревью (plan_status reviewed).
 
 Файлы - в .gigacode/data/autotest/<ключ>/: PLAN.md (план), fragments/G-<n>.md (фрагменты от
-агента), rules-now.md, docs-now.md, CHECK.md (итог проверки). Повторный запуск любой команды
+агента), rules-now.md, docs-now.md, CHECK.md (итог проверки), REVIEW.md (находки ревью), review/, fix/. Повторный запуск любой команды
 ничего не ломает: assemble переписывает только файл, который сам создал (есть строка-метка).
 Python 3.8+, только стандартная библиотека. Код выхода: 0 - выполнено / чисто, 1 - есть
 находки или нечего делать, 2 - неверные аргументы или нет файлов.
@@ -184,6 +187,11 @@ def cmd_next(key):
         p.stem for p in sorted((folder(key) / "fragments").glob("G-*.md"))) or "нет"))
     lines.append("- Классы шагов проекта для этой технологии (переиспользуй, если подходят):")
     lines += ["  - " + c for c in classes] or ["  - нет"]
+    import at_review
+    fixes = at_review.fixes(key, g[0])
+    if fixes:
+        lines.append("- ИСПРАВЬ (находки ревью прошлого круга в коде этого G; место в тест-классе правишь во фрагменте):")
+        lines += ["  - " + f for f in fixes]
     print("\n".join(lines))
     return 0
 
@@ -216,7 +224,7 @@ def cmd_mark(key, gid, status):
         frag.write_text("# " + gid + "\n\n- Статус: " + status + "\n- Файлы шагов: -\n\n## imports\n```java\n```\n\n"
                         "## fields\n```java\n```\n\n## body\n```java\n" + "\n".join(body) + "\n```\n", encoding="utf-8")
     text = pattern.sub(lambda m: m.group(1) + " " + status + " |", text, count=1)
-    if head.get("plan_status") == "planned" or (status == "todo" and head.get("plan_status") in ("assembled", "checked")):
+    if head.get("plan_status") == "planned" or (status == "todo" and head.get("plan_status") in ("assembled", "checked", "reviewed")):
         text = set_head(text, "plan_status", "generating")
     path.write_text(journal(text, gid + " -> " + status), encoding="utf-8")
     left = [g[0] for g in section_rows(text, "3. Порядок генерации") if len(g) >= 8 and g[7] == "todo"]
@@ -512,8 +520,10 @@ def cmd_run(key, args):
     path, text, head = plan(key)
     if text is None:
         return fail("НЕТ PLAN.md")
-    if head.get("plan_status") != "checked":
-        return fail("СНАЧАЛА check: plan_status " + head.get("plan_status", "-") + " - запуск только после чистой проверки", 1)
+    import at_review
+    if head.get("plan_status") != "reviewed" or not at_review.reviewed_ok(key, text, head):
+        return fail("СНАЧАЛА check и review: plan_status " + head.get("plan_status", "-") + " - запуск только после чистой проверки"
+                    " и ревью кода (код меняли после ревью - снова check и review)", 1)
     if not Path(head.get("test_file", "-")).is_file():
         return fail("НЕТ ТЕСТ-КЛАССА " + head.get("test_file", "-"))
     try:
@@ -545,9 +555,13 @@ def cmd_run(key, args):
 
 
 def main(args):
-    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "assemble", "check", "run"):
-        print("Использование: at_tools.py rules|next|assemble|check|run <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
+    reviews = ("review", "review-merge", "review-accept")
+    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "assemble", "check", "run") + reviews:
+        print("Использование: at_tools.py rules|next|assemble|check|run|review|review-merge|review-accept <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
         return 2
+    if args[0] in reviews:
+        import at_review
+        return {"review": at_review.cmd_review, "review-merge": at_review.cmd_merge, "review-accept": at_review.cmd_accept}[args[0]](args[1])
     if args[0] == "mark":
         return cmd_mark(args[1], args[2], args[3]) if len(args) >= 4 else fail("mark <ключ ТК> <G-n> <статус>")
     if args[0] == "check":
