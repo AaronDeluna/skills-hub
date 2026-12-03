@@ -210,6 +210,8 @@ def validate(key):
         return 1
     if not plan_review.remarks(key, "план"):
         forget(key)  # план сошёлся, замечаний проверки нет - счёт кругов планировщика заново
+        import asked
+        asked.clear(key, "plan")
     approved = head.get("approved", "no").split()
     still = len(approved) == 2 and approved[0] == "yes" and approved[1] == plan_hash(text)
     impact = "" if still else impact_of(key, text)

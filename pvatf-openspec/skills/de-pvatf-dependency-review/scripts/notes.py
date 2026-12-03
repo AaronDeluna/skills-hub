@@ -123,6 +123,11 @@ def note_dir(name):
 
 
 def cmd_task(tech, folder):
+    base = re.sub(r"\d+$", "", tech)
+    if base != tech:  # env2, rest3 - вторая копия темы: вопрос дописывается в конспект той же метки
+        print("МЕТКА НЕ ТА: " + tech + " - используй метку " + base + ". Конспект одной темы - один файл: notes.py find "
+              + base + " <слова>; нет ответа - notes.py task " + base + " <тот же каталог>")
+        return 2
     inbox = folder / "inbox" / (tech + ".md")
     # полный путь: инструмент записи файла у агентов принимает только абсолютный
     print("- Записать в: " + (Path.cwd() / inbox).as_posix())

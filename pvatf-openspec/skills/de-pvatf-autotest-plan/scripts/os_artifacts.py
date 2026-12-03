@@ -395,7 +395,10 @@ def cmd_tasks(args):
                      " нет" + (" (только `// STUB`), в body только `.step(\"Шаг N: ...\", f -> f.<метод>(...))` по каждому шагу G"
                                if flow else " (только `// Шаг N:` и `// STUB`)") + " (design.md:" + str(no) + ")")
         lines += ["- [ ] " + str(n) + "." + str(k + 1) + " `" + AT + " compile " + key + " " + g[0] + "` (`" + compile_cmd + "`)"
-                  " -> КОМПИЛЯЦИЯ: ok (design.md:" + str(no) + ")", ""]
+                  " -> КОМПИЛЯЦИЯ: ok (design.md:" + str(no) + ")",
+                  "- [ ] " + str(n) + "." + str(k + 2) + " " + g[0] + " · ревью кода: `" + AT + " review " + key + " " + g[0]
+                  + "` -> агенту pvatf-reviewer строка ПРОМПТ дословно -> `" + AT + " review-merge " + key + " " + g[0]
+                  + "` -> РЕВЬЮ: ok; находки - next этого G, человека не спрашиваешь (design.md:" + str(no) + ")", ""]
     n += 1
     lines += ["## " + str(n) + ". Сборка и проверка",
               "- [ ] " + str(n) + ".1 `" + AT + " assemble " + key + "` -> тест-класс `" + front(plan).get("test_file", "-")
@@ -411,7 +414,10 @@ def cmd_tasks(args):
     k += 1
     lines.append("- [ ] " + str(n) + "." + str(k) + " проверка комментариев: в тест-классе и созданных классах шагов комментариев нет"
                  + (" (только `// STUB`)" if flow else " (только `// Шаг N:` и `// STUB`)") + " (design.md:" + str(test_row) + ")")
-    lines += ["- [ ] " + str(n) + "." + str(k + 1) + " `" + AT + " check " + key + "` -> ИТОГ: находок 0, кроме строк STUB (design.md:" + str(test_line) + ")", ""]
+    lines += ["- [ ] " + str(n) + "." + str(k + 1) + " `" + AT + " check " + key + "` -> ИТОГ: находок 0, кроме строк STUB (design.md:" + str(test_line) + ")",
+              "- [ ] " + str(n) + "." + str(k + 2) + " ревью теста: `" + AT + " review " + key + " all` -> агенту pvatf-reviewer строка"
+              " ПРОМПТ дословно -> `" + AT + " review-merge " + key + " all` -> РЕВЬЮ: ok; находки - next G из вывода, assemble,"
+              " check и снова ревью теста (design.md:" + str(test_line) + ")", ""]
     n += 1  # последняя задача всегда - запуск теста; без него изменение не архивируется
     lines += ["## " + str(n) + ". Запуск теста",
               "- [ ] " + str(n) + ".1 `" + AT + " run " + key + "` -> РЕЗУЛЬТАТ: passed - тест прошёл на стенде; запуск без вопроса человеку"
@@ -480,7 +486,10 @@ def item_done(line, plan, fields, code=None):
         import at_tools
         return at_tools.status_checked(m.group(3), code)
     if m:
-        return fields is None or m.group(1).strip("`").lstrip("$.").lower() in fields
+        if fields is None or m.group(1).strip("`").lstrip("$.").lower() in fields:
+            return True
+        import at_tools  # «количество строк» - matcher размера с числом: tableHaveSize(1)
+        return code is not None and at_tools.size_checked(m.group(1).strip("`"), m.group(3), code)
     m = re.search(r"Настройка `([^`]+)` = .* в `([^`]+)`", line)
     if m:
         return Path(m.group(2)).is_file() and re.search(r"(?m)^\s*" + re.escape(m.group(1)) + r"\s*[=:]", read(m.group(2))) is not None
@@ -530,9 +539,14 @@ def sync(root):
             hit = group in stub or (group in done and (tools is None or not tools.fragment_problems(key, plan, group)))
         elif " проверка flow:" in line:
             hit = assembled and "FlowRunner.flowRunnerFor(" in test_code and (tools is None or (
-                Path(test_file).is_file() and tools.code_hash(test_file) == front(plan).get("assembled", "-")))
+                Path(test_file).is_file() and tools.own_hash(test_file, key) == front(plan).get("assembled", "-")))
+            # assembled - own_hash блока ТК (общий тест-класс): сравнивается тем же способом, иначе отметка в классе не ставится
         elif " проверка комментариев:" in line:
             hit = assembled and (tools is None or not tools.comment_findings(plan, test_file, flow))
+        elif "· ревью кода:" in line:
+            hit = group in stub or (group in done and (tools is None or tools.at_review.reviewed_ok(key, group)))
+        elif " ревью теста:" in line:
+            hit = checked and (tools is None or not tools.at_review.generated(plan) or tools.at_review.reviewed_ok(key, "all"))
         elif "at_tools.py summary" in line:
             hit = ran and (root / "outputs" / "SUMMARY.md").is_file()
         elif "at_tools.py compile" in line:

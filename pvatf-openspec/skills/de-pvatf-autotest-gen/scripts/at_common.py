@@ -109,7 +109,9 @@ def drop_run(text):
 
 
 def fix_files(key, gid):
-    return [folder(key) / "fix" / (gid + "-compile.md"), folder(key) / "fix" / (gid + "-check.md")]
+    """Ошибки прошлого круга G: компиляция, находки check, находки ревью (at_review.py). Уходят в задание G, раздел ИСПРАВЬ."""
+    return [folder(key) / "fix" / (gid + "-compile.md"), folder(key) / "fix" / (gid + "-check.md"),
+            folder(key) / "fix" / (gid + "-review.md")]
 
 
 def plan(key):

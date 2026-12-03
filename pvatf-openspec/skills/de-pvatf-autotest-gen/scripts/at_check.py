@@ -20,6 +20,8 @@ MATCHER_PATH = re.compile(r"\b(?:have|notHave)(?!StatusCode)\w*\(\s*\"([^\"]+)\"
 SHOULD = re.compile(r"^\s*(.+?)\.should\w*\(")
 CONST_DEF = re.compile(r"static\s+final\s+([\w<>\[\], ?]+?)\s+([A-Z][A-Z0-9_]*)\s*=\s*(.+?);")
 MATCHER_CONST = re.compile(r"\b(?:have|notHave)(?!StatusCode)\w*\(\s*([A-Z][A-Z0-9_]*)\b")
+# размер выборки таблицы: tableHaveSize(N) проверяет поле «size» (число строк); строкового пути у matcher нет
+MATCHER_SIZE = re.compile(r"\btableHaveSize\s*\(")
 EXPRESSION_FIELD = re.compile(r"^\s*\$?\.?([A-Za-z_][\w.\[\]]*)\s*(?:[!=<>]=?|>|<)")
 STD_HEADERS = {"content-type", "accept", "content-length", "host", "user-agent", "accept-encoding", "connection", "accept-charset"}
 
@@ -53,6 +55,8 @@ def file_constants(lines):
 def checked_fields(line, consts):
     """Поля, которые проверяет строка: путь в matcher литералом или константой; выражение «code != 0» -> code."""
     fields = MATCHER_PATH.findall(line) + [consts[n][1] for n in MATCHER_CONST.findall(line) if n in consts]
+    if MATCHER_SIZE.search(line):
+        fields.append("size")
     result = []
     for f in fields:
         m = EXPRESSION_FIELD.match(f)
@@ -68,6 +72,8 @@ def repeated_checks(path, lines):
         m = SHOULD.match(line)
         if m:
             receiver = re.sub(r"\s+", "", m.group(1))
+        if ".check(" in line and ".should" not in line:
+            continue  # условие повтора repeatInvocation(...).check(...) - не второй ассерт того же поля
         for field in checked_fields(line, consts):
             key = (receiver, field)
             if key in seen:
@@ -75,6 +81,25 @@ def repeated_checks(path, lines):
                              " только комментарий «// Шаг <n>: ... - проверено в шаге <m>»" % (path, number, field, receiver, seen[key]))
             else:
                 seen[key] = number
+    return found
+
+
+def repeated_service(path, lines):
+    """MR-35: один сервис фрейма получен через getForCurrentThread() в 2 и более местах файла -> находка на каждое место после
+    первого. Разные сервисы (KafkaService, DatabaseService) - разные места, это не находка."""
+    code = dict(code_lines(lines))
+    found, first = [], {}
+    for number in sorted(code):
+        if "getForCurrentThread()" not in code[number]:
+            continue
+        ahead = " ".join(code.get(n, "") for n in range(number, number + 4))
+        service = re.search(r"getService\(\s*(\w+)\.class", ahead.split("getForCurrentThread()", 1)[1])
+        name = service.group(1) if service else "-"
+        if name in first:
+            found.append("MR-35 %s:%d - сервис фрейма %s уже получен в строке %d: один приватный метод на сервис, остальные"
+                         " вызывают его: %s" % (path, number, name if name != "-" else "", first[name], code[number].strip()[:140]))
+        else:
+            first[name] = number
     return found
 
 
@@ -293,10 +318,17 @@ def plan_checks(text, target, step_files):
     for c in section_rows(text, "13. Проверки"):
         if len(c) >= 5 and c[0] != "-" and c[3] == "статус" and not status_checked(c[4], code):
             findings.append("ПРОВЕРКА НЕТ шаг %s - статус %s (%s) из раздела 13: в коде нет ни константы, ни значения" % (c[0], c[4], c[1]))
+        if len(c) >= 5 and c[0] != "-" and c[3].startswith("ожидание"):
+            plan_fields.add(c[2].strip("`").lstrip("$.").lower())  # повтор до появления - проверка самим ожиданием
+            if SIZE_FIELD.search(c[2]):
+                plan_fields.add("size")
+            continue
         if len(c) < 5 or c[0] == "-" or c[3].startswith(("проверено в шаге", "статус")):
             continue
         field = c[2].strip("`").lstrip("$.").lower()
         plan_fields.add(field)
+        if SIZE_FIELD.search(field):
+            plan_fields.add("size")  # «количество строк» плана = tableHaveSize(N) в коде
         if field not in code_fields and not size_checked(field, c[4], code):
             findings.append("ПРОВЕРКА НЕТ шаг %s - поле «%s» (%s %s) из раздела 13 в коде не проверяется" % (c[0], c[2], c[3], c[4]))
     for field in sorted(own_fields - plan_fields):
@@ -464,7 +496,7 @@ def check_key(key, compile_on, path, text, head):
         sync_tasks(key)
     findings = []
     lines = read(target).splitlines()
-    findings += scan(str(target), lines, CHECKS + TEST_ONLY)
+    findings += scan(str(target), lines, CHECKS + TEST_ONLY) + repeated_service(str(target), lines)
     if head.get("package", "-") not in read(target).split("\n", 1)[0]:
         findings.append("ПАКЕТ %s - первая строка не package %s" % (target, head.get("package")))
     steps_files = set()
@@ -475,7 +507,7 @@ def check_key(key, compile_on, path, text, head):
             steps_files.add(item)
     for item in sorted(steps_files):
         if Path(item).is_file():
-            findings += scan(item, read(item).splitlines(), CHECKS)
+            findings += scan(item, read(item).splitlines(), CHECKS) + repeated_service(item, read(item).splitlines())
         else:
             findings.append("ФАЙЛ %s - назван во фрагменте, но его нет" % item)
     findings = [f for f in findings if not planned_reading(text, f)]

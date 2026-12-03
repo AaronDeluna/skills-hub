@@ -80,7 +80,7 @@ def problems(key, text, answer):
         if r[2] not in ("ok", "замечание"):
             found.append("шаг " + r[0] + ": итог - «ok» или «замечание»")
         if from_code:
-            found += ["шаг " + r[0] + ": " + b for b in code_read.places(r[1])[1]]
+            found += ["шаг " + r[0] + ": " + b for b in code_read.places(r[1], code_read.known_files(key))[1]]
         elif r[1] in ("", "-"):
             found.append("шаг " + r[0] + ": назови место в источнике")
     for n in notes:
@@ -124,9 +124,15 @@ def cmd_review(key):
     number = int((re.search(r"(?m)^- Круг: (\d+)", found) or [0, "0"])[1]) + 1
     bad = re.findall(r"(?m)^- ОШИБКА: (.+)$", read(path.with_name("PLAN-REVIEW-ERRORS.md")))
     if number > ROUNDS:
-        print("СТОП: " + str(ROUNDS) + " проверки плана не помогли. Покажи человеку строки ниже и спроси одной"
-              " строкой «План не прошёл проверку: принять как есть или как исправить?»; «принять» -> " + SELF + " review-accept "
-              + key + "; исправление -> " + SELF + " task " + key + " --add \"<ответ дословно>\" -> агент pvatf-planner")
+        import asked
+        if asked.stop(key, "review") >= asked.STOPS:
+            print(*asked.final_lines(key, "review", "принять план как есть"), sep="\n")
+            print("«принять» -> " + SELF + " review-accept " + key)
+        else:
+            print("СТОП: " + str(ROUNDS) + " проверки плана не помогли. Покажи человеку строки ниже и спроси одной"
+                  " строкой «План не прошёл проверку: принять как есть или как исправить?». Свой ответ не придумывай;"
+                  " «принять» -> " + SELF + " review-accept " + key + "; исправление -> " + SELF + " task " + key
+                  + " --add \"<ответ человека дословно>\" -> агент pvatf-planner")
         for n in rows(answer.read_text(encoding="utf-8") if answer.is_file() else "", "Замечания", NOTES) or []:
             print("ЗАМЕЧАНИЕ: " + " · ".join(n[2:]))
         for b in bad:
@@ -153,6 +159,13 @@ def cmd_review(key):
               "- Конспект документации: " + absolute(tcc.pp.root() / "doc-notes"),
               "- Методы из планов других тестов класса (кода ещё может не быть):"]
     lines += ["  - " + m for m in plan_peers.method_lines(key)] or ["  - нет"]
+    import asked
+    lines.append("- Решения по тесту (строка «человек» - решение человека: замечание против него не пиши;"
+                 " строка «чат» - сверь с источником):")
+    lines += ["  - " + d for d in asked.decisions(key)] or ["  - нет"]
+    lines.append("- Твои прошлые замечания к этому плану (замечание, обратное прошлому, не пиши. Прошлое замечание неверно -"
+                 " напиши это в «Основании» нового с местом источника):")
+    lines += ["  - " + h for h in asked.history(key)] or ["  - нет"]
     lines.append("- Ответ записать в: " + absolute(answer))
     if bad:
         lines += ["- Исправь в прошлом ответе:"] + ["  - " + b for b in bad]
@@ -185,8 +198,12 @@ def cmd_merge(key):
     if not notes:
         set_reviewed(key, text, "ok")
         forget(key)
+        import asked
+        asked.clear(key, "review")
         print("ИТОГ: план проверен, замечаний нет · шагов " + str(len(rows(answer, "Сверка шагов", STEPS))))
         return 0
+    import asked
+    asked.remember(key, int((re.search(r"(?m)^- Круг: (\d+)", read(task_path(key))) or [0, "0"])[1]), notes)
     for n in notes:
         print("ЗАМЕЧАНИЕ: " + " · ".join(n))
     print("ИТОГ: план проверен, замечаний " + str(len(notes)))
@@ -202,6 +219,8 @@ def cmd_accept(key):
         return 1
     set_reviewed(key, text, "human")
     forget(key)
+    import asked
+    asked.clear(key, "review")
     print("ПРИНЯТО: человек принял план " + key + " с замечаниями проверки")
     return 0
 

@@ -14,6 +14,7 @@ proposal -> (tc) -> design -> tasks -> apply -> архив. Артефакты �
 | Старый класс целиком | `skills/de-pvatf-autotest-plan/scripts/os_class.py`. Планы тестов - `tests/<ключ>/` внутри изменения |
 | Разбор старого кода и проверка плана | `code_read.py` и `plan_review.py` скилла `de-pvatf-autotest-plan`, агенты `pvatf-code-analyst` и `pvatf-plan-checker` |
 | Артефакты автотеста | `skills/de-pvatf-autotest-plan/scripts/os_artifacts.py` |
+| Ревью кода автотеста | `at_review.py` скилла `de-pvatf-autotest-gen` (`at_tools.py review`), агент `pvatf-reviewer`: после каждого G и после check |
 | Точка входа | скилл `de-pvatf-orchestrator`, `references/work.md` (режим OpenSpec) |
 
 Всё по работе лежит в `openspec/changes/<имя>/` (план автотеста и карта миграции - это `design.md` изменения,

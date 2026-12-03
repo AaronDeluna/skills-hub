@@ -31,7 +31,7 @@ KIT_MODE = "interactive"
 
 DATA = pp.root()
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-artifacts", "pvatf-code-analyst", "pvatf-planner", "pvatf-plan-checker", "pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst"]
+AGENT_NAMES = ["pvatf-artifacts", "pvatf-code-analyst", "pvatf-planner", "pvatf-plan-checker", "pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
 BATCH_LIMIT = 5
 STATUSES = ["todo", "in-progress", "done", "blocked"]
 

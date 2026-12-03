@@ -132,14 +132,25 @@ def cmd_task(key, adds):
     import plan_review  # замечания проверяющего к разбору
     remarks = plan_review.remarks(key, "разбор")
     target = folder(key) / "tasks" / "CODE.md"
-    number = 1 if adds else rounds_of(target) + 1
-    if adds:
+    import asked
+    # счёт кругов заново - только ответ на вопрос скрипта (СТОП или «Не нашёл код»); свои слова агента счёт не сбрасывают
+    answer = bool(adds) and asked.answered(key, "code")
+    number = 1 if answer else rounds_of(target) + 1
+    if answer:
         plan_review.forget(key)
+    if adds:
+        asked.decide(key, "code", adds, answer)
+    if adds and not answer:
+        out("СЛОВА ДОБАВЛЕНЫ: вопроса скрипта не было - счёт кругов идёт дальше. В --add - только ответ человека дословно;"
+            " ошибки разбора и замечания проверки скрипт передаёт агенту сам")
     errors = re.findall(r"(?m)^- ОШИБКА: (.+)$", read(folder(key) / "tasks" / "CODE-ERRORS.md"))
     if number > ROUNDS:
+        if asked.stop(key, "code") >= asked.STOPS:
+            out(*asked.final_lines(key, "code"), *["ОШИБКА: " + e for e in errors + remarks])
+            return 1
         out("СТОП: " + str(ROUNDS) + " задания агенту pvatf-code-analyst не помогли. Покажи человеку строки ОШИБКА и спроси одной"
-            " строкой «Код теста " + test["name"] + " не разобран: как понять эти строки?»; ответ -> " + SELF + " task " + key
-            + " --add \"<ответ дословно>\"", *["ОШИБКА: " + e for e in errors + remarks])
+            " строкой «Код теста " + test["name"] + " не разобран: как понять эти строки?». Свой ответ не придумывай;"
+            " ответ человека -> " + SELF + " task " + key + " --add \"<ответ дословно>\"", *["ОШИБКА: " + e for e in errors + remarks])
         return 1
     place = lambda m: m["name"] + "() - строки " + str(m["first"]) + "-" + str(m["end"])
     lines = ["ЗАДАНИЕ для агента pvatf-code-analyst (файл пишет code_read.py task; руками не правится):", "",
@@ -184,18 +195,49 @@ def rows_of(text, title):
     return rows
 
 
-def places(cell):
-    """«файл:10-12; файл2:5» -> ([(файл, 10, 12), ...], [что не так])."""
+KNOWN = {}
+
+
+def known_files(key):
+    """Файлы, на которые может ссылаться ответ про тест: файл теста и файлы классов из задания."""
+    path = source_of(key)[0]
+    if path and path not in KNOWN:
+        KNOWN[path] = [Path(path)] + class_files(path)
+    return KNOWN.get(path, [])
+
+
+def locate(name, known=()):
+    """Путь файла из ссылки агента. Короткое имя или хвост пути - файл из задания, если он один. Нет - None."""
+    if Path(name).is_file():
+        return name
+    tail = name.replace("\\", "/").lstrip("./")
+    hits = {k.resolve() for k in known if k.resolve().as_posix().endswith("/" + tail)}
+    return show(hits.pop()) if len(hits) == 1 else None
+
+
+def places(cell, known=()):
+    """«файл:10-12; файл2:5» -> ([(файл, 10, 12), ...], [что не так]). known - файлы задания для коротких имён."""
     good, bad = [], []
     for part in [p.strip().strip("`") for p in cell.split(";") if p.strip()]:
         m = PLACE.match(part)
+        file = locate(m.group(1), known) if m else None
         last = int(m.group(3) or m.group(2)) if m else 0
-        size = len(read(m.group(1)).splitlines()) if m else 0
+        size = len(read(file).splitlines()) if file else 0
         if not m or not size or not 1 <= int(m.group(2)) <= last <= size:
-            bad.append("места «" + part + "» нет: нужно «файл:строка» или «файл:строка-строка» из задания")
+            hint = (" (строк в файле " + str(size) + ")") if size else ""
+            bad.append("места «" + part + "» нет" + hint + ": нужно «файл:строка» или «файл:строка-строка»,"
+                       " файл - из строки «Имя файла в ссылках» или из списка файлов классов задания")
         else:
-            good.append((m.group(1), int(m.group(2)), last))
+            good.append((file, int(m.group(2)), last))
     return good, bad if good or bad else ["нет ссылки на код"]
+
+
+def full_places(text, known):
+    """Короткие имена файлов в ссылках ответа -> путь от корня проекта. Следующие агенты открывают файл по ссылке."""
+    def fix(m):
+        file = locate(m.group(1), known)
+        return (file or m.group(1)) + m.group(2)
+    return re.sub(r"(?<![\w/.])([\w./\\-]+\.(?:java|kt))(:\d+(?:-\d+)?)", fix, text)
 
 
 def check_answer(key, text):
@@ -223,7 +265,7 @@ def check_answer(key, text):
             name = title + ", «" + (r[1] if title == "Шаги" else r[0])[:50] + "»: "
             if title == "Шаги" and r[1] in ("", "-"):
                 errors.append("шаг " + r[0] + ": действие пустое")
-            good, bad = places(r[-1] if title == "Шаги" else r[0])
+            good, bad = places(r[-1] if title == "Шаги" else r[0], known_files(key))
             errors += [name + b for b in bad]
             for file, first, last in good:
                 if Path(file).resolve() != same:
@@ -265,11 +307,23 @@ def cmd_merge(key):
         out(*["ОШИБКА: " + e for e in errors], "ИТОГ: разбор не принят, ошибок " + str(len(errors)),
             "НУЖНО: " + SELF + " task " + key + " -> агент pvatf-code-analyst -> " + SELF + " merge " + key)
         return 1
-    if data["Не найдено"]:
-        out(*["НЕ НАЙДЕН КОД: " + r[0] + " (" + r[1] + ")" for r in data["Не найдено"]],
-            "НУЖНО: спроси человека одной строкой «Не нашёл код: " + ", ".join(r[0] for r in data["Не найдено"])
-            + ". Дайте путь к файлам или ответьте «не знаю»»; ответ -> " + SELF + " task " + key + " --add \"<ответ дословно>\""
-            " -> агент pvatf-code-analyst -> " + SELF + " merge " + key)
+    fixed = full_places(text, known_files(key))
+    if fixed != text:
+        answer.write_text(fixed, encoding="utf-8")
+    import asked
+    # про вызов, о котором человек уже ответил («не знаю»), второй раз не спрашиваем: шаг пишется по имени вызова
+    told = [c for c in asked.load(key).get("спрошен код", "").split(" ; ") if c]
+    lost = [r for r in data["Не найдено"] if r[0] not in told or asked.asked(key, "code")]
+    if lost:
+        question = "Не нашёл код: " + ", ".join(r[0] for r in lost) + ". Дайте путь к файлам или ответьте «не знаю»"
+        asked.ask(key, "code", question)
+        state = asked.load(key)
+        state["спрошен код"] = " ; ".join(told + [r[0] for r in lost if r[0] not in told])
+        asked.save(key, state)
+        out(*["НЕ НАЙДЕН КОД: " + r[0] + " (" + r[1] + ")" for r in lost],
+            "НУЖНО: спроси человека одной строкой «" + question + "». Свой ответ не придумывай; ответ человека -> " + SELF
+            + " task " + key + " --add \"<ответ дословно>\" -> агент pvatf-code-analyst -> " + SELF + " merge " + key
+            + ". Ответ «не знаю» - код в jar и ~/.m2 не ищи: шаг пишется по имени вызова, этот вызов скрипт больше не спросит")
         return 1
     head = tc.split("\n## Шаги", 1)[0]
     cell = lambda v: lp.mask(v) or "-"
@@ -283,6 +337,7 @@ def cmd_merge(key):
     import plan_review
     if new != tc:
         tc_path.write_text(new, encoding="utf-8")
+    asked.clear(key, "code")
     if not plan_review.remarks(key, "разбор"):  # замечания проверки остались - счёт кругов идёт дальше
         for name in ("CODE.md", "CODE-ERRORS.md"):
             if (folder(key) / "tasks" / name).is_file():

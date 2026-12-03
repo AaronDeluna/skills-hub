@@ -346,12 +346,6 @@ def build_text(key, text, head, parts, target):
     return content, imports, fields, phases, missing
 
 
-def code_hash(path):
-    """Отпечаток файла кода: ручная правка тест-класса после assemble меняет его."""
-    import hashlib
-    return hashlib.sha1(read(path).replace("\r\n", "\n").encode("utf-8")).hexdigest()[:12]
-
-
 def cmd_assemble(key, force=False):
     path, text, head = plan(key)
     if text is None:

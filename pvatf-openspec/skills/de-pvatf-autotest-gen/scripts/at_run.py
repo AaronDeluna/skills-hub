@@ -148,6 +148,11 @@ def cmd_run(key, args):
     if stubs:  # и для --report-only: прогон человека с заглушкой тоже не в счёт
         return fail("ЗАГЛУШКИ " + ", ".join(stubs) + ": тест с заглушкой не запускается - итог человеку (os_work.py next);"
                     " человек дописал код и убрал строки // STUB -> check, потом run", 1)
+    if "--dry-run" not in args:  # и для --report-only: код без ревью не запускается
+        from at_review import gate
+        blocked = gate(key, text, head, whole=True)
+        if blocked:
+            return fail(blocked + "; потом run", 1)
     try:
         env = json.loads(read(pp.env_dir() / "ENV.json") or "{}")
     except ValueError:
@@ -194,6 +199,17 @@ def cmd_run(key, args):
 def md_field(text, name):
     m = re.search(r"(?m)^- " + re.escape(name) + r":\s*(.+)$", text)
     return m.group(1).strip() if m else ""
+
+
+def review_line(key):
+    """Итог ревью pvatf-reviewer по REVIEW.md: находок всего и по статусам."""
+    from at_review import log_rows
+    rows = log_rows(key)
+    if not rows:
+        return "находок 0"
+    count = lambda status: sum(1 for r in rows if r[8] == status)
+    return "находок %d · исправлено %d · принято человеком %d · открыто %d" % (
+        len(rows), count("исправлена"), count("принята человеком"), count("открыта"))
 
 
 def cmd_summary(key):
@@ -246,6 +262,7 @@ def cmd_summary(key):
              "Конспект пополнен: <D-id из ответов pvatf-docs этого чата через запятую; нет - «нет»>",
              "Проверка: " + ("находок %s · компиляция %s" % (md_field(check, "Находок"), md_field(check, "Компиляция").split(" ")[0])
                              if check else "check не запускался"),
+             "Ревью: " + review_line(key),
              "Запуск: " + (md_field(run, "Команда") or "-"),
              "Результат: " + result + (" · тестов %s · упало %s" % counts.groups() if counts else ""),
              "Падения: " + ("; ".join(m + " - " + k + " - " + msg for m, k, msg in falls) or "нет"),

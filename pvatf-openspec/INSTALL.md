@@ -55,7 +55,7 @@ gigacode
 openspec --version
 openspec schema validate pvatf-autotests
 openspec schema validate pvatf-work
-ls .gigacode/skills/de-pvatf-orchestrator/SKILL.md .gigacode/agents/pvatf-generator.md .gigacode/agents/pvatf-artifacts.md .gigacode/agents/pvatf-planner.md .gigacode/agents/pvatf-code-analyst.md .gigacode/agents/pvatf-plan-checker.md
+ls .gigacode/skills/de-pvatf-orchestrator/SKILL.md .gigacode/agents/pvatf-generator.md .gigacode/agents/pvatf-artifacts.md .gigacode/agents/pvatf-planner.md .gigacode/agents/pvatf-code-analyst.md .gigacode/agents/pvatf-plan-checker.md .gigacode/agents/pvatf-reviewer.md
 python3 .gigacode/skills/de-pvatf-orchestrator/scripts/os_work.py next
 ```
 Последняя команда печатает `ИЗМЕНЕНИЯ: нет` и `ДЕЙСТВИЕ: создай изменение ...` - всё стоит.

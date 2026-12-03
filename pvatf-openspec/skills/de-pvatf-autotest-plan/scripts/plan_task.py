@@ -56,7 +56,7 @@ def labels(text):
 
 
 def write_task(key, problems, adds, only_steps, facts=(), remarks=()):
-    """adds - слова человека (счёт кругов заново), facts - ответ документации (счёт идёт дальше)."""
+    """adds - слова человека (счёт заново, только ответ на вопрос скрипта), facts - ответ документации (счёт идёт дальше)."""
     plan = tcc.pp.plan_file(key, create=False)
     if not plan.is_file():
         print("НЕТ ПЛАНА: сначала tc_plan.py build " + key)
@@ -66,13 +66,25 @@ def write_task(key, problems, adds, only_steps, facts=(), remarks=()):
         print("ЗАДАНИЕ НЕ НУЖНО: строк для pvatf-planner нет - снова os_work.py design <имя изменения>")
         return 1
     path = task_path(key, only_steps)
-    number = 1 if adds else round_of(path) + 1  # правка или ответ человека - счёт кругов заново
+    import asked
+    import plan_review
+    # счёт кругов заново - только ответ на вопрос скрипта (СТОП плана или проверки); свои слова агента счёт не сбрасывают
+    plan_answer, review_answer = adds and asked.answered(key, "plan"), adds and asked.answered(key, "review")
+    number = 1 if plan_answer or review_answer else round_of(path) + 1
+    if review_answer:
+        plan_review.forget(key)  # ответ на СТОП проверки - проверка плана тоже с первого круга
     if adds:
-        import plan_review
-        plan_review.forget(key)  # слова человека - проверка плана тоже с первого круга
+        asked.decide(key, "review" if review_answer else "plan", adds, plan_answer or review_answer)
+    if adds and not (plan_answer or review_answer):
+        print("СЛОВА ДОБАВЛЕНЫ: вопроса скрипта не было - счёт кругов идёт дальше. В --add - только ответ человека дословно;"
+              " замечания проверки и ошибки скрипт передаёт агенту сам")
     if number > ROUNDS:
-        print("СТОП: " + str(ROUNDS) + " задания агенту pvatf-planner не помогли. Покажи человеку строки ПРОБЛЕМА и спроси"
-              " одной строкой «План не сошёлся: как исправить?»; ответ -> tc_plan.py task " + key + " --add \"<ответ дословно>\"")
+        if asked.stop(key, "plan") >= asked.STOPS:
+            print(*asked.final_lines(key, "plan"), sep="\n")
+        else:
+            print("СТОП: " + str(ROUNDS) + " задания агенту pvatf-planner не помогли. Покажи человеку строки ПРОБЛЕМА и спроси"
+                  " одной строкой «План не сошёлся: как исправить?». Свой ответ не придумывай;"
+                  " ответ человека -> tc_plan.py task " + key + " --add \"<ответ дословно>\"")
         for line in lines:
             print("ПРОБЛЕМА: " + line)
         return 1
@@ -103,8 +115,12 @@ def write_task(key, problems, adds, only_steps, facts=(), remarks=()):
         out.append("- Ответ документации:")
         out += ["  - " + f for f in facts]
     if adds:
-        out.append("- Слова человека (дословно, они главнее твоего решения):")
+        out.append("- Слова человека (дословно, они главнее твоего решения):" if plan_answer or review_answer
+                   else "- Слова из чата без вопроса скрипта (сверь с источником; против источника - не меняй план, пиши вопрос человеку):")
         out += ["  - " + a for a in adds]
+    if asked.decisions(key):
+        out.append("- Решения по тесту (строка «человек» главнее замечаний проверки; план не должен им противоречить):")
+        out += ["  - " + d for d in asked.decisions(key)]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
     print("ЗАДАНИЕ: " + str(path).replace("\\", "/") + " · круг " + str(number) + " из " + str(ROUNDS) + " · строк " + str(len(lines)))

@@ -86,10 +86,19 @@ def cmd_next(key, adds=()):
     gens = section_rows(text, "3. Порядок генерации")
     steps = {r[0]: r for r in section_rows(text, "2. Шаги")}
     todo = [g for g in gens if len(g) >= 8 and g[7] == "todo"]
+    from at_review import TOOL, unreviewed  # ревью кода G - до следующего G
     if not todo:
-        print("ВСЕ G ГОТОВЫ: " + ", ".join(g[0] + " " + g[7] for g in gens) + " - дальше assemble")
+        left = unreviewed(key, text, head)
+        print("ВСЕ G ГОТОВЫ: " + ", ".join(g[0] + " " + g[7] for g in gens) + (
+            " - дальше assemble" if not left else " - ревью не пройдено: " + ", ".join(left) + ". Сначала " + TOOL + " review "
+            + key + " " + left[0] + " -> агент pvatf-reviewer -> review-merge, потом assemble"))
         return 1
     g = todo[0]
+    left = unreviewed(key, text, head, g[0])
+    if left:
+        return fail("РЕВЬЮ НЕ ПРОЙДЕНО: " + ", ".join(left) + " - задание на " + g[0] + " не выдаю. Сначала " + TOOL + " compile "
+                    + key + " " + left[0] + " (если не было), " + TOOL + " review " + key + " " + left[0]
+                    + " -> агент pvatf-reviewer -> review-merge " + key + " " + left[0], 1)
     tc = read(folder(key) / "TC.md")
     consts = [c for c in section_rows(text, "4. Константы") if c[0] != "-" and set(c[5].replace(" ", "").split(",")) & set(g[1].replace(" ", "").split(","))]
     variables = [v for v in section_rows(text, "5. Переменные") if v[0] != "-"]
@@ -173,7 +182,8 @@ def cmd_next(key, adds=()):
                 lines += ["    " + ("### " if i == 0 else "") + l for i, l in enumerate(b.rstrip().splitlines())]
     fixes = [l for f in fix_files(key, g[0]) for l in read(f).splitlines() if l.startswith("- ")]
     if fixes:
-        lines.append("- ИСПРАВЬ (прошлый круг этого G: ошибки компиляции и находки check в твоих файлах; методы этого G из"
+        lines.append("- ИСПРАВЬ (прошлый круг этого G: ошибки компиляции, находки check и находки ревью (РЕВЬЮ <правило> <место>)"
+                     " в твоих файлах; исправь каждую строку; методы этого G из"
                      " договора правь, договор плана и методы, которые были в проекте до изменения, не меняй):")
         lines += ["  " + l for l in fixes]
     if adds:
@@ -441,7 +451,8 @@ def method_at(path, number):
     lines = read(path).splitlines()
     for i in range(min(number, len(lines)) - 1, -1, -1):
         m = METHOD_DECL.match(lines[i])
-        if m and m.group(1).split()[-1] not in NOT_TYPE and "=" not in lines[i].split("(")[0]:
+        words = m.group(1).split() if m else []  # тип из одних пробелов и запятых: split() пустой
+        if words and words[-1] not in NOT_TYPE and "=" not in lines[i].split("(")[0]:
             return m.group(2)
     return ""
 

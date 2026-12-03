@@ -204,7 +204,13 @@ def class_name(tc):
     return name if JAVA_NAME.fullmatch(name) else "Case" + digits + "Test"
 
 
+def java_name(name):
+    """Имя метода без нижнего подчёркивания (MR-45): testRMOCBack_11 -> testRMOCBack11, check_status -> checkStatus."""
+    parts = name.split("_")
+    return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:])
+
+
 def test_method(tc):
-    """Имя тест-метода: из старого теста (строка «Метод теста» TC.md) один в один, иначе «-» (сборщик возьмёт из имени класса)."""
+    """Имя тест-метода: из старого теста (строка «Метод теста» TC.md), «_» убран по MR-45; иначе «-» (сборщик возьмёт из имени класса)."""
     given = tc.get("fields", {}).get("Метод теста", "-")
-    return given if re.fullmatch(r"[a-z][A-Za-z0-9_]*", given) else "-"
+    return java_name(given) if re.fullmatch(r"[a-z][A-Za-z0-9_]*", given) else "-"

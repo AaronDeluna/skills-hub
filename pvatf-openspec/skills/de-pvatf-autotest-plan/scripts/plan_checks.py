@@ -280,7 +280,7 @@ def detail_problems(text, head, steps):
             problems.append("проверка шага " + sid + ": константы " + expected + " нет в разделе 4")
         elif re.fullmatch(r"[a-z][A-Za-z0-9]*", expected) and expected not in variables:
             problems.append("проверка шага " + sid + ": переменной " + expected + " нет в разделах 5 и 10")
-        elif expected == "-" and not how.startswith(("ключ есть", "ключа нет", "не пусто", "пусто")):
+        elif expected == "-" and not how.startswith(("ключ есть", "ключа нет", "не пусто", "пусто", "ожидание")):
             problems.append("проверка шага " + sid + ": у «" + how + "» нужно ожидаемое: константа раздела 4, переменная или \"значение\"")
     checked = {c[0] for c in checks}
     for r in steps:

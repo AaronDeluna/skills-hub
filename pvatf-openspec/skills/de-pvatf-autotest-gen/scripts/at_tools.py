@@ -5,6 +5,9 @@
   python3 <скилл>/scripts/at_tools.py next <ключ ТК>               - задание агенту pvatf-generator на следующий G
   python3 <скилл>/scripts/at_tools.py mark <ключ ТК> <G-n> <статус> - статус G в плане: ok / stub / blocked / todo
   python3 <скилл>/scripts/at_tools.py compile <ключ ТК> <G-n>      - компиляция после G (mvn -q test-compile из ENV.json)
+  python3 <скилл>/scripts/at_tools.py review <ключ ТК> <G-n|all>   - задание агенту pvatf-reviewer: ревью кода G или всего теста
+  python3 <скилл>/scripts/at_tools.py review-merge <ключ ТК> <G-n|all>  - принять ответ ревью: находки -> G в todo с ИСПРАВЬ
+  python3 <скилл>/scripts/at_tools.py review-accept <ключ ТК> <G-n|all> - человек принял код как есть после СТОП ревью
   python3 <скилл>/scripts/at_tools.py assemble <ключ ТК> [--force] - собрать тест-класс из фрагментов
   python3 <скилл>/scripts/at_tools.py accept <ключ ТК>             - человек дописал заглушки: G stub -> manual
   python3 <скилл>/scripts/at_tools.py check <ключ ТК> [--no-compile] - самопроверка кода, покрытие шагов, компиляция
@@ -36,17 +39,24 @@ from at_tasks import *  # noqa: E402,F401,F403 - функции по этапа�
 from at_assemble import *  # noqa: E402,F401,F403 - функции по этапам; здесь только команды
 from at_check import *  # noqa: E402,F401,F403 - функции по этапам; здесь только команды
 from at_run import *  # noqa: E402,F401,F403 - функции по этапам; здесь только команды
+import at_review  # noqa: E402 - ревью кода агентом pvatf-reviewer
 
 
 def main(args):
-    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "compile", "assemble", "accept", "check", "run", "summary"):
+    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "compile", "assemble", "accept", "check", "run", "summary",
+                                                 "review", "review-merge", "review-accept"):
         print("Использование: at_tools.py rules|next|assemble|accept|check|run|summary <ключ ТК> | mark <ключ ТК> <G-n> <статус>"
-              " | compile <ключ ТК> <G-n>")
+              " | compile <ключ ТК> <G-n> | review|review-merge|review-accept <ключ ТК> <G-n|all>")
         return 2
     if args[0] == "compile":
         return cmd_compile(args[1], args[2]) if len(args) >= 3 else fail("compile <ключ ТК> <G-n>")
     if args[0] == "mark":
         return cmd_mark(args[1], args[2], args[3]) if len(args) >= 4 else fail("mark <ключ ТК> <G-n> <статус>")
+    if args[0] in ("review", "review-merge", "review-accept"):
+        if len(args) < 3 or not (args[2] == "all" or args[2].startswith("G-")):
+            return fail(args[0] + " <ключ ТК> <G-n|all>")
+        return {"review": at_review.cmd_review, "review-merge": at_review.cmd_merge,
+                "review-accept": at_review.cmd_accept}[args[0]](args[1], args[2])
     if args[0] == "check":
         return cmd_check(args[1], "--no-compile" not in args)
     if args[0] == "run":

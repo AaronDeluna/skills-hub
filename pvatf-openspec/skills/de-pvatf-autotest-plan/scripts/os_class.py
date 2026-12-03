@@ -72,7 +72,7 @@ def works_of(path, found):
 def done_before(folder, path, method):
     """Архивный тест уже лежит в проекте в классе с прежним именем."""
     test_file = oa.front(read(folder / "design.md")).get("test_file", "-")
-    return Path(test_file).stem == Path(path).stem and any(m["name"] == method for m in cs.tests(test_file))
+    return Path(test_file).stem == Path(path).stem and any(m["name"] in (method, tc_plan.java_name(method)) for m in cs.tests(test_file))
 
 
 def new_key(path, method):
@@ -268,7 +268,8 @@ def cmd_proposal(root):
                                 "в работе" if r["state"] == "-" else r["state"]]) + " |" for r in every]
     special = [r for r in rows if r["mark"] != "@Test"]
     text += ["", "## Что меняется",
-             "- Тест-класс `" + name + "`: имя класса и имена методов - как в старом коде.",
+             "- Тест-класс `" + name + "`: имя класса и имена методов - как в старом коде. Нижнее подчёркивание"
+             " в имени метода убирается (MR-45): `test_one_1` -> `testOne1`.",
              "- Классы шагов, данные и настройки - из `design.md` и планов тестов `tests/<ключ>/design.md`.", "",
              "## Критерии приёмки",
              "1. В классе есть каждый тест из таблицы, кроме исключённых.",
@@ -362,8 +363,9 @@ def all_there(root):
     """Тесты, которых нет в новом классе: [метод]. Исключённые и оставленные человеком не считаются."""
     lost = []
     for r in included(root):
-        test_file = oa.front(read(unit(root, r) / "design.md")).get("test_file", "-")
-        if r["state"] == "-" and r["method"] not in [m["name"] for m in cs.tests(test_file)]:
+        head = oa.front(read(unit(root, r) / "design.md"))
+        names = [m["name"] for m in cs.tests(head.get("test_file", "-"))]
+        if r["state"] == "-" and r["method"] not in names and head.get("method", "-") not in names:
             lost.append(r["method"])
     return lost
 
