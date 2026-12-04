@@ -32,74 +32,32 @@ This is part of the `migration-step` skill. For the main rules and reading order
    тест» of the card. Record the result in «Проверки» (`зелёный` / `красный: <ошибка в 1 строку>` / `не запускается: <причина>`). This is the baseline. If it fails or does not start before your changes, do not fix it. Record the result and compare it after migration. If the card has `-` with a reason instead of a test, skip this item.
 4. Map each location in the files to a card step and a row in «Таблицы подтверждений». If a location has no row, return to Step 3. If the documentation has no answer, go to «Если упёрся».
 
-## Шаг 5 - Мигрируй
+## Step 5 - Migrate
 
-1. **Правила этого подшага (юнита) - только их.** Скрипт сам берёт номера из поля
-   «Правила подшага» карточки (в обычном юните - «Правила юнита»; поле пустое - по виду
-   подшага) и кладёт их текст в файл:
+1. **Rules for this substep (unit) - only these rules.** The script takes the numbers from «Правила подшага» in the card. For a regular unit, it uses «Правила юнита». If the field is empty, it uses the substep type. The script puts the rule text in a file:
    ```
    python3 .gigacode/skills/migration-step/scripts/unit.py rules M-<nnn> S-<nn>
    ```
-   Прочитай `.gigacode/data/migration/tmp/rules-now.md` целиком. Скрипт написал
-   `ОШИБКА: не найдены в code-rules.md` - номер в карточке с ошибкой, поправь карточку и запусти снова. Весь
-   `references/code-rules.md` не читай. Файл `rules-now.md` нужен ещё проверяющему (Шаг 6,
-   п.9), его не удаляй и не коммить. В обычном юните (не `tech`) номер подшага не пиши.
-2. Выполняй шаги «Что сделать» из карточки по порядку (юнит `fix` - строки таблицы
-   «Находки (что исправить)» сверху вниз). После каждого шага карточки - одна
-   строка в «Что сделано».
-   **Куда класть код (архитектурный план).** Перед тем как создать файл или добавить метод:
-   - файл с действием `создать` из карточки есть в разделе 3 плана -> создавай; пиши в него
-     только то, что подходит под его «За что отвечает»;
-   - нужен метод (новое действие, общий кусок логики) -> найди в разделах 3 и 5 плана класс
-     с подходящей ответственностью и добавь метод туда. Такой же метод уже есть - вызови
-     его, второй не пиши;
-   - подходящего класса в плане нет -> можно создать ОДИН новый класс за юнит (в юните
-     технологии - за подшаг): одна
-     ответственность одним предложением, говорящее имя (не `Utils`/`Helper`/`Common`), есть
-     кто его вызывает. Сразу допиши строку в раздел 5 плана «Добавлено по ходу миграции» и
-     в «Что сделано» карточки. Нужен второй такой класс -> план неполный: создай
-     и его, тоже допиши в раздел 5 плана, и добавь строку во «Входящие» `решить человеку:
-     план неполный, добавлены классы <...>`;
-   - код не подходит под ответственность класса, в который его хочется дописать, -> не
-     дописывай «заодно»: действуй по предыдущим пунктам.
-3. **Проверки - на matchers фрейма.** Прочитай `references/matchers.md` - там объяснено, как
-   устроены проверки во фрейме, и какими словами спрашивать документацию про нужный matcher.
-   Выпиши все РАЗНЫЕ виды проверок из файлов юнита, по каждому виду, которого ещё нет в
-   конспекте, задай вопрос сабагенту документации (Шаг 3). В `usage`-юните каждую старую проверку (`Assertions`,
-   `assertEquals`, `assertThat`, свой assert-класс, свою обёртку над ответом, ручной разбор
-   JSON ради сравнения) заменяй на matcher/condition фрейма. Проверяется
-   то же самое, что и раньше (`MR-9`, `MR-11`), меняется только способ. **Не меняй ассерт механически:** если проверяемое значение достали руками из ответа,
-   строки БД или сообщения (геттер DTO, `jsonPath().get`, свой check-метод), пройди
-   цепочку назад и перепиши её целиком - метод возвращает валидируемый объект, проверка
-   через `.should(...)`, лишние DTO и check-методы удаляются (`MR-41`, «разбери всю
-   цепочку»). Нужного matcher нет в
-   конспекте -> вопрос сабагенту документации (Шаг 3); в документации его нет -> см. «Если
-   упёрся».
-4. Пиши только то, что подтверждено таблицей. Старый код заменяй, а не оставляй
-   закомментированным. Старые комментарии, которые описывали прежнюю реализацию, удаляй
-   вместе с ней.
-5. **Удали legacy юнита.** Пройди раздел карточки «Legacy под удаление в этом юните». Перед
-   удалением каждого класса/пакета проверь, что ссылок на него не осталось:
+   Read all of `.gigacode/data/migration/tmp/rules-now.md`. If the script prints `ОШИБКА: не найдены в code-rules.md`, a number in the card is incorrect. Correct the card and run the command again. Do not read all of `references/code-rules.md`. The checker also needs `rules-now.md` (Step 6, п.9). Do not delete or commit it. For a regular unit (not `tech`), do not write the substep number.
+2. Do the steps in «Что сделать» in the card in order. For a `fix` unit, do the rows in «Находки (что исправить)» from top to bottom. After each card step, add one line to «Что сделано».
+   **Where to put code (architecture plan).** Before you create a file or add a method:
+   - If a file with action `создать` in the card is in section 3 of the plan, create it. Write only what matches its «За что отвечает» in the file.
+   - If you need a method (a new action or common logic), find a class with the applicable responsibility in sections 3 and 5 of the plan. Add the method there. If the same method already exists, call it. Do not write a second method.
+   - If the plan has no applicable class, you can create ONE new class per unit. For a technology unit, this limit applies to each substep. Give the class one responsibility in one sentence and a descriptive name (not `Utils`/`Helper`/`Common`). The class must have a caller. Immediately add a line to «Добавлено по ходу миграции» in section 5 of the plan. Add a line to «Что сделано» in the card. If you need a second such class, the plan is incomplete. Create that class and add it to section 5 of the plan. Add a line to «Входящие»: `решить человеку: план неполный, добавлены классы <...>`.
+   - If code does not match the responsibility of the class where you want to add it, do not add it there as an extra change. Follow the items above.
+3. **Checks - use framework matchers.** Read `references/matchers.md`. It explains framework checks and the words to use in documentation questions about a matcher. List all DIFFERENT types of checks in the unit files. For each type not yet in the doc notes, ask the documentation agent (Step 3). In a `usage` unit, replace each old check (`Assertions`, `assertEquals`, `assertThat`, a custom assert class, a custom response wrapper, manual JSON parsing for comparison) with a framework matcher/condition. Check the same thing as before (`MR-9`, `MR-11`). Change only the method. **Do not change an assert mechanically.** If the code extracts the checked value manually from a response, database row or message (DTO getter, `jsonPath().get`, custom check method), trace the chain back. Rewrite the whole chain: the method returns the object for validation, the check uses `.should(...)`, and you delete unnecessary DTOs and check methods (`MR-41`, «разбери всю цепочку»). If the required matcher is not in the doc notes, ask the documentation agent (Step 3). If it is not in the documentation, see «Если упёрся».
+4. Write only what the table confirms. Replace old code. Do not leave it in comments. Delete old comments that described the previous implementation with that implementation.
+5. **Delete the unit legacy.** Go through «Legacy под удаление в этом юните» in the card. Before you delete each class/package, check that no references to it remain:
    ```
    grep -rln "<ИмяКласса>" --include=*.java --include=*.kt --include=*.xml --include=*.properties --include=*.yml --include=*.yaml . | grep -v "/target/\|/build/"
    ```
-   - пусто (или только сам удаляемый файл) -> удаляй (`git rm <файл>`);
-   - ссылки есть в файлах этого юнита -> сначала доделай миграцию этих мест;
-   - ссылки есть в файлах ВНЕ юнита -> НЕ удаляй и не правь чужие файлы; запиши во
-     «Входящие» карты, кто ещё ссылается. В `cleanup` - см. «Если упёрся», строка про legacy.
-   Зависимость/плагин из сборки удаляй так же: сначала убедись grep-ом, что импортов её
-   пакетов в проекте нет. Удаляй её ИЗ ВСЕХ мест сборки сразу, а не только из модуля:
+   - If the output is empty or contains only the file to delete, delete it (`git rm <файл>`).
+   - If references are in files of this unit, first complete migration of those locations.
+   - If references are in files OUTSIDE the unit, do NOT delete or change those files. Record who still references it in «Входящие» in the map. For `cleanup`, see the legacy row in «Если упёрся».
+   Delete a build dependency/plugin in the same way. First use grep to make sure the project has no imports of its packages. Delete it from ALL build locations at once, not only from the module:
    ```
    grep -rn "<artifactId или имя библиотеки>" --include=pom.xml --include=*.gradle --include=*.kts --include=*.toml --include=gradle.properties .
    ```
-   Maven: `<dependency>`/`<plugin>` в модулях, `<dependencyManagement>`/`<pluginManagement>`
-   в родителе, свойство версии в `<properties>`, `<exclusions>` ради неё. Gradle: блоки
-   `dependencies`/`plugins`, строки в `gradle/libs.versions.toml` (`[versions]`,
-   `[libraries]`, `[bundles]`, `[plugins]`), `gradle.properties`, `buildSrc/`. Место есть в
-   выводе grep, но его нет в карточке - это тот же случай, что «лишний файл» в «Если упёрся»:
-   правка механическая, допиши файл в карточку с пометкой `добавлен по ходу`.
-6. Если после твоих правок в проекте стал никому не нужен старый класс, которого НЕТ в
-   карточке (grep показывает ноль ссылок), - удали его тоже и допиши в карточку с пометкой
-   `удалён - больше не используется`. Это единственное разрешённое расширение списка файлов.
-7. Не переформатируй строки, которые не меняешь. Не переименовывай и не переноси классы,
-   если этого нет в шагах карточки.
+   Maven: `<dependency>`/`<plugin>` in modules, `<dependencyManagement>`/`<pluginManagement>` in the parent, version property in `<properties>`, `<exclusions>` for it. Gradle: `dependencies`/`plugins` blocks, lines in `gradle/libs.versions.toml` (`[versions]`, `[libraries]`, `[bundles]`, `[plugins]`), `gradle.properties`, `buildSrc/`. If a location is in grep output but not in the card, it is the «лишний файл» case in «Если упёрся». The change is mechanical. Add the file to the card with the note `добавлен по ходу`.
+6. If an old class is NOT in the card and your changes leave it unused in the project (grep shows zero references), delete it too. Add it to the card with the note `удалён - больше не используется`. This is the only permitted extension of the file list.
+7. Do not reformat lines that you do not change. Do not rename or move classes unless the card steps specify this.

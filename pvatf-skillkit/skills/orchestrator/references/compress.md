@@ -1,42 +1,33 @@
-# Сжатие карты
+# Compress the map
 
-Часть скилла `orchestrator`. Открывай, только когда SKILL.md направил сюда.
+This is part of the `orchestrator` skill. Open it only when SKILL.md directs you here.
 
-Карта растёт с каждым юнитом и съедает контекст. По просьбе пользователя убери из неё то,
-что уже отработало, в архив - папку `.gigacode/data/migration/archive/`. Ничего не
-стирается: всё переносится в файл `archive/MAP-ARCHIVE.md` (дописывай в конец, с датой).
-Код проекта и карточки юнитов не трогай.
+The map grows with each migration unit and uses context. If the user asks, move completed content to the archive folder `.gigacode/data/migration/archive/`. Nothing is erased: append all content to `archive/MAP-ARCHIVE.md` with the date. Do not change project code or unit cards.
 
-Не сжимай, если есть юнит `in-progress` - сначала его надо закончить.
+If a unit is `in-progress`, do not compress the map. Complete the unit first.
 
-Что переносится в архив (дословно, как было в карте):
+Move these items to the archive verbatim, as they were in the map:
 
-| Раздел карты | Что уходит в архив | Что остаётся в карте |
+| Map section | Move to the archive | Keep in the map |
 |--------------|--------------------|----------------------|
-| 4. Юниты работ | строки юнитов со статусом `done` | строки `todo`, `in-progress`, `blocked`; в строке «В архиве» над таблицей - диапазоны убранных юнитов (`M-001..M-040, M-043`) |
-| 5. Входящие | пункты, уже превращённые в юниты или в вопросы | неразобранные пункты |
-| 6. Открытые вопросы | вопросы, на которые есть ответ | вопросы без ответа |
-| 7. Журнал сессий | все записи, кроме последних 5 | последние 5 записей |
-| отчёт `MIGRATION-REVIEW.md` | все круги проверки, кроме последнего | последний круг |
+| 4. Юниты работ | rows of units with status `done` | rows with `todo`, `in-progress`, `blocked`; in the «В архиве» row above the table, ranges of removed units (`M-001..M-040, M-043`) |
+| 5. Входящие | items already converted into units or questions | items not yet processed |
+| 6. Открытые вопросы | questions with answers | questions without answers |
+| 7. Журнал сессий | all records except the last 5 | the last 5 records |
+| report `MIGRATION-REVIEW.md` | all review rounds except the last | the last round |
 
-Что НЕ переносится никогда: шапка, разделы 0-3 (паспорт, матрица `G`, целевая картина `T`,
-`L`, архитектура), раздел 8 «Что уже изменилось», файл `ARCHITECTURE.md`, конспекты
-`doc-notes/`, карточки `units/` - по ним работают следующие юниты и проверка.
+Never move these items: the header, sections 0-3 (passport, `G` matrix, target picture `T`, `L`, architecture), section 8 «Что уже изменилось», file `ARCHITECTURE.md`, doc notes `doc-notes/`, unit cards `units/`. The subsequent units and review use them.
 
-Порядок: (1) `mkdir -p .gigacode/data/migration/archive`; (2) допиши переносимое в
-`archive/MAP-ARCHIVE.md` под заголовком `## Сжатие <ГГГГ-ММ-ДД>` с подзаголовками по
-разделам; (3) только после этого убери перенесённое из карты; (4) в журнал карты - одна
-строка «карта сжата, в архив ушло: юнитов <n>, вопросов <n>, записей журнала <n>»;
-(5) скажи пользователю, сколько строк было в карте и сколько стало (`wc -l`).
+Do these steps in order:
 
-**Юнит из строки «В архиве» считается `done`.** Это касается проверки «Зависит от» и
-подсчёта прогресса в статусе. Номер нового юнита - больше любого номера и в таблице, и в
-строке «В архиве».
+1. Run `mkdir -p .gigacode/data/migration/archive`.
+2. Append the content to move to `archive/MAP-ARCHIVE.md` under heading `## Сжатие <ГГГГ-ММ-ДД>`. Use subheadings for the sections.
+3. Only then remove the moved content from the map.
+4. Add one line to the map log: «карта сжата, в архив ушло: юнитов <n>, вопросов <n>, записей журнала <n>».
+5. Tell the user how many lines the map had before and after (`wc -l`).
 
-Понадобилось старое (как отвечали на вопрос, что было в журнале, детали сделанного юнита)
--> открой `archive/MAP-ARCHIVE.md` или карточку юнита `units/M-<nnn>.md` и найди нужное
-через `grep`, целиком архив не читай.
+**A unit in the «В архиве» row is `done`.** This applies to the «Зависит от» check and the progress count in the status. The number of a new unit must be greater than every number in the table and in the «В архиве» row.
 
-Сам сжатие не запускай. Но если в карте больше 600 строк (`wc -l`), в итоговом ответе
-добавь одну фразу: «Карта выросла до <n> строк. Чтобы она занимала меньше контекста,
-напишите: сожми карту».
+If you need old content (an answer to a question, log content, or details of a completed unit), open `archive/MAP-ARCHIVE.md` or the unit card `units/M-<nnn>.md`. Find the content with `grep`. Do not read the whole archive.
+
+Do not start compression yourself. If the map has more than 600 lines (`wc -l`), add one phrase to the final answer: «Карта выросла до <n> строк. Чтобы она занимала меньше контекста, напишите: сожми карту».
