@@ -1,24 +1,22 @@
-# Объём миграции (`scope`)
+# Migration scope (`scope`)
 
-Часть скилла `orchestrator`. Открывай, только когда SKILL.md направил сюда.
+This file is part of skill `orchestrator`. Open it only when SKILL.md directs you here.
 
-| `scope` | Что это значит | Какие юниты можно выполнять |
-|---------|----------------|-----------------------------|
-| `full`  | полная миграция (по умолчанию) | все |
-| `core`  | только ядро, тесты не трогаем | юниты `env`; в юнитах `tech` - только подшаги `разбор`, `env`, `core` (это соблюдает сам `migration-step`); юниты `arch`, `cleanup`, `review` считай недоступными |
+| `scope` | Meaning | Units that can run |
+|---------|---------|--------------------|
+| `full`  | full migration (default) | all |
+| `core`  | core only, do not change tests | `env` units; in `tech` units, only substeps `разбор`, `env`, `core` (`migration-step` follows this rule); treat `arch`, `cleanup`, `review` units as unavailable |
 
-Менять `scope` можно только по прямой просьбе пользователя:
-- «переведи только ядро», «тесты не трогай» -> запиши в шапку карты `scope: core`;
+Change `scope` only on a direct request from the user:
+- «переведи только ядро», «тесты не трогай» -> write `scope: core` in the map header;
 - «мигрируй всё», «продолжи полную миграцию», «теперь переводи тесты» -> `scope: full`.
-Сам `scope` не меняй. Если карты ещё нет - передай просьбу про объём в `migration-map`.
-Карта уже построена как `full`, а пользователь просит «только ядро» -> карточки `core`-юнитов
-написаны под другой режим: запусти `migration-map` в режиме обновления (Этап 6) и передай
-просьбу - он перепишет карточки `core`. Переход `core` -> `full` обновления карты не требует.
+Do not change `scope` yourself. If the map does not exist yet, pass the scope request to `migration-map`.
+If the map is already built as `full` and the user asks for «только ядро», the `core` unit cards are for a different mode.
+Start `migration-map` in update mode (Stage 6). Pass it the request. It will rewrite the `core` cards.
+The change from `core` to `full` does not require a map update.
 
-Порядок работ зашит в карту и не обсуждается: Java 17, если в проекте версия ниже (самый
-первый юнит) -> зависимости всех технологий -> технологии по
-одной, от простой к сложной, каждая - одним юнитом и до конца (подшаги: разбор ->
-окружение -> классы шагов -> перевод шагов и тестов -> удаление legacy -> ревью кода
-технологии сабагентами и исправление находок) -> архитектура
--> финальная зачистка. Когда все юниты `done` - финальная проверка всего проекта
-(`migration-review`).
+The map defines the work order. Do not discuss this order:
+Java 17, if the project version is lower (the first unit) -> dependencies for all technologies -> technologies one at a time,
+from simple to complex, each in one unit through completion (substeps: analysis -> environment -> step classes ->
+translation of steps and tests -> legacy removal -> code review of the technology by agents and correction of findings) ->
+architecture -> final cleanup. When all units are `done`, run the final check of the whole project (`migration-review`).

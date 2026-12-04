@@ -190,59 +190,59 @@ For each part:
 7. Go to the next part. If there are more than 3 parts, tell the user the number complete after each third part.
    Continue without asking.
 
-## 6. Проверка в конце - каждый тест-класс
+## 6. Final check - each test class
 
-1. `python3 .gigacode/skills/migration-step/scripts/markup_keys.py classes --need <ключи> <все каталоги тестов>`.
-   Каждая строка с `НЕТ` - не размечено. Есть в «Не войдёт в план и почему» или строка плана
-   с `[!]` -> это работа человека, в итоговый ответ с причиной. Нет нигде -> строка плана
-   потерялась: запусти `pvatf-marker` ещё раз (раздел 5, п.4) с одной частью из этих
-   классов: «Что сделать» - что поставить по правилам плана (раздел «План» агента анализа);
-   после - эта команда заново, 1 раз. Снова `НЕТ` у того же класса -> `pvatf-marker` больше не запускай: класс - в итоговый ответ строкой `не размечен: <Класс> - <чего нет> - агент не поставил`.
-2. `markup_keys.py missing` и `dup` (раздел 5 правил) по всем каталогам: строка `missing`
-   без причины в плане - так же, как п.1. Каждый ключ из `dup` - в итоговый ответ со всеми
-   тест-методами.
-3. Настройка Allure - строки `решить человеку` из отчётов агента (раздел 6, п.5 правил).
-4. Запиши в раздел «Итог» отчёта: было с `НЕТ` <n> -> стало <n>, коммиты, что осталось и почему.
+1. Run `python3 .gigacode/skills/migration-step/scripts/markup_keys.py classes --need <ключи> <все каталоги тестов>`.
+   Each line with `НЕТ` is not marked up. If it is in «Не войдёт в план и почему» or a plan line with `[!]`, the user must do this work.
+   Include it and the reason in the final response. If it is in neither place, a plan line is missing.
+   Start `pvatf-marker` again (section 5, item 4) with one part of these classes.
+   For «Что сделать», use what to apply per the plan rules (section «План» of the analysis agent).
+   Then run this command again once. If the same class still has `НЕТ`, do not start `pvatf-marker` again.
+   Include the class in the final response as `не размечен: <Класс> - <чего нет> - агент не поставил`.
+2. Run `markup_keys.py missing` and `dup` (section 5 of the rules) for all directories.
+   For a `missing` line without a reason in the plan, follow item 1.
+   Include each key from `dup` and all its test methods in the final response.
+3. For Allure setup, use the `решить человеку` lines from the agent reports (section 6, item 5 of the rules).
+4. In section «Итог» of the report, record: had `НЕТ` <n> -> now <n>, commits, what remains, and why.
 
-## 7. Итоговый ответ
+## 7. Final response
 
-Коротко:
-- режим `проверка`: сколько тест-классов размечено полностью, у скольких `НЕТ` и чего;
-  ошибок и замечаний по правилам; что исправит агент, что решить человеку (строки
-  `человек` - каждая отдельно); путь к отчёту и строка: «Поставить недостающее:
+Give a short response:
+- mode `проверка`: the number of fully marked up test classes, the number with `НЕТ`, and what is missing;
+  errors and findings against the rules; what the agent will fix; what the user must decide (each `человек` line separately);
+  the report path and this line: «Поставить недостающее:
   `/orchestrator Настрой разметку`; исправить ошибки: `/orchestrator Поправь разметку по
   отчёту`»;
-- режим `разметка`: тест-классы с `НЕТ` было -> стало; что поставлено и где (базовые классы,
-  тест-классы), сколько ключей взято в `@TmsLink`; коммиты (`git log --oneline <база первой
-  части>..HEAD`); значения - ответы человека и решения по расхождениям;
-- что не поставлено и почему - каждая строка `[!]` и «Не войдёт в план» отдельно;
-- работа человека: тест-методы без `@TmsLink` и без ключа; ключи `не взят` с причиной,
-  одинаковые - со всеми тест-методами, например «SBOLCRM-T1234 - одинаковый в двух тестах:
+- mode `разметка`: test classes with `НЕТ` before -> after; what was applied and where (base classes,
+  test classes); the number of keys used in `@TmsLink`; commits (`git log --oneline <база первой
+  части>..HEAD`); values - the user's answers and decisions on differences;
+- what was not applied and why - each `[!]` line and «Не войдёт в план» separately;
+- work for the user: test methods without `@TmsLink` and without a key; `не взят` keys with reasons;
+  duplicate keys with all test methods, for example «SBOLCRM-T1234 - одинаковый в двух тестах:
   A.create, B.create - @TmsLink не поставлен, решите, какому тесту он принадлежит»;
-  настройка Allure и Cucumber (`решить человеку`);
-- отчёт: `.gigacode/data/markup/MARKUP-REPORT.md`.
+  Allure and Cucumber setup (`решить человеку`);
+- report: `.gigacode/data/markup/MARKUP-REPORT.md`.
 
-## 8. Поправить по отчёту
+## 8. Fix from the report
 
-Открывай по просьбе «поправь разметку по отчёту», «исправь разметку». Исправляешь только
-строки `MK-<n>` с `агент` из раздела «Проблемы» (раздел 7 правил). Строки `человек` не
-трогаешь.
+Open this section for «поправь разметку по отчёту» or «исправь разметку».
+Fix only `MK-<n>` lines with `агент` from section «Проблемы» (section 7 of the rules).
+Do not change `человек` lines.
 
-1. Раздел 1 (подготовка).
-2. Анализ - раздел 3, режим `проверка`, но отчёт не удаляй, если в нём есть «Значения
-   разметки»: проект мог измениться, номера `MK-<n>` - новые. Строк с `агент` нет -> скажи
-   «Агенту исправлять нечего», покажи строки `человек` и закончи.
-3. Значения для строк `агент`: нужен ответ, которого нет в «Значениях разметки» (П-3 -> `fos`,
-   П-4 -> `system`, П-5 -> `stage`, П-2 -> вопросы раздела 2 по недостающим аннотациям) ->
-   задай эти вопросы по разделу 2 и запиши ответы. П-13 -> вопрос «Вынести общие аннотации в
-   базовый класс и убрать дубли? да/нет», ответ - в «Значения разметки» строкой `П-13: <да /
-   нет>`. Ответ `-` -> эту строку не исправляешь.
-4. Анализ - раздел 3, режим `исправление`; расхождения - раздел 4.
-5. Покажи план (части и строки) и спроси «Исправить разметку по плану? да/нет». «нет» ->
-   закончи.
-6. Разметка - раздел 5. В «Юнит» - `без карты · markup · исправление по отчёту, часть <k> из
-   <N>`. Коммит: `markup: исправление разметки по отчёту, часть <k> из <N>`.
-7. Проверка - раздел 6, потом анализ в режиме `проверка` ещё раз: исправленная строка `MK`
-   больше не находится - она закрыта.
-8. Итоговый ответ: было ошибок <n> -> стало <n>, что исправлено, что осталось решить
-   человеку, коммиты, путь к отчёту.
+1. Follow section 1 (preparation).
+2. Run analysis per section 3 in mode `проверка`. Do not delete the report if it contains «Значения
+   разметки»: the project can have changed and the `MK-<n>` numbers are new.
+   If no lines have `агент`, say «Агенту исправлять нечего», show the `человек` lines, and stop.
+3. For `агент` lines, an answer can be missing from «Значениях разметки» (П-3 -> `fos`,
+   П-4 -> `system`, П-5 -> `stage`, П-2 -> section 2 questions for missing annotations).
+   Ask these questions per section 2 and record the answers.
+   For П-13, ask «Вынести общие аннотации в базовый класс и убрать дубли? да/нет».
+   Write the answer in «Значения разметки» as `П-13: <да /
+   нет>`. If the answer is `-`, do not fix this line.
+4. Run analysis per section 3 in mode `исправление`. Follow section 4 for differences.
+5. Show the plan (parts and lines). Ask «Исправить разметку по плану? да/нет». If the answer is «нет», stop.
+6. Apply markup per section 5. For «Юнит», use `без карты · markup · исправление по отчёту, часть <k> из
+   <N>`. Commit: `markup: исправление разметки по отчёту, часть <k> из <N>`.
+7. Check per section 6. Then run analysis in mode `проверка` again.
+   If the corrected `MK` line no longer appears, it is closed.
+8. Final response: errors before <n> -> after <n>, what was fixed, what the user must still decide, commits, and the report path.
