@@ -341,94 +341,51 @@ For each migration unit:
 
 
 
-Проверь покрытие и запиши результат проверки в раздел 0 карты. Сначала скрипт - он
-проверяет всё механическое по всем карточкам сразу (поля, лимиты, пустые слова, потребители,
-`L`, записи конспекта, «создал - подключи»):
+Check coverage and record the result in section 0 of the map. Run the script first. It checks mechanical items across all cards: fields, limits, empty words, consumers, `L`, doc notes, and «создал - подключи»:
 ```
 python3 .gigacode/skills/migration-map/scripts/card.py all
 ```
-`находок 0` -> пройди список ниже только по пунктам, которые скрипт не видит (порядок фаз,
-зависимости, покрытие `G` и `A`, отложенные файлы, показательные тесты):
-- в разделе 6 нет вопросов без ответа, кроме вопросов про показательный тест;
-- по каждой технологии пройдены 5 пунктов «Все вопросы - сейчас»: исполнитель не должен
-  упереться ни в одну развилку, которую можно было решить на этапе карты;
-- каждая строка `G-<n>` (кроме `уже PVATF` и `НЕТ В ДОКЕ`) покрыта хотя бы одним юнитом;
-- каждая `A-<n>` с основанием покрыта юнитом;
-- каждая `L-<n>` покрыта подшагом `cleanup`, и у каждой технологии `migrate` чистка есть
-  полностью: код, сборка, конфиги (нет строк `L` какого-то вида - так и запиши);
-- для каждой старой библиотеки технологии строки `L` есть на ВСЕ места сборки, где она
-  упоминается (модуль, родитель, версии, каталог версий);
-- у каждого подшага `usage`, `cleanup`, подшага `core` режима `in-place` и у каждого `arch`-юнита заполнен
-  быстрый показательный тест (или `-` с причиной и вопросом человеку); у подшагов `env` теста
-  нет;
-- каждый исходный файл, где есть старые импорты, входит в подшаг: файл верхнего уровня - в
-  `usage`; файл старого ядра - в `cleanup` (режим `new`) или в `core` (режим `in-place`);
-- у каждой технологии `migrate` есть блок `T-<tech>`, и он указан в поле «Целевая картина»
-  карточки её юнита `tech`;
-- режим `new`: ни в одном подшаге `core`/`usage` нет шага, который правит или
-  воспроизводит класс из списка «Чего НЕ будет» блока `T`;
-- зависимости каждой технологии `migrate` подключаются юнитом фазы 1;
-- в паспорте версия Java ниже 17 -> первый юнит таблицы - «Java 17», остальные юниты фазы 1
-  зависят от него;
-- юниты `tech` идут в таблице юнитов в порядке технологий из паспорта;
-- на технологии `keep` нет юнита `tech`;
-- в каждом подшаге `usage`, где в файлах есть проверки, есть шаг «заменить проверки на
-  matchers фрейма» со ссылкой на запись конспекта про matchers;
-- у каждой технологии `migrate` в блоке `T` заполнен «Слой шагов», и для каждого класса
-  шагов, которого ещё нет в проекте, есть подшаг `core`, который его создаёт;
-- ни в одной карточке нет шага, который добавляет в тест-класс вспомогательный метод с
-  логикой запросов, SQL или маппинга;
-- юнит каждой технологии `migrate`, кроме `common`, заканчивается подшагом `review`, и каждый файл из её
-  подшагов `core`/`usage` (кроме удаляемых) входит в подшаг `review` этого же юнита;
-- каждый файл на несколько технологий стоит ровно в одном юните - последней из своих
-  технологий; ни одна строка `L` не удаляется раньше, чем мигрирован последний файл,
-  который ею пользуется;
-- каждый новый класс из раздела 3 `ARCHITECTURE.md` создаётся ровно одним подшагом (колонка
-  «Юнит» заполнена), и ни одна карточка не создаёт файл, которого нет в плане;
-- в карточке каждой технологии `migrate` таблица «Данные подключения» повторяет её таблицу
-  «Перенос в фрейм» из `CONNECTIONS.md`, а «Итоговый результат» подшага `env` перечисляет
-  файлы фрейма и ключи со значениями оттуда; пустых значений, `TODO`, `<...>` нет;
-- у каждого подшага карточек `tech` (кроме `разбор` и `review`) заполнено «Правила подшага», у
-  каждой карточки остальных типов - «Правила юнита»: номера строго по `references/substep-rules.md`
-  (строка вида плюс добавки) - это проверяет `card.py`;
-- в подшаге `env` `common` фазы 2 есть шаг про `simplelogger.properties` и зависимости
-  `slf4j-simple` + `slf4j-api` с версией `${log.version}`, и на каждую старую
-  конфигурацию и зависимость логгера есть строка `L`, покрытая `cleanup`-юнитом фазы 4;
-- стиль шагов `flow`: в конспекте есть записи `D-common-7` и `D-common-8`, у каждого теста с шагами в
-  подшаге `usage` есть шаг «записать тест цепочкой FlowRunner», и класс-флоу для него
-  создаётся подшагом `core` раньше;
-- базовый тест-класс с аннотациями фрейма создаётся (или очищается от старого) юнитом
-  технологии `common`, и в каждом подшаге `usage` с тест-классами есть шаг «унаследовать
-  тест-класс от базового, аннотации фрейма с тест-класса убрать»;
-- у каждой технологии `migrate` ровно ОДИН юнит типа `tech`, и в его карточке есть подшаги
-  всех видов по порядку: `разбор`, `env`, `core`, `usage`, `cleanup`, `review` (вида нет -
-  в карточке записано почему);
-- **нить каждой технологии сходится.** Прочитай названия подшагов юнита подряд, сверху вниз:
-  получается связный рассказ «разобрали, кто обращается -> настроили -> создали шаги ->
-  перевели на них всех, кто обращался -> удалили старое -> проверили». Список потребителей
-  собран двумя командами (старые импорты и прямые обращения к сервису фрейма); каждый
-  потребитель стоит ровно в одном подшаге `usage`; у каждого класса из подшагов `core` есть
-  подшаги `usage`, которые на него переводят;
-- у каждого подшага заполнены «Что сделать» (действия с именами), «Итоговый результат» и
-  «Чекпоинт» с командой; в подшагах нет слов «мигрировать», «адаптировать», «при
-  необходимости», «и так далее»;
-- в каждой карточке `tech` заполнена таблица «Чекпоинты юнита», в каждой строке - точная
-  команда;
-- ни один юнит и ни один подшаг не больше лимита своего типа;
-- подшаги `usage` каждой технологии идут снизу вверх по уровням, тесты - последними;
-- у юнита нет зависимости от юнита, стоящего ниже него.
+If the result is `находок 0`, check the items below that the script cannot see: phase order, dependencies, `G` and `A` coverage, deferred files, and representative tests:
+- Section 6 has no unanswered questions except questions about representative tests.
+- Check the 5 items in «Все вопросы - сейчас» for each technology. The executor must not face a decision that the map stage could resolve.
+- Each `G-<n>` row except `уже PVATF` and `НЕТ В ДОКЕ` is covered by at least one migration unit.
+- Each `A-<n>` with a basis is covered by a migration unit.
+- Each `L-<n>` is covered by a `cleanup` substep. Each `migrate` technology has complete cleanup: code, build, and configurations. If there are no `L` rows of a type, record this.
+- For each old technology library, `L` rows cover ALL build locations that mention it: module, parent, versions, and version catalog.
+- Each `usage`, `cleanup`, and `in-place` `core` substep and each `arch` migration unit has a fast representative test. Alternatively, it has `-` with a reason and a question for the user. `env` substeps have no test.
+- Each source file with old imports is in a substep: upper-level files in `usage`; old core files in `cleanup` for `new` mode or `core` for `in-place` mode.
+- Each `migrate` technology has a `T-<tech>` block. The «Целевая картина» field of its `tech` migration unit card identifies this block.
+- In `new` mode, no `core` or `usage` substep changes or reproduces a class from «Чего НЕ будет» in the `T` block.
+- A phase 1 migration unit connects dependencies for each `migrate` technology.
+- If the passport Java version is below 17, «Java 17» is the first migration unit in the table. Other phase 1 migration units depend on it.
+- The `tech` migration units follow the technology order from the passport in the migration unit table.
+- No `keep` technology has a `tech` migration unit.
+- Each `usage` substep with checks in its files has the step «заменить проверки на matchers фрейма». The step references the doc notes entry about matchers.
+- Each `migrate` technology has a completed «Слой шагов» in its `T` block. Each step class absent from the project has a `core` substep that creates it.
+- No card has a step that adds a helper method with request, SQL, or mapping logic to a test class.
+- Each `migrate` technology migration unit except `common` ends with a `review` substep. That substep includes each file from its `core` and `usage` substeps except files for deletion.
+- Each file for multiple technologies is in exactly one migration unit, for its last technology. No `L` row is deleted before migration of the last file that uses it.
+- Exactly one substep creates each new class from section 3 of `ARCHITECTURE.md`. The «Юнит» column is complete. No card creates a file absent from the plan.
+- Each `migrate` technology card has a «Данные подключения» table that matches its «Перенос в фрейм» table in `CONNECTIONS.md`. The `env` substep's «Итоговый результат» lists framework files and keys with their values from that table. There are no empty values, `TODO`, or `<...>`.
+- Each `tech` card substep except `разбор` and `review` has «Правила подшага». Each card of another type has «Правила юнита». The numbers strictly follow `references/substep-rules.md`: the type row plus additions. `card.py` checks this.
+- The phase 2 `common` `env` substep has a step for `simplelogger.properties` and dependencies `slf4j-simple` + `slf4j-api` with version `${log.version}`. Each old logger configuration and dependency has an `L` row covered by a phase 4 `cleanup` migration unit.
+- For `flow` step style, the doc notes have entries `D-common-7` and `D-common-8`. Each `usage` test with steps has the step «записать тест цепочкой FlowRunner». An earlier `core` substep creates its flow class.
+- The `common` technology migration unit creates the base test class with framework annotations or removes old items from it. Each `usage` substep with test classes has the step «унаследовать тест-класс от базового, аннотации фрейма с тест-класса убрать».
+- Each `migrate` technology has exactly ONE `tech` migration unit. Its card has substeps of all types in order: `разбор`, `env`, `core`, `usage`, `cleanup`, `review`. If a type is absent, the card gives the reason.
+- **The chain of each technology is complete.** Read the migration unit substep names in order, from top to bottom. They tell a connected story: «разобрали, кто обращается -> настроили -> создали шаги -> перевели на них всех, кто обращался -> удалили старое -> проверили». Two commands collect the consumer list: old imports and direct framework service calls. Each consumer is in exactly one `usage` substep. Each class from `core` substeps has `usage` substeps that move consumers to it.
+- Each substep has «Что сделать» with named actions, «Итоговый результат», and «Чекпоинт» with a command. Substeps do not contain «мигрировать», «адаптировать», «при необходимости», or «и так далее».
+- Each `tech` card has a completed «Чекпоинты юнита» table. Each row has an exact command.
+- No migration unit or substep exceeds its type limit.
+- The `usage` substeps of each technology go from the bottom up by level, with tests last.
+- No migration unit depends on a migration unit below it.
 
-Строки `НЕТ В ДОКЕ` (нет замены для отдельного шаблона внутри технологии `migrate`) в юниты
-не превращай - они ждут ответа человека в разделе 6.
+Do not turn `НЕТ В ДОКЕ` rows into migration units. These rows identify individual patterns in a `migrate` technology with no replacement. They wait for the user's answer in section 6.
 
-**Закрытие этапа - скриптом** (таймаут 60 секунд):
+**Close the stage with the script** (timeout 60 seconds):
 ```
 python3 .gigacode/skills/migration-map/scripts/map.py done 5
 ```
-- Код 0, строка `ОК: Этап 5 отмечен` -> этап закрыт. Есть строка `СТОП` -> скажи
-  пользователю текст из неё и закончи чат: следующий этап - в новом чате.
-- Код 1 -> скрипт перечислил, чего не хватает. Доделай каждый пункт и запусти снова.
-Нельзя: поставить `[x]` и `map_stage` правкой карты. Нужно: `map.py done 5` - он сам
-отмечает этап, только когда ворота пройдены.
-Скрипт проверяет: на каждый юнит раздела 4 есть карточка, `card.py all` чистый, «Проверка покрытия» заполнена, вопросов без ответа нет.
-
+- If the exit code is 0 and the output has `ОК: Этап 5 отмечен`, the stage is closed. If the output has `СТОП`, tell the user its text and end the chat. The next stage is in a new chat.
+- If the exit code is 1, the script lists missing items. Complete each item and run it again.
+Do not set `[x]` and `map_stage` by editing the map. Run `map.py done 5`. It marks the stage only when the gate passes.
+The script checks that each section 4 migration unit has a card, `card.py all` is clean, «Проверка покрытия» is complete, and no questions are unanswered.

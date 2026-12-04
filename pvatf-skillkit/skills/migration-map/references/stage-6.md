@@ -1,32 +1,16 @@
-# Этап 6 - Покажи карту человеку и получи одобрение
+# Stage 6 - Show the map to the user and get approval
 
-Часть скилла `migration-map`. Общие правила - `references/core-rules.md`, правила карты и порядок этапов - `SKILL.md`.
+This is part of the `migration-map` skill. For general rules, see `references/core-rules.md`. For map rules and stage order, see `SKILL.md`.
 
-1. Поставь в шапке `map_status: review`.
-2. Покажи пользователю сводку: паспорт (2-3 строки), таблицу технологий (порядок, что
-   мигрируем, что остаётся `keep` и почему), сколько строк в матрице `G`, сколько проблем
-   `A`, сколько юнитов по фазам, **все открытые вопросы** из раздела 6. Отдельно покажи
-   архитектурный план: дерево пакетов и новые классы с их ответственностью (разделы 2 и 3
-   `ARCHITECTURE.md`) - и скажи, что его можно поправить до утверждения.
-3. **Сначала вопросы, потом одобрение.** Обычно к этому этапу вопросов уже нет (ворота перед
-   Этапом 5). Если в разделе 6 всё же есть вопрос без ответа (`ответ: -`)
-   - карту утверждать НЕЛЬЗЯ. Попроси человека ответить на каждый. Ответ получил -> впиши
-   его в раздел 6 и сразу поправь по нему карту и карточки (строки `G`, `L`, юниты). Пока
-   остался хоть один вопрос без ответа - `map_status` остаётся `review`.
-4. Вопросов без ответа нет -> спроси одним вопросом: «Карту утверждаем? да / нет (что
+1. Set `map_status: review` in the header.
+2. Show the user a summary: the passport (2-3 lines), and the technology table with order, migration decisions, and `keep` reasons. Show the count of `G` matrix rows, `A` problems, and migration units by phase. Show **all open questions** from section 6. Show the architecture plan separately: the package tree and new classes with their responsibilities (sections 2 and 3 of `ARCHITECTURE.md`). Tell the user that they can change it before approval.
+3. **Questions first, then approval.** At this stage, there are normally no questions left (the gate before Stage 5). If section 6 still has an unanswered question (`ответ: -`), do NOT approve the map. Ask the user to answer each question. When the user answers, enter the answer in section 6. Immediately update the map and cards from it: `G` and `L` rows and migration units. While any question is unanswered, `map_status` stays `review`.
+4. If no questions are unanswered, ask one question: «Карту утверждаем? да / нет (что
    поправить)».
-   - «да» -> `map_status: approved`. Скажи: «Откройте новый чат и напишите: `/orchestrator Продолжи миграцию`».
-   - правки -> внеси их в карту и карточки, покажи снова.
+   - «да» -> `map_status: approved`. Say: «Откройте новый чат и напишите: `/orchestrator Продолжи миграцию`».
+   - Changes -> apply them to the map and cards. Show the map again.
 
-**Обновление карты** (карта уже `approved`, но проект изменился или накопились «Входящие»):
-ничего не строй заново. Разбери раздел 5 «Входящие» - каждый пункт преврати в новый юнит (в
-конец нужной фазы, следующий свободный номер `M-<nnn>` - больше любого номера в таблице, в
-строке «В архиве» над ней и в папке `units/`) или в вопрос человеку. Пункты,
-про технологию, чей юнит `tech` ещё не `done`, становятся подшагами в конце его карточки
-(перед подшагом `review`, если он ещё не сделан). Пункты,
-пришедшие из ревью («крупно»: разделить класс, убрать прослойку), становятся `arch`-юнитами;
-после них добавь ещё один `review`-юнит на затронутые файлы. Статусы уже
-сделанных юнитов не трогай. Покажи изменения и снова получи «да».
-Если поменялся `scope` с `full` на `core`: перепиши карточки ещё не сделанных подшагов `core`
-под режим `in-place` (Этап 5, таблица режимов); сделанные не трогай.
+**Update the map** (the map is already `approved`, but the project changed or «Входящие» accumulated):
+Do not rebuild anything. Examine each item in section 5 «Входящие». Turn each item into a new migration unit or a question for the user. Put a new migration unit at the end of the applicable phase. Use the next free number `M-<nnn>`. It must be greater than every number in the table, its «В архиве» row, and the `units/` folder. Items for a technology whose `tech` migration unit is not yet `done` become substeps at the end of its card. Put them before the `review` substep if it is not yet complete. Items from review marked «крупно» (split a class, remove an intermediary layer) become `arch` migration units. Add another `review` migration unit for the affected files after them. Do not change completed migration unit statuses. Show the changes and get «да» again.
 
+If `scope` changed from `full` to `core`, rewrite incomplete `core` substep cards for `in-place` mode (Stage 5, mode table). Do not change completed substeps.
