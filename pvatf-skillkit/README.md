@@ -1,118 +1,118 @@
 # PVATF Skillkit
 
-Набор скиллов для агента (GigaCode CLI), который работает с проектами автотестов на
-Platform V AT Framework (PVATF). Сейчас в наборе - миграция существующего проекта автотестов
-на фрейм, проверка её результата, разметка тестов аннотациями allure-annotations, проверка,
-настройка и обновление окружения и генерация автотестов по тест-кейсам.
+A kit of skills for an agent (GigaCode CLI) that works with automated test projects on
+Platform V AT Framework (PVATF). The kit migrates an existing automated test project to
+the framework and checks the result. It adds allure-annotations markup to tests, checks,
+sets up and updates the environment, and generates automated tests from test cases (TCs).
 
-Скиллы рассчитаны на агента с ограниченным контекстом: большая работа режется на маленькие
-задачи (юниты), всё состояние хранится в файлах проекта, каждая задача делается в отдельном
-чате.
+The skills serve an agent with limited context. The agent divides large work into small
+tasks (units). The project files hold all state. The agent does each task in a separate
+chat.
 
-## Что умеет
+## Capabilities
 
-**Миграция на PVATF**
+**Migration to PVATF**
 
-| Задача | Как попросить |
+| Task | How to request it |
 |--------|---------------|
-| Перевести проект автотестов на PVATF целиком | `/orchestrator Мигрируй проект на PVATF` |
-| То же, с подсказками: технологии проекта и проект-пример | `/orchestrator Мигрируй проект на PVATF. Технологии: REST, Kafka, БД. Проект-пример: /home/user/pvatf-draft` |
-| Перевести только ядро, тесты не трогать | `/orchestrator Переведи только ядро, тесты не трогай` |
-| После ядра перевести и тесты | `/orchestrator Теперь переводи тесты` |
-| Продолжить с того места, где остановились | `/orchestrator Продолжи миграцию` |
-| Сделать один юнит | `/orchestrator Сделай юнит M-012` |
-| Сделать несколько мелких юнитов за один чат | `/orchestrator Сделай с M-001 по M-003` или `/orchestrator Сделай M-001, M-002, M-005` |
-| Посмотреть, что сделано и что дальше | `/orchestrator Покажи статус миграции` |
-| Ответить на вопросы карты | ответ в чате: номер вопроса и вариант, например `Q-1: вариант 2, путь /home/user/pvatf-draft` |
-| Подшаги делать сабагентами (режим менеджера) или самому | `/orchestrator Подшаги делай сабагентами` / `/orchestrator Подшаги делай сам` |
-| Обновить карту, если проект сильно изменился | `/orchestrator Обнови карту миграции` |
-| Сжать разросшуюся карту: выполненное уходит в архив | `/orchestrator Сожми карту` |
-| Проверить результат миграции и завести задачи на исправление | `/orchestrator Проверь миграцию` |
-| Проверить миграцию, когда карты уже нет | `/orchestrator Проверь миграцию. Старые библиотеки: io.restassured, org.assertj` |
+| Migrate the whole automated test project to PVATF | `/orchestrator Мигрируй проект на PVATF` |
+| Do the same with project technologies and an example project | `/orchestrator Мигрируй проект на PVATF. Технологии: REST, Kafka, БД. Проект-пример: /home/user/pvatf-draft` |
+| Migrate only the core and leave tests unchanged | `/orchestrator Переведи только ядро, тесты не трогай` |
+| Migrate tests after the core | `/orchestrator Теперь переводи тесты` |
+| Continue from the last position | `/orchestrator Продолжи миграцию` |
+| Complete one unit | `/orchestrator Сделай юнит M-012` |
+| Complete multiple small units in one chat | `/orchestrator Сделай с M-001 по M-003` or `/orchestrator Сделай M-001, M-002, M-005` |
+| Show completed work and the next work | `/orchestrator Покажи статус миграции` |
+| Answer map questions | answer in chat: question number and option, for example `Q-1: вариант 2, путь /home/user/pvatf-draft` |
+| Use agents for substeps (manager mode), or do them in the main chat | `/orchestrator Подшаги делай сабагентами` / `/orchestrator Подшаги делай сам` |
+| Update the map after major project changes | `/orchestrator Обнови карту миграции` |
+| Compress a large map: completed work goes to the archive | `/orchestrator Сожми карту` |
+| Check the migration result and create correction tasks | `/orchestrator Проверь миграцию` |
+| Check migration when the map no longer exists | `/orchestrator Проверь миграцию. Старые библиотеки: io.restassured, org.assertj` |
 
-**Разметка тестов (без миграции)**
+**Test markup (without migration)**
 
-| Задача | Как попросить |
+| Task | How to request it |
 |--------|---------------|
-| Проверить разметку по правилам и получить отчёт с проблемами, без правок | `/orchestrator Проверь разметку в проекте` |
-| Исправить то, что нашла проверка разметки | `/orchestrator Поправь разметку по отчёту` |
-| Сразу поставить недостающую разметку | `/orchestrator Разметь тесты` или `/orchestrator Настрой разметку` |
-| Продолжить разметку с той части, где остановились | `/orchestrator Продолжи разметку` |
+| Check markup against the rules and get a report of problems without edits | `/orchestrator Проверь разметку в проекте` |
+| Correct the markup check findings | `/orchestrator Поправь разметку по отчёту` |
+| Add missing markup immediately | `/orchestrator Разметь тесты` or `/orchestrator Настрой разметку` |
+| Continue markup from the last position | `/orchestrator Продолжи разметку` |
 
-**Окружение**
+**Environment**
 
-| Задача | Как попросить |
+| Task | How to request it |
 |--------|---------------|
-| Проверить окружение: сборка, зависимости фрейма, конфигурация, плагины, компиляция | `/orchestrator Проверь окружение` |
-| Понять, почему проект не компилируется | `/orchestrator Почему не компилируется` |
-| Доставить недостающее в окружение по документации фрейма | `/orchestrator Настрой окружение` |
-| Подключить фрейм к существующему проекту | `/orchestrator Подключи фрейм` |
-| Создать проект автотестов с нуля: pom.xml, каталоги, зависимости и конфигурация по документации, базовый тест-класс | `/orchestrator Создай проект автотестов` |
-| То же, со своими координатами (иначе берутся из имени каталога) | `/orchestrator Создай проект автотестов. groupId: ru.sber.demo, artifactId: demo-tests, пакет: ru.sber.demo.tests` |
-| То же, по проекту-примеру | `/orchestrator Настрой окружение. Проект-пример: /home/user/pvatf-draft` |
-| Узнать, отстаёт ли версия фрейма от последней | `/orchestrator Проверь окружение` - в ответе строка «самая новая» и подсказка обновиться |
-| Обновить фрейм до последней версии и исправить код после обновления | `/orchestrator Обнови окружение` |
-| Обновить фрейм до конкретной версии | `/orchestrator Обнови фрейм до 3.5.0` |
-| Продолжить прерванное обновление | `/orchestrator Продолжи обновление` |
-| Вернуть версию фрейма и правки к состоянию до обновления | `/orchestrator Откати обновление` |
+| Check the environment: build, framework dependencies, configuration, plugins, compilation | `/orchestrator Проверь окружение` |
+| Find why the project does not compile | `/orchestrator Почему не компилируется` |
+| Add missing environment components from the framework documentation | `/orchestrator Настрой окружение` |
+| Connect the framework to an existing project | `/orchestrator Подключи фрейм` |
+| Create an automated test project from scratch: pom.xml, directories, dependencies and configuration from documentation, and a base test class | `/orchestrator Создай проект автотестов` |
+| Do the same with custom coordinates (otherwise use the directory name) | `/orchestrator Создай проект автотестов. groupId: ru.sber.demo, artifactId: demo-tests, пакет: ru.sber.demo.tests` |
+| Do the same from an example project | `/orchestrator Настрой окружение. Проект-пример: /home/user/pvatf-draft` |
+| Find whether the framework version is older than the latest version | `/orchestrator Проверь окружение` - the answer includes «самая новая» and a suggestion to update |
+| Update the framework to the latest version and correct the code after the update | `/orchestrator Обнови окружение` |
+| Update the framework to a specified version | `/orchestrator Обнови фрейм до 3.5.0` |
+| Continue an interrupted update | `/orchestrator Продолжи обновление` |
+| Restore the framework version and edits to their state before the update | `/orchestrator Откати обновление` |
 
-**Генерация автотеста по тест-кейсу**
+**Automated test generation from a test case**
 
-| Задача | Как попросить |
+| Task | How to request it |
 |--------|---------------|
-| Сгенерировать автотест по тест-кейсу из TMS (md, xml или json Zephyr / TestOps / Allure) | `/orchestrator Сгенерируй автотест по ТК tc/CMN-T120.xml` |
-| То же по ключу: ТК загружается из Zephyr через Jira MCP | `/orchestrator Сгенерируй автотест по ТК CMN-T120` |
-| Сгенерировать автотест по результатам Allure | `/orchestrator Сгенерируй автотест по Allure target/allure-results` - тестов несколько -> агент покажет список и спросит, какой взять |
-| Сгенерировать автотест по логу прогона | `/orchestrator Сгенерируй автотест по логу logs/run.log` |
-| Сгенерировать автотест по тесту на другом фреймворке (JUnit, TestNG, RestAssured) | `/orchestrator Сгенерируй автотест по тесту old/PayTest.java`; в классе несколько тестов -> `/orchestrator Сгенерируй автотест по тесту old/PayTest.java, метод payByCard` |
-| Только оценить тест-кейс: PASS / WARNING / FAIL, тэги, что исправить | `/orchestrator Проверь тест-кейс tc/CMN-T120.md` или `/orchestrator Проверь тест-кейс CMN-T120` |
-| Продолжить генерацию с того места, где остановились | `/orchestrator Продолжи генерацию CMN-T120` |
-| Собрать и проверить тест-класс, когда все шаги сгенерированы | `/orchestrator Собери автотест CMN-T120` |
-| Запустить готовый тест-класс на стенде и разобрать падения | `/orchestrator Запусти автотест CMN-T120` |
-| Разобрать отчёт прогона, который запускали без агента | `/orchestrator Запусти автотест CMN-T120, уже запускал сам` |
-| Сгенерировать автотесты по всем ТК из каталога (каждый ТК - своя пара чатов) | `/orchestrator Сгенерируй автотесты по каталогу tc/` |
-| То же по списку ключей Zephyr или по файлу `.txt` с ключами | `/orchestrator Сгенерируй автотесты по ключам CMN-T120 CMN-T121` / `/orchestrator Сгенерируй автотесты по списку tc/keys.txt` |
-| Взять следующий ТК из очереди | `/orchestrator Продолжи очередь` |
-| Сколько ТК готово и какие заблокированы | `/orchestrator Статус очереди` |
-| Пропустить ТК в очереди | `/orchestrator Пропусти CMN-T121 в очереди` |
+| Generate an automated test from a TMS test case (md, xml or json Zephyr / TestOps / Allure) | `/orchestrator Сгенерируй автотест по ТК tc/CMN-T120.xml` |
+| Do the same by key: load the test case from Zephyr through Jira MCP | `/orchestrator Сгенерируй автотест по ТК CMN-T120` |
+| Generate an automated test from Allure results | `/orchestrator Сгенерируй автотест по Allure target/allure-results` - if there are multiple tests -> the agent shows a list and asks which test to use |
+| Generate an automated test from a run log | `/orchestrator Сгенерируй автотест по логу logs/run.log` |
+| Generate an automated test from a test on another framework (JUnit, TestNG, RestAssured) | `/orchestrator Сгенерируй автотест по тесту old/PayTest.java`; if the class has multiple tests -> `/orchestrator Сгенерируй автотест по тесту old/PayTest.java, метод payByCard` |
+| Only assess a test case: PASS / WARNING / FAIL, tags, corrections | `/orchestrator Проверь тест-кейс tc/CMN-T120.md` or `/orchestrator Проверь тест-кейс CMN-T120` |
+| Continue generation from the last position | `/orchestrator Продолжи генерацию CMN-T120` |
+| Assemble and check the test class after generation of all steps | `/orchestrator Собери автотест CMN-T120` |
+| Run the completed test class on the test stand and analyze failures | `/orchestrator Запусти автотест CMN-T120` |
+| Analyze a report from a run without the agent | `/orchestrator Запусти автотест CMN-T120, уже запускал сам` |
+| Generate automated tests for all test cases in a directory (a separate pair of chats for each test case) | `/orchestrator Сгенерируй автотесты по каталогу tc/` |
+| Do the same from a list of Zephyr keys or a `.txt` file of keys | `/orchestrator Сгенерируй автотесты по ключам CMN-T120 CMN-T121` / `/orchestrator Сгенерируй автотесты по списку tc/keys.txt` |
+| Take the next test case from the queue | `/orchestrator Продолжи очередь` |
+| Show the number of completed test cases and the blocked test cases | `/orchestrator Статус очереди` |
+| Skip a test case in the queue | `/orchestrator Пропусти CMN-T121 в очереди` |
 
-**Проверка существующего автотеста**
+**Check an existing automated test**
 
-| Задача | Как попросить |
+| Task | How to request it |
 |--------|---------------|
-| Проверить автотест и привести к правилам: нарушения, константы, дубли, зависимые тесты | `/orchestrator Проверь автотест src/test/java/ru/demo/tests/PayTest.java` |
-| Оптимизировать тест: дубли, константы, SQL со склейкой | `/orchestrator Оптимизируй тест src/test/java/ru/demo/tests/PayTest.java` |
-| Вынести литералы теста в константы | `/orchestrator Вынеси константы из теста src/test/java/ru/demo/tests/PayTest.java` |
-| Продолжить прерванную проверку | `/orchestrator Продолжи проверку автотеста` |
-| Вернуть тест и связанные файлы к состоянию до правок | `/orchestrator Откати правки теста src/test/java/ru/demo/tests/PayTest.java` |
+| Check an automated test against the rules: violations, constants, duplicates, dependent tests | `/orchestrator Проверь автотест src/test/java/ru/demo/tests/PayTest.java` |
+| Optimize a test: duplicates, constants, SQL with concatenation | `/orchestrator Оптимизируй тест src/test/java/ru/demo/tests/PayTest.java` |
+| Move test literals to constants | `/orchestrator Вынеси константы из теста src/test/java/ru/demo/tests/PayTest.java` |
+| Continue an interrupted check | `/orchestrator Продолжи проверку автотеста` |
+| Restore the test and related files to their state before edits | `/orchestrator Откати правки теста src/test/java/ru/demo/tests/PayTest.java` |
 
-**Ревью зависимостей**
+**Dependency review**
 
-| Задача | Как попросить |
+| Task | How to request it |
 |--------|---------------|
-| Проверить, правильно ли подключены зависимости: версии, BOM, конфликты, циклы модулей, версии фрейма | `/orchestrator Проверь зависимости` |
-| То же без запуска Maven / Gradle (только по файлам сборки) | `/orchestrator Проверь зависимости, сборку не запускай` |
-| Продолжить прерванное ревью | `/orchestrator Продолжи ревью зависимостей` |
+| Check dependency setup: versions, BOM, conflicts, module cycles, framework versions | `/orchestrator Проверь зависимости` |
+| Do the same without Maven / Gradle (build files only) | `/orchestrator Проверь зависимости, сборку не запускай` |
+| Continue an interrupted review | `/orchestrator Продолжи ревью зависимостей` |
 
-Не умеет: переносить тесты из старого проекта в новый отдельный проект. На такую просьбу
-агент ответит, что это не поддерживается.
+The kit cannot transfer tests from an old project to a separate new project. For this request,
+the agent will answer that the operation is not supported.
 
-## Скиллы
+## Skills
 
-| Скилл | Что делает | Меняет код |
+| Skill | Function | Code changes |
 |-------|------------|------------|
-| `orchestrator` | Единая точка входа. Смотрит состояние миграции и запускает нужный скилл; сам ведёт отдельную проверку разметки | только разметку, по согласию |
-| `migration-map` | Строит карту миграции: технологии проекта, что на что меняется, целевая картина, список юнитов | нет |
-| `migration-step` | Выполняет один юнит: правит код, проверяет, коммитит в ветку миграции | да |
-| `migration-review` | Проверяет результат миграции целиком и заводит юниты исправления | нет |
-| `env-check` | Проверяет окружение проекта (E1-E6) и, по просьбе, доставляет недостающее по документации | только сборку и конфигурацию, режим setup |
-| `env-update` | Обновляет фрейм до последней версии: release notes, замена версии, компиляция, правки по changelog, откат | сборку и код, связанный с обновлением |
-| `autotest-plan` | Разбирает тест-кейс: единый вид, оценка пригодности, план генерации | нет |
-| `autotest-gen` | Генерирует автотест по плану: классы шагов, тест-класс, проверка и компиляция | да (новые файлы и методы) |
-| `dependency-review` | Ревью управления зависимостями: динамические версии, разные версии одной библиотеки по модулям, семейства без BOM, циклы модулей, версии фрейма, транзитивные конфликты из дерева; отчёт `DEPENDENCY-ANALYSIS.md` | нет |
-| `autotest-review` | Проверяет существующий автотест: нарушения правил кода, SQL со склейкой, литералы для констант, дубли, зависимые тесты; правит одобренное, компилирует до и после, откатывает при ошибке | да (только одобренные правки) |
+| `orchestrator` | Single entry point. Checks migration status and starts the applicable skill. Performs a separate markup check | Markup only, with approval |
+| `migration-map` | Builds a migration map: project technologies, replacements, target state, list of units | No |
+| `migration-step` | Completes one unit: edits and checks code, commits to the migration branch | Yes |
+| `migration-review` | Checks the full migration result and creates correction units | No |
+| `env-check` | Checks the project environment (E1-E6). On request, adds missing components from documentation | Build and configuration only, setup mode |
+| `env-update` | Updates the framework to the latest version: release notes, version replacement, compilation, changelog edits, rollback | Build and code related to the update |
+| `autotest-plan` | Analyzes a test case: common format, suitability assessment, generation plan | No |
+| `autotest-gen` | Generates an automated test from a plan: step classes, test class, check and compilation | Yes (new files and methods) |
+| `dependency-review` | Reviews dependency management: dynamic versions, library versions across modules, families without BOM, module cycles, framework versions, transitive conflicts from the tree. Report: `DEPENDENCY-ANALYSIS.md` | No |
+| `autotest-review` | Checks an existing automated test: code rule violations, SQL with concatenation, literals for constants, duplicates, dependent tests. Applies approved edits, compiles before and after, rolls back on error | Yes (approved edits only) |
 
-Вызывать напрямую нужно только `orchestrator` - остальные он запускает сам.
+Call only `orchestrator` directly. It starts the other skills.
 
 ### Как устроен набор
 
