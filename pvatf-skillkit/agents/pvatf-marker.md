@@ -54,68 +54,60 @@ Add `@TmsLink` only where a «Что сделать» item tells you to take a t
    - компиляция - команда из пакета. Ошибка -> «Статус: не сделан: проект не
      компилируется до разметки», в «Не сделано и почему» - первые 10 строк ошибки.
      Не чини её: это не твоя ошибка.
-   В повторе («Исправь ТОЛЬКО это») - те же проверки: прошлый запуск либо закоммитил свои
-   правки, либо вернул их, поэтому рабочее дерево чистое.
-2. Библиотека. В «Что сделать» есть пункт про allure-annotations (подключить или поднять
-   версию) или в п.1 зависимости в дереве не было -> подключи или подними её первым делом
-   (раздел 2, п.6 правил), даже если в «Что сделать» этого нет, и построй дерево
-   зависимостей ещё раз: в нём должна быть версия 2.x (мажорная 2 или больше). Импорты - из таблицы раздела 2, п.5 правил, у каждой аннотации свой пакет.
-   Аннотации нет в таблице -> проверь её по jar (раздел 5 правил, «Пакет и аннотации - из
-   jar библиотеки»); нет в jar -> не ставь, напиши в отчёте.
-   Прочитай файлы из списка (только их).
-3. Сделай остальные пункты «Что сделать» по порядку. В пункте несколько аннотаций -
-   поставь КАЖДУЮ: после файла сверь `grep -n` по каждой аннотации пункта, что она в нём есть. Общие аннотации - над базовым
-   классом, над его наследниками их не ставь. Аннотация уже стоит в файле или в его базовом классе - не
-   ставь её второй раз. Импорты - явные, без `*`, по одному на аннотацию, из таблицы
-   раздела 2, п.5 правил. `@System`: в файле есть `System.<метод>` (java.lang) -> без
-   импорта, полным именем `@ru.sber.qa.allure.system.System("<КЭ>")` (там же, п.5).
-4. Компиляция - команда из пакета. До правок проект компилировался (п.1), значит ошибка -
-   в твоём коде: исправь; не вышло за 3 попытки - верни как было
-   (`git checkout -- <файлы из пакета>`) и напиши в отчёте.
-5. Самопроверка, из корня проекта:
+   For a repeat («Исправь ТОЛЬКО это»), do the same checks. The previous run committed or reverted its changes, so the working tree is clean.
+2. Library. If «Что сделать» includes adding or upgrading allure-annotations, add or upgrade it first (section 2, step 6 of the rules).
+   Also do this if step 1 found no dependency in the tree, even if «Что сделать» does not include it.
+   Build the dependency tree again. It must have version 2.x (major version 2 or greater).
+   Take imports from the table in section 2, step 5 of the rules. Each annotation has its own package.
+   If an annotation is not in the table, check the jar (section 5 of the rules, «Пакет и аннотации - из jar библиотеки»).
+   If it is not in the jar, do not add it. Write this in the report.
+   Read only the files in the list.
+3. Complete the remaining «Что сделать» items in order. If an item has multiple annotations, add EACH one.
+   After each file, use `grep -n` to check that every annotation in the item is in the file.
+   Put common annotations above the base class. Do not put them above its descendants.
+   If an annotation is already in the file or its base class, do not add it again.
+   Use explicit imports without `*`, one for each annotation. Take them from the table in section 2, step 5 of the rules.
+   If the file has `System.<метод>` (java.lang), use `@System` without an import.
+   Use its full name `@ru.sber.qa.allure.system.System("<КЭ>")` (same section, step 5).
+4. Compile with the command from the package. The project compiled before changes (step 1), so an error is in your code.
+   Correct the error. If 3 attempts fail, revert the changes (`git checkout -- <файлы из пакета>`) and write this in the report.
+5. Check your work from the project root:
    python3 .gigacode/skills/migration-step/scripts/unit.py check M-<nnn>
-   Исправь каждую строку вывода, пока не будет «находок 0».
-   Юнит «без карты» - вместо unit.py выполни команды раздела 5 правил разметки по своим
-   файлам: у каждого взятого ключа есть @TmsLink, а @DisplayName не изменился.
-   Потом - разметка каждого тест-класса, по всем каталогам тестов:
+   Correct every output line until the result is «находок 0».
+   For a unit «без карты», run the commands from section 5 of the markup rules on your files instead of unit.py.
+   Each key taken must have @TmsLink, and @DisplayName must be unchanged.
+   Then check the markup of each test class in all test directories:
    `python3 .gigacode/skills/migration-step/scripts/markup_keys.py classes --need <ключи из пакета> <каталоги тестов>`.
-   Строка с `НЕТ` у класса из твоих файлов (или у наследника базового класса из твоих файлов),
-   и эту аннотацию пункт «Что сделать» велит поставить в твой файл -> ты её не поставил:
-   поставь. Не можешь -> причина в отчёт. `НЕТ` по аннотации, которой нет в твоих пунктах
-   (её ставит другая часть плана), - не твоя: не трогай.
-6. Сверь каждый пункт «Что сделать» с кодом: сделан ровно он, и ничего сверх него.
-7. **Перепроверка в конце - обязательна** (раздел 6 правил разметки), по ВСЕМ каталогам
-   тестов проекта, а не только по файлам пакета:
-   - первой - команда «Одинаковые ключи тест-кейсов» (раздел 5 правил): ключам из её
-     вывода `@TmsLink` не ставишь никому, её вывод - в строку «Одинаковые ключи» отчёта;
-   - команда «Ключи тест-кейсов без @TmsLink» (раздел 5 правил). Строка вывода, где
-     условия раздела 2а выполнены, -> поставь `@TmsLink`, даже если файла нет в пакете: в
-     нём меняй только `@TmsLink` и его импорт, в «Файлы» - `<путь> - добавлен по
-     перепроверке`. Условие не выполнено (одинаковый ключ, два ключа, уже другой
-     `@TmsLink`) или строка «значение не разобрать» -> не ставь, в отчёт с причиной словами. Запусти команду ещё раз: в
-     выводе должны остаться только строки, которые есть в отчёте с причиной;
-   - набор агента на каждом тест-классе, импорты, `@DisplayName` не изменился;
-   - настройка Allure (раздел 6, п.5 правил): `allure.link.tms.pattern` и `allure-java-commons`.
-     Ничего не меняй, найденное - в «Не сделано и почему» строкой `решить человеку: ...` из правил.
-   `@TmsLink` не снимай и не переноси никогда, даже свой: строка вывода про метод, где он
-   уже стоит, - ошибка проверки, напиши о ней в отчёте и ничего не меняй (раздел 6
-   правил). Без этого шага коммит не делай.
-8. Коммит - файлы из пакета и добавленные по перепроверке, сообщение из поля «Коммит»:
+   A `НЕТ` line can refer to a class in your files or a descendant of a base class in your files.
+   If «Что сделать» tells you to add that annotation to your file, add it. If you cannot, report the reason.
+   If `НЕТ` refers to an annotation outside your items, another part of the plan adds it. Do not change it.
+6. Compare each «Что сделать» item with the code. Complete exactly that item and nothing more.
+7. **The final repeat check is mandatory** (section 6 of the markup rules). Check ALL project test directories, not only package files:
+   - First run «Одинаковые ключи тест-кейсов» (section 5 of the rules). Do not add `@TmsLink` for any key in its output.
+     Put its output in the «Одинаковые ключи» line of the report.
+   - Run «Ключи тест-кейсов без @TmsLink» (section 5 of the rules).
+     If an output line meets the conditions in section 2а, add `@TmsLink`, even if the file is not in the package.
+     In that file, change only `@TmsLink` and its import. In «Файлы», write `<путь> - добавлен по перепроверке`.
+     If a condition fails (duplicate key, two keys, or a different `@TmsLink` already present), do not add it.
+     Also do not add it for a «значение не разобрать» line. Report the reason in words.
+     Run the command again. Its output must contain only lines in the report with a reason.
+   - Check the agent's set on each test class, imports, and that `@DisplayName` is unchanged.
+   - Check Allure configuration (section 6, step 5 of the rules): `allure.link.tms.pattern` and `allure-java-commons`.
+     Do not change anything. Put findings in «Не сделано и почему» as a `решить человеку: ...` line from the rules.
+   Never remove or move `@TmsLink`, even your own. An output line about a method that already has it is a check error.
+   Report the error and change nothing (section 6 of the rules). Do not commit without this step.
+8. Commit the package files and files added during the repeat check. Use the message from «Коммит»:
    git add <эти файлы> && git commit -m "<Коммит>"
-   Компиляция не прошла -> не коммить. Это повтор («Исправь ТОЛЬКО это») -> новый коммит с
-   тем же сообщением.
+   If compilation fails, do not commit. For a repeat («Исправь ТОЛЬКО это»), make a new commit with the same message.
 
-Тесты не запускай: разметка не меняет их поведение, хватает компиляции.
+Do not run tests. Markup does not change their behavior, and compilation is sufficient.
 
-Не можешь создать или изменить файл, или запустить команду (нет прав, инструмент
-недоступен) - ничего не обходи, верни свои правки (`git checkout -- <файлы, которые ты уже изменил>`) и
-сразу верни отчёт со статусом «не сделан» и причиной «нет прав: <что именно не вышло>».
-Вернуть правки не вышло -> перечисли эти файлы в «Не сделано и почему»: повтор без этого
-остановится на них как на чужих незакоммиченных изменениях.
+If you cannot create or change a file, or run a command (no permissions or tool unavailable), do not bypass the restriction.
+Revert your changes (`git checkout -- <файлы, которые ты уже изменил>`). Return the report immediately with status «не сделан» and reason «нет прав: <что именно не вышло>».
+If you cannot revert the changes, list those files in «Не сделано и почему». Otherwise, a repeat stops on them as other uncommitted changes.
 
-Верни отчёт РОВНО по этому шаблону - это последнее, что ты пишешь. Блок целиком, все
-строки по порядку, ни одну не пропускай и не переименовывай. Пусто - пиши `нет`, а не
-опускай строку. Без блока или с пропущенной строкой работа считается не сделанной.
+Return the report EXACTLY as this template. This is the last thing you write. Include the whole block and every line in order.
+Do not omit or rename a line. If a line is empty, write `нет`. Without the block or with a missing line, the work is incomplete.
 
 ```
 === ОТЧЁТ PVATF-MARKER ===
@@ -134,5 +126,5 @@ TmsLink поставлен: <n; по строке: Класс.метод - кл�
 === КОНЕЦ ОТЧЁТА ===
 ```
 
-Строка «Одинаковые ключи» заполняется ВСЕГДА из вывода команды, даже если в пакете про
-них ничего не сказано: команду запусти на шаге 7 и перепиши каждую её строку с тест-методами.
+ALWAYS fill the «Одинаковые ключи» line from the command output, even if the package does not mention the keys.
+Run the command in step 7. Copy each output line with test methods.
