@@ -39,37 +39,41 @@ If `.feature` files exist (`find . -name "*.feature" -not -path "*/target/*" -no
 Add this line to the report: `решить человеку: в проекте есть
 сценарии Cucumber (.feature) - их разметку тегами @allure.label ставит человек`.
 
-## 1. Обязательные аннотации
+## 1. Required annotations
 
-Основа разметки - пять аннотаций: контур, слой, КЭ, команда, TMS-link. Для тестовой модели
-в Allure TestOps к ним добавляются регресс и задача. Где хранится модель (Allure TestOps,
-Zephyr или другая TMS) - вопрос `model` (раздел 4).
+Markup has five base annotations: stage, layer, system, team and TMS link.
+For a test model in Allure TestOps, add regression and task annotations.
+The question `model` asks where the model is stored: Allure TestOps, Zephyr or another TMS (section 4).
 
-| Аннотация | Что значит | Обязательна | Кто ставит и откуда значение |
+| Annotation | Meaning | Required | Who adds it and where the value comes from |
 |-----------|------------|-------------|------------------------------|
-| `@TestStage` (или готовая: `@IsolatedTest`, `@DevStandTest`, `@StStandTest`, `@IftStandTest`, `@PsiStandTest`, `@PromStandTest`) | контур, где работает автотест | всегда | агент, вопрос `stage` |
-| `@TestLayer` (или готовая: `@ApiTest`, `@DbTest`, `@MqTest`, `@UiTest`) | слой, на котором запускается тест (раздел 3) | всегда | агент, без вопроса |
-| `@System("<КЭ>")` | КЭ тестируемой системы | всегда | агент, вопрос `system` |
-| `@Team("<команда> (<ФОС>)")` - и при одной команде, и при нескольких | команда, которой принадлежит автотест, с ФОС в скобках, например `@Team("uwptext (00CG0000)")` | желательно: по документации библиотеки не обязательна | агент, вопросы `teams`, `team`, `fos` (подраздел «Команда и ФОС», раздел 4) |
-| `@TmsLink("<ключ>")` | связь автотеста с ручным тестом в TMS | всегда, над каждым тест-методом | **человек**: ключ ручного теста есть только в TMS. Агент ставит её в одном случае: ключ тест-кейса (`<КОД>-T<цифры>`) уже записан в аннотации этого тест-метода - `@DisplayName`, `@Zephyr` или другой (раздел 2а), сама аннотация при этом не меняется. Сам ключ агент не придумывает, остальные тест-методы без неё показывает в отчёте |
-| `@Regress` или `@CriticalRegress` | тест входит в регресс / критичный регресс; обе сразу не ставятся | только модель в Allure TestOps | агент, вопрос `regress` |
-| `@Story("<задача>")` или `@Issue("<задача>")` | связь теста с задачей | только модель в Allure TestOps | агент, вопрос `story` |
+| `@TestStage` (or a ready annotation: `@IsolatedTest`, `@DevStandTest`, `@StStandTest`, `@IftStandTest`, `@PsiStandTest`, `@PromStandTest`) | stage where the automated test runs | always | agent, question `stage` |
+| `@TestLayer` (or a ready annotation: `@ApiTest`, `@DbTest`, `@MqTest`, `@UiTest`) | layer where the test runs (section 3) | always | agent, no question |
+| `@System("<КЭ>")` | system component under test | always | agent, question `system` |
+| `@Team("<команда> (<ФОС>)")` - for one team and for multiple teams | team that owns the automated test, with ФОС in parentheses, for example `@Team("uwptext (00CG0000)")` | recommended: the library documentation does not require it | agent, questions `teams`, `team`, `fos` (subsection «Команда и ФОС», section 4) |
+| `@TmsLink("<ключ>")` | link between the automated test and the manual test in TMS | always, above each test method | **the user**: only TMS has the manual test key. The agent adds it in one case: a test case (TC) key (`<КОД>-T<цифры>`) is already in an annotation of this test method - `@DisplayName`, `@Zephyr` or another (section 2а). Do not change that annotation. The agent does not invent the key. The agent shows other test methods without it in the report. |
+| `@Regress` or `@CriticalRegress` | the test is in regression / critical regression; do not add both | only for a model in Allure TestOps | agent, question `regress` |
+| `@Story("<задача>")` or `@Issue("<задача>")` | link between the test and a task | only for a model in Allure TestOps | agent, question `story` |
 
-**Набор агента** - все строки таблицы, кроме `@TmsLink`. По нему решается, размечен ли
-проект (раздел 5). `@TmsLink` проверяется отдельно: ключи тест-кейсов из аннотаций тест-метода агент копирует
-сам (раздел 2а), остальное попадает в отчёт как работа человека.
+**Agent set** - all rows of the table except `@TmsLink`.
+Use this set to decide whether the project has markup (section 5).
+Check `@TmsLink` separately.
+The agent copies test case (TC) keys from test method annotations (section 2а).
+The report lists the rest as work for the user.
 
-**`@Team` - желательная, не обязательная** (так в документации библиотеки). Вопросы `teams`,
-`team`, `fos` задаются как обычно, значение есть -> агент ставит `@Team` вместе с остальными.
-Значение `@Team` - строго `<команда> (<ФОС>)`: название, пробел, ФОС в круглых скобках.
-Скобки обязательны: система берёт ФОС именно из них. Команд несколько -> у каждой команды
-свой ФОС, формат тот же: `@Team("payments (00CG0000)")`, `@Team("cards (00CG0001)")`. Но размечен ли
-проект, решается без неё: тест-класс, у которого из набора агента нет только `@Team`, - размечен
-(раздел 5, итог проверки, `P16`). В отчёт - отдельной строкой: `желательно: @Team нет у <классы>`.
+**`@Team` is recommended, not required** (per the library documentation).
+Ask questions `teams`, `team`, `fos` as before.
+If a value is available, the agent adds `@Team` with the other annotations.
+The `@Team` value must be `<команда> (<ФОС>)`: name, space, ФОС in parentheses.
+The parentheses are required: the system takes ФОС from them.
+If there are multiple teams, each team has its own ФОС in the same format: `@Team("payments (00CG0000)")`, `@Team("cards (00CG0001)")`.
+Decide whether the project has markup without this annotation.
+A test class with only `@Team` missing from the agent set has markup (section 5, check result, `P16`).
+Add a separate line to the report: `желательно: @Team нет у <классы>`.
 
-Готовые аннотации и значения:
+Ready annotations and values:
 
-| Готовая аннотация | То же самое |
+| Ready annotation | Equivalent |
 |-------------------|-------------|
 | `@ApiTest` | `@TestLayer("api")` |
 | `@DbTest` | `@TestLayer("db")` |
@@ -86,31 +90,35 @@ Zephyr или другая TMS) - вопрос `model` (раздел 4).
 | `@PsiStandTest` | `@TestStage("psi")` |
 | `@PromStandTest` | `@TestStage("prom")` |
 
-## 2. Как ставить - каскадом
+## 2. Add annotations in a cascade
 
-Аннотация над классом действует на все его тесты, над абстрактным базовым классом - на все
-тесты наследников. Над каждым методом весь набор не ставится.
+An annotation above a class applies to all its tests.
+An annotation above an abstract base class applies to all tests of its descendants.
+Do not add the full set above each method.
 
-1. Значение одно на весь проект (`@System`, `@Team`, `@TestStage`, общий `@Regress`,
-   общая `@Story`) -> ставь над базовым тест-классом - классом, от которого наследуются
-   тест-классы (из `ARCHITECTURE.md`; без карты - тот, что стоит после `extends` в
-   тест-классах). Ставь над ним, даже если он не абстрактный, а над наследниками эти
-   аннотации не ставь. Тест-классы наследуются от разных базовых классов -> над каждым из
-   них. Тест-класс без базового класса -> над ним самим.
-2. `@TestLayer` - над тест-классом или над базовым классом слоя, если тесты одного слоя
-   наследуются от него. Тест-класс работает с системой через несколько слоёв - слой по
-   тому, что он проверяет (куда уходит запрос, чей ответ проверяется).
-3. `@TmsLink` - только над тест-методом, своя на каждый тест. Агент ставит её только по
-   разделу 2а - ключ из аннотации тест-метода.
-4. Аннотация уже стоит (над методом, классом или базовым классом) -> не трогай её и не
-   дублируй ниже по иерархии. Над базовым классом её нет, но она уже стоит над частью его
-   наследников -> над базовым классом не ставь: поставь над теми наследниками, где её нет
-   (ни своей, ни через предка). Чужие аннотации не переносишь и не удаляешь.
-   Исключение - исправление по отчёту проверки: строка `MK-<n>` с `агент` (раздел 7).
-5. Импорты - явные, без `*`, по одному на аннотацию: **у каждой аннотации свой пакет**.
-   Импорты - ровно из этой таблицы, искать их не нужно:
+1. If a value is the same for the whole project (`@System`, `@Team`, `@TestStage`, common `@Regress`, common `@Story`), add it above the base test class.
+   This is the class from which test classes inherit (from `ARCHITECTURE.md`).
+   Without a map, this is the class after `extends` in test classes.
+   Add the annotations above it even if it is not abstract.
+   Do not add these annotations above its descendants.
+   If test classes inherit from different base classes, add them above each base class.
+   If a test class has no base class, add them above the test class.
+2. Add `@TestLayer` above the test class.
+   If tests of one layer inherit from a base class for that layer, add it above the base class.
+   If a test class uses multiple layers to access the system, select the layer from what the class tests.
+   Use the layer to which the request goes and whose response the test checks.
+3. Add `@TmsLink` only above a test method, with one for each test.
+   The agent adds it only per section 2а, with a key from the test method annotation.
+4. If an annotation is already above a method, class or base class, do not change it.
+   Do not duplicate it lower in the hierarchy.
+   If an annotation is absent above the base class but present above some descendants, do not add it above the base class.
+   Add it above descendants that lack it, both directly and through an ancestor.
+   Do not move or remove annotations added by others.
+   The exception is a correction per the review report: a row `MK-<n>` with `агент` (section 7).
+5. Use explicit imports without `*`, one per annotation: **each annotation has its own package**.
+   Use imports from this table only. Do not search for them:
 
-   | Аннотация | Импорт |
+   | Annotation | Import |
    |-----------|--------|
    | `@TestLayer` | `ru.sber.qa.allure.layer.TestLayer` |
    | `@ApiTest`, `@DbTest`, `@MqTest`, `@UiTest` | `ru.sber.qa.allure.layer.layers.<Имя>` |
@@ -119,61 +127,64 @@ Zephyr или другая TMS) - вопрос `model` (раздел 4).
    | `@System` | `ru.sber.qa.allure.system.System` |
    | `@Team` | `ru.sber.qa.allure.team.Team` |
    | `@Regress`, `@CriticalRegress` | `ru.sber.qa.allure.regress.<Имя>` |
-   | `@TmsLink`, `@Story`, `@Issue` | `io.qameta.allure.<Имя>` - это аннотации самого Allure, не allure-annotations |
+   | `@TmsLink`, `@Story`, `@Issue` | `io.qameta.allure.<Имя>` - these are Allure annotations, not allure-annotations |
 
-   Аннотации не из таблицы - `@IsolatedTest` (по аналогии с соседями -
-   `ru.sber.qa.allure.stage.stages.IsolatedTest`) и `@UnitTest`, `@PerformanceTest`,
-   `@CdcConsumerTest`, `@CdcProviderTest` (по аналогии - `ru.sber.qa.allure.layer.layers.<Имя>`).
-   Перед тем как ставить, проверь, что класс есть в jar
-   (раздел 5, «Пакет и аннотации - из jar библиотеки»). Нет в jar -> не ставь, в отчёте:
-   `<аннотация> - не поставлена: нет в allure-annotations <версия>`. Похожую по смыслу не
-   подставляй.
+   Annotations outside the table are `@IsolatedTest` (by analogy with adjacent annotations - `ru.sber.qa.allure.stage.stages.IsolatedTest`) and `@UnitTest`, `@PerformanceTest`, `@CdcConsumerTest`, `@CdcProviderTest` (by analogy - `ru.sber.qa.allure.layer.layers.<Имя>`).
+   Before you add an annotation, check that its class is in the jar (section 5, «Пакет и аннотации - из jar библиотеки»).
+   If it is absent from the jar, do not add it.
+   Add this to the report: `<аннотация> - не поставлена: нет в allure-annotations <версия>`.
+   Do not substitute an annotation with a similar meaning.
 
-   **`@System` и `java.lang.System`.** Импорт `ru.sber.qa.allure.system.System` закрывает в
-   файле стандартный `System`: `System.getProperty(...)`, `System.out`, `System::currentTimeMillis`
-   перестанут компилироваться. Перед тем как ставить `@System`, проверь файл - любое
-   упоминание `System`, кроме самой аннотации и импортов:
-   `grep -nE "\bSystem\b" <файл> | grep -vE "@System\(|^[0-9]+:[[:space:]]*import "`. Пусто -> обычный импорт. Нашлось -> этот файл -
-   единственное место, где пишется полное имя без импорта:
+   **`@System` and `java.lang.System`.** The import `ru.sber.qa.allure.system.System` hides the standard `System` in the file.
+   `System.getProperty(...)`, `System.out`, `System::currentTimeMillis` will no longer compile.
+   Before you add `@System`, check the file for each occurrence of `System` except the annotation and imports:
+   `grep -nE "\bSystem\b" <файл> | grep -vE "@System\(|^[0-9]+:[[:space:]]*import "`.
+   If the result is empty, use the usual import.
+   If the result is not empty, use the full name without an import only in this file:
    `@ru.sber.qa.allure.system.System("<КЭ>")`.
 
-   Ошибку «cannot find symbol» на импорте аннотации не чини поиском - убери эту аннотацию и
-   запиши в отчёт.
-6. Зависимость `ru.sber.qa:allure-annotations` и её версию проверяют до любых правок, первым
-   шагом, по дереву зависимостей (раздел 5, «Зависимость и версия»). В модуле с тестами её
-   нет -> добавь в сборку этого модуля с нуля, scope `test` (Gradle - `testImplementation`),
-   версия - из значений разметки (там `2.0.2`, если человек не назвал другую). Уже есть (в
-   том числе пришла через другую библиотеку) -> не трогай: ни версию, ни scope. Одно
-   исключение: в значениях разметки `версия: поднять <старая> -> 2.0.2` (раздел 2б, п.2) ->
-   замени номер версии на `2.0.2` там, где он записан в проекте (в зависимости или в
-   свойстве; команда «Где записан номер версии», раздел 5). В проекте номер не записан
-   (версию задаёт BOM, родительский pom или она пришла через другую библиотеку) -> добавь
-   зависимость в сборку модуля с тестами явно, с версией `2.0.2`. Больше в сборке ничего не
-   меняй. Версию не ищи в .jar, в `~/.m2` и в интернете.
+   Do not search to fix a «cannot find symbol» error on an annotation import.
+   Remove the annotation and record it in the report.
+6. First, check dependency `ru.sber.qa:allure-annotations` and its version in the dependency tree (section 5, «Зависимость и версия»).
+   Do this before any changes.
+   If the module with tests lacks the dependency, add it to that module's build from scratch.
+   Use scope `test` (Gradle - `testImplementation`).
+   Use the version from the markup values (`2.0.2` if the user did not specify another).
+   If the dependency exists, including through another library, do not change its version or scope.
+   There is one exception: the markup values have `версия: поднять <старая> -> 2.0.2` (section 2б, item 2).
+   Replace the version number with `2.0.2` where the project records it, in the dependency or property.
+   Use command «Где записан номер версии» (section 5).
+   If the project has no version number, add the dependency explicitly to the test module build with version `2.0.2`.
+   This applies if a BOM or parent pom sets the version, or if the dependency comes through another library.
+   Do not make other build changes.
+   Do not search for the version in .jar, `~/.m2` or the internet.
 
-## 2а. Ключ тест-кейса в аннотациях тест-метода
+## 2а. Test case (TC) key in test method annotations
 
-Ключи ищутся во **всех** тест-классах проекта, а не только в тех, где ставятся другие
-аннотации: тест-класс, который размечен через базовый класс, всё равно может нуждаться в
-`@TmsLink` над своими методами. Список таких методов - команда «Ключи тест-кейсов без
-`@TmsLink`» (раздел 5).
+Search for keys in **all** test classes in the project.
+A test class with markup from a base class can still need `@TmsLink` above its methods.
+For a list of these methods, use command «Ключи тест-кейсов без `@TmsLink`» (section 5).
 
-Бывает, что ключ ручного тест-кейса уже записан в аннотации над тест-методом. В каждом проекте
-по-своему, например:
-- в названии теста: `@DisplayName("[SBOLCRM-T1234] Создание заказа")`;
-- в шаблоне имени параметризованного теста: `@ParameterizedTest(name = "[SBOLCRM-T1234] {0}")`;
-- в своей аннотации проекта: `@Zephyr("SBOLCRM-T1234")`, `@TestCase(id = "SBOLCRM-T1234")` и т.п.
+A manual test case (TC) key can already be in an annotation above a test method.
+Each project can use a different location, for example:
+- in the test name: `@DisplayName("[SBOLCRM-T1234] Создание заказа")`;
+- in the parameterized test name template: `@ParameterizedTest(name = "[SBOLCRM-T1234] {0}")`;
+- in a project annotation: `@Zephyr("SBOLCRM-T1234")`, `@TestCase(id = "SBOLCRM-T1234")` and similar annotations.
 
-Ищи ключ по его виду (ниже), а не по имени аннотации: годится любая аннотация тест-метода, кроме
-`@TmsLink`. Не считаются: источники данных (`@CsvSource`, `@ValueSource`, `@MethodSource` и другие
-`@...Source`), `@Disabled...` и ссылки на задачи (`@Link`, `@Issue`, `@Story`). Такой ключ агент
-**копирует** в `@TmsLink` этого тест-метода. **Аннотация с ключом не меняется**: ни ключ, ни текст
-из неё не убираются, `@Zephyr` и подобные не удаляются.
+Search for the key by its format below, not by the annotation name.
+Any test method annotation except `@TmsLink` is eligible.
+Exclude data sources (`@CsvSource`, `@ValueSource`, `@MethodSource` and other `@...Source`), `@Disabled...` and task links (`@Link`, `@Issue`, `@Story`).
+The agent **copies** this key to `@TmsLink` for the test method.
+**Do not change the annotation with the key.**
+Do not remove its key or text. Do not remove `@Zephyr` or similar annotations.
 
-**Ключ тест-кейса** - `<КОД ПРОЕКТА>-T<цифры>`: код проекта (первая - большая латинская
-буква, дальше большие латинские буквы и цифры), дефис, буква `T` и сразу цифры. Подходят: `SBOLCRM-T1234`, `PVATF-T12`, `AB2-T7`. Буква `T` перед цифрами - это и
-есть признак тест-кейса. Без неё (`PVATF-4567`, `SBOLCRM-123`) - это задача, баг или история,
-а не тест-кейс: такой ключ не бери, даже если он единственный у метода.
+A **test case (TC) key** has the format `<КОД ПРОЕКТА>-T<цифры>`.
+The project code starts with an uppercase Latin letter, followed by uppercase Latin letters and digits.
+A hyphen, the letter `T` and digits follow the project code.
+These keys are eligible: `SBOLCRM-T1234`, `PVATF-T12`, `AB2-T7`.
+The letter `T` before the digits identifies a test case (TC).
+Without it (`PVATF-4567`, `SBOLCRM-123`), the key identifies a task, bug or story, not a test case (TC).
+Do not use that key even if it is the only key for the method.
 
 Берёшь, только если выполнены все условия:
 1. в аннотациях тест-метода вместе ровно один ключ тест-кейса (`-T<цифры>`): один и тот же ключ
