@@ -1,56 +1,60 @@
-# Ревью мигрированного кода (подшаг `review` юнита технологии и юниты типа `review`)
+# Review of migrated code (`review` substep of a technology unit and `review` units)
 
-Подшаг `review` закрывает юнит каждой технологии: технология переведена, старое удалено -
-проверяем код ЭТОЙ технологии (не всего проекта), и только потом начинается следующая.
-Ниже «юнит `review`» - это и подшаг `review` в юните `tech`, и отдельный юнит `review`
-после проверки миграции; «файлы юнита» - файлы этого подшага. Задача: проверить, что
-получившийся код соответствует правилам `MR` из `references/code-rules.md`, и исправить
-найденное, чтобы ошибки не повторились в следующих технологиях.
-Проверяет сабагент с чистым контекстом - он не писал этот код и не будет оправдывать чужие
-решения. Исправляешь ты.
+The `review` substep closes each technology unit. The technology is migrated and the old code is removed.
+Check the code of THIS technology, not the whole project. Only then can the next technology start.
+Below, a `review` unit means both a `review` substep in a `tech` unit and a separate `review` unit after migration review.
+The unit files are the files of this substep.
+Check that the resulting code follows the `MR` rules in `references/code-rules.md`.
+Fix the findings so the errors do not recur in subsequent technologies.
+An agent with a clean context does the review. It did not write this code and will not defend others' decisions.
+You fix the findings.
 
-## Порядок работы в юните `review`
+## Work sequence in a `review` unit
 
-1. **Механическая проверка.** Выполни по файлам юнита команды из раздела «Быстрая
-   самопроверка grep-ом» в `references/code-rules.md`. Вывод запиши в отчёт (шаг 3).
-   Затем сверь файлы юнита с архитектурным планом `.gigacode/data/migration/ARCHITECTURE.md`
-   (если он есть): каждый класс есть в разделе 3 или 5 плана и делает только то, что
-   записано в «За что отвечает». Класса нет в плане или он делает чужое дело -> находка
-   `V13`, пометка `крупно`.
-   **Проверка нити.** Для каждого класса, созданного подшагами `core` этой технологии:
+1. **Mechanical check.** Run the commands from «Быстрая самопроверка grep-ом» in `references/code-rules.md` on the unit files.
+   Write the output in the report (step 3). Then compare the unit files with `.gigacode/data/migration/ARCHITECTURE.md`, if it exists.
+   Each class must be in section 3 or 5 of the architecture plan.
+   Each class must do only what is in «За что отвечает».
+   If a class is absent from the plan or does another class's work, record a `V13` finding marked `крупно`.
+   **Thread check.** For each class created by `core` substeps of this technology, run:
    ```
    grep -rl "\b<ИмяКласса>\b" --include=*.java --include=*.kt <src> | grep -v "<ИмяКласса>.java" | wc -l
    <команда поиска прямых обращений к сервису фрейма из раздела «Разбор технологии» карточки>
    ```
-   Первая команда дала 0 -> находка «класс создан, но не подключён». Вторая нашла файлы,
-   которые не являются классами шагов из плана и не отложены в другую технологию, -> находка
-   «потребитель не переведён, логика повторяется». Обе - `V13`, пометка `крупно`.
-2. **Сабагенты ревью.** Раздели файлы юнита на группы не больше 8 файлов. На каждую группу -
-   один сабагент, промпт ниже дословно. Одновременно не больше 3 сабагентов. Сабагенты обязательны. Только если
-   вызов сабагента вернул ошибку (не «долго» и не «проще самому») -> покажи ошибку в чате, запиши в журнал карты `сабагент не запустился: <ошибка>` - пройди чек-лист из промпта сам, по одному файлу.
-3. **Отчёт.** Собери ответы сабагентов и вывод grep в файл
-   `.gigacode/data/migration/review/M-<nnn>.md` (шаблон ниже). Папки нет - создай:
-   `mkdir -p .gigacode/data/migration/review`. Сначала запиши отчёт, потом
-   исправляй.
-4. **Исправление.** Иди по отчёту сверху вниз, по одной находке:
-   - сначала сам открой файл и убедись, что находка настоящая. Сабагент ошибся -> пометь
-     `ложная` и причину, не исправляй;
-   - находка с пометкой `просто` -> режим `сам`: исправь; режим `менеджер`: правку делает агент `pvatf-executor` (`references/manager.md`, пп.3-5 и 8; в «Что сделать» - строки находок, в «Файлы» - их файлы); пометь `исправлено`;
-   - находка с пометкой `крупно` (разделить класс, вынести ответственность, перевести файл
-     на класс шагов, подключить класс) -> в ЭТОМ подшаге не делай. Подшаг `review` в юните
-     `tech`: допиши на неё подшаг вида `fix` или `usage` в конец таблицы «Подшаги» карточки
-     (правила - «Дописывание подшагов» в `references/tech-flow.md`: до 3 файлов, действия с именами,
-     итоговый результат, чекпоинт командой), в отчёте пометь `подшаг S-<nn>`. Он выполнится
-     следующим, и юнит не закроется, пока он не `done`. Находка задевает другую технологию
-     или устройство слоёв всего проекта, либо это отдельный юнит `review` -> пометь `во
-     Входящие` и допиши пункт в раздел «5. Входящие» карты.
-5. **Проверка.** Компиляция, показательный тест из карточки, повторно команды
-   самопроверки grep-ом - по ним должно быть чисто (кроме записанных исключений).
-6. Дальше - обычные Шаг 7 и Шаг 8 скилла.
+   If the first command returns 0, record «класс создан, но не подключён».
+   The second command can find files that are not step classes in the plan and are not deferred to another technology.
+   If it does, record «потребитель не переведён, логика повторяется».
+   Both are `V13` findings marked `крупно`.
+2. **Review agents.** Divide unit files into groups of no more than 8 files. Use one agent per group.
+   Use the prompt below verbatim. Run no more than 3 agents at once. Agents are mandatory.
+   Only if an agent call returns an error, show the error in the chat.
+   A long wait or the ease of doing it yourself is not an error.
+   Write `сабагент не запустился: <ошибка>` in the map log. Go through the prompt checklist yourself, one file at a time.
+3. **Report.** Collect agent answers and grep output in `.gigacode/data/migration/review/M-<nnn>.md` (template below).
+   If the folder does not exist, create it: `mkdir -p .gigacode/data/migration/review`.
+   Write the report first. Then fix the findings.
+4. **Fix.** Go through the report from top to bottom, one finding at a time:
+   - First open the file yourself and confirm the finding. If the agent is wrong, mark it `ложная` and give the reason.
+     Do not fix it;
+   - For a `просто` finding in `сам` mode, fix it. In `менеджер` mode, the `pvatf-executor` agent fixes it.
+     Follow `references/manager.md`, items 3-5 and 8. Put finding lines in «Что сделать» and their files in «Файлы».
+     Mark it `исправлено`;
+   - Do not fix a `крупно` finding in THIS substep. Examples: split a class, extract responsibility, migrate a file to a step class, connect a class.
+     For a `review` substep in a `tech` unit, add a `fix` or `usage` substep for it.
+     Add it to the end of the «Подшаги» table in the card.
+     Follow «Дописывание подшагов» in `references/tech-flow.md`: up to 3 files, actions with names, final result, command checkpoint.
+     Mark it `подшаг S-<nn>` in the report. The new substep runs next.
+     The unit does not close until that substep is `done`.
+     If the finding affects another technology or the layer structure of the whole project, mark it `во
+     Входящие`.
+     Do the same for a separate `review` unit. Add an item to section «5. Входящие» of the map.
+5. **Check.** Compile and run the representative test from the card. Repeat the grep self-check commands.
+   The results must be clean, except for recorded exceptions.
+6. Continue with the usual Step 7 and Step 8 of the skill.
 
-Исправляя, не меняй смысл тестов (`MR-9`..`MR-11`) и не трогай файлы вне карточки.
+When you fix findings, do not change the meaning of tests (`MR-9`..`MR-11`). Do not touch files outside the card.
 
-## Промпт сабагенту ревью (копируй дословно, подставь <...>)
+## Prompt for the review agent (copy verbatim, substitute <...>)
 
 ```
 Ты проверяешь Java-код проекта автотестов после миграции на фрейм PVATF. Ты только читаешь
@@ -115,17 +119,17 @@ V26 лишний слой - метод-делегат: тело - только �
 - <путь: причина>     (нет таких - напиши: нет)
 ```
 
-## Соответствие кодов ревью и правил MR
+## Review code and MR rule correspondence
 
 V1 - `MR-33` · V2 - `MR-4` · V3 - `MR-5`, `MR-6` · V4 - `MR-29` · V5 - `MR-34` · V6 - `MR-35` ·
 V7 - `MR-36` · V8 - `MR-13`, `MR-30` · V9 - `MR-17`, `MR-20`, `MR-21`, `MR-23` · V10 - `MR-1` ·
 V11, V12 - `MR-37` · V13 - `MR-38` · V14, V15 - `MR-39` · V16 - `MR-40`, `MR-45` · V17 - `MR-15` ·
 V18 - `MR-14`, `MR-22`, `MR-10` · V19 - `MR-41` · V20 - `MR-42` · V21 - `MR-43` · V22 - `MR-44` · V23 - `MR-46` · V24 - `MR-47` · V25 - `MR-48` · V26 - `MR-49`, `MR-30`.
 
-Как исправлять - смотри текст соответствующего правила `MR` в `references/code-rules.md`.
-Для V4, V19 и V25 - `references/matchers.md` (как писать проверку, запрещённые приёмы, как спросить документацию про нужный matcher).
+For fixes, see the applicable `MR` rule in `references/code-rules.md`.
+For V4, V19, and V25, see `references/matchers.md` (how to write a check, prohibited methods, and documentation questions for a matcher).
 
-## Шаблон отчёта `.gigacode/data/migration/review/M-<nnn>.md`
+## Report template `.gigacode/data/migration/review/M-<nnn>.md`
 
 ```markdown
 # Ревью M-<nnn> · <технология> · <дата>

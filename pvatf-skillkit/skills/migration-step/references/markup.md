@@ -1,27 +1,26 @@
-# Юнит разметки (`markup`)
+# Markup unit (`markup`)
 
-Часть скилла `migration-step`. Открывай, когда тип юнита в карточке - `markup`.
+This file is part of the `migration-step` skill. Open it when the card unit type is `markup`.
 
-Юнит ставит аннотации allure-annotations на уже мигрированные тесты. Правила и значения -
-`references/markup-rules.md` и строка «Разметка» паспорта карты. Документация фрейма здесь
-не нужна: сабагента документации не запускаешь, «Таблица подтверждений» - `-`. Вопросов
-нет: значения собраны на Этапе 2 карты. Значения нет (`-`) - аннотацию не ставят.
+The unit adds allure-annotations to migrated tests. For rules and values, see `references/markup-rules.md` and «Разметка» in the map passport.
+Framework documentation is not necessary here. Do not start a documentation agent. Set «Таблица подтверждений» to `-`.
+There are no questions: the values were collected in Stage 2 of the map.
+If a value is absent (`-`), do not add the annotation.
 
-**Где искать - только в проекте** (раздел 0 правил разметки). Не выходи за корень проекта
-(`find /`, `find ~`, другие проекты), не ходи в проект и исходники фреймворка, проект-пример,
-`~/.m2`, `~/.gradle`, .jar и интернет. Исключение - jar самой allure-annotations версии
-2.x, и только для аннотации не из таблицы импортов (раздел 0 правил). Не нашёл пакет, версию или
-значение в проекте -> дальше не ищи: делай по правилу для этого случая.
+**Search only in the project** (section 0 of the markup rules). Do not go outside the project root
+(`find /`, `find ~`, other projects). Do not search the framework project or sources, the example project,
+`~/.m2`, `~/.gradle`, .jar files, or the internet. The only exception is the allure-annotations jar itself, version 2.x.
+Use it only for an annotation absent from the import table (section 0 of the rules).
+If the project has no package, version, or value, stop the search. Apply the rule for that case.
 
-1. Прочитай `references/markup-rules.md` и строку «Разметка» паспорта:
+1. Read `references/markup-rules.md` and «Разметка» in the passport:
    `grep -n "^- Разметка" .gigacode/data/migration/MIGRATION-MAP.md`.
-   В строке остались угловые скобки (значение не собрано) -> это незакрытый вопрос карты:
-   СТОП, как в Шаге 1 (`references/start.md`).
-2. `unit.py rules M-<nnn>` - правило `MR-51`.
-3. База: `git rev-parse HEAD` - запомни хэш до правок.
-4. Кто ставит аннотации:
-   - режим `менеджер` - агент `pvatf-marker` (вызов по имени, `references/core-rules.md`,
-     правило 7) с заданием:
+   If the line still has angle brackets (a value was not collected), the map has an open question.
+   СТОП, as in Step 1 (`references/start.md`).
+2. Run `unit.py rules M-<nnn>` - rule `MR-51`.
+3. Base: `git rev-parse HEAD` - save the hash before changes.
+4. Who adds annotations:
+   - In `менеджер` mode, start the `pvatf-marker` agent by name (`references/core-rules.md`, rule 7) with this task:
      ```
      Проект: <абсолютный путь>
      Юнит: M-<nnn> · markup · <название>
@@ -32,48 +31,45 @@
      Компиляция: <команда из паспорта>
      Коммит: <сообщение по конвенции проекта, с ID юнита M-<nnn>>
      ```
-     Агент сам коммитит свои файлы. Перед правками агент делает три проверки (раздел 2б
-     правил): нет незакоммиченных изменений, версия библиотеки 2.x или её подъём в
-     значениях, проект компилируется. Вернул «не сделан» по одной из них -> разметку сам не
-     делай и агента не повторяй: это остановка (`references/stuck.md`, «Если упёрся»,
-     способ 3), в «Где остановился» - причина из отчёта агента и что сделать человеку:
-     закоммитить изменения / поднять версию до 2.x / исправить сборку или дерево зависимостей.
-     Дальше - как с исполнителем подшага
-     (`references/manager.md`, пп. 4-8; в п.4 коммит агента НЕ отменяй - `git reset --soft` здесь не делается, коммит агента разметки разрешён): проверка отчёта, `unit.py check`, проверяющий,
-     повторы. В повторе тоже `pvatf-marker`. Файлы юнита для проверяющего - из
-     `git diff --name-only <база>` (без `.gigacode/`), в задание проверяющему добавь строку
-     `База: <база>`;
-   - режим `сам` - сначала три проверки раздела 2б `references/markup-rules.md` (не
-     пройдена -> остановка, как выше), потом пункты «Что сделать» сам, по разделам 2-3,
-     потом проверки из `references/check.md` (тестов не запускаешь).
-5. Проверка разметки - скриптом, команда «Разметка каждого тест-класса» (раздел 5
-   `references/markup-rules.md`), по всем каталогам тестов:
-   `python3 .gigacode/skills/migration-step/scripts/markup_keys.py classes --need <ключи> <каталоги тестов>`,
-   `--need` - по строке «Разметка» (аннотации со значением не `-`). Смотри тест-классы
-   юнита: «Файлы юнита» и наследники базовых классов из них. Строка с `НЕТ` у такого класса
-   -> повтор исполнителя с этим списком: «Поставь: <Класс> - <чего нет>». Причина в отчёте
-   агента есть -> во «Входящие» карты: `решить человеку: <Класс> - нет <чего> - <причина>`. Тест-классы других
-   юнитов разметки сюда не входят. Вывод команд - в «Журнал выполнения» карточки.
-   Каждый ключ тест-кейса, который «Что сделать» велит взять из аннотации тест-метода
-   (`@DisplayName`, `@Zephyr` и другие, раздел 2а правил), теперь в `@TmsLink` этого тест-метода,
-   а сама аннотация с ключом не изменилась.
-   Потом сам повтори перепроверку из раздела 6 `references/markup-rules.md` (не верь отчёту
-   агента на слово): вывод команды «Ключи тест-кейсов без `@TmsLink`» пустой или каждая его
-   строка есть в отчёте с невыполненным условием раздела 2а. Команду запускай по всем
-   каталогам тестов проекта, не только по «Файлам юнита». Нашлась строка без причины ->
-   повтор агента с этим списком.
-   Отчёт агента - блок `=== ОТЧЁТ PVATF-MARKER ===` ... `=== КОНЕЦ ОТЧЁТА ===`. Блока нет
-   или в нём нет строки -> повтор агента: «Верни отчёт по шаблону». Одинаковые ключи сверь
-   сам: команда «Одинаковые ключи тест-кейсов» (раздел 5 правил) по всем каталогам тестов.
-   Каждый ключ из её вывода - во «Входящие» карты, даже если агент его не назвал:
+     The agent commits its files. Before changes, the agent does three checks (section 2б of the rules).
+     There must be no uncommitted changes. The library version must be 2.x or the values must specify an upgrade.
+     The project must compile. If the agent returns «не сделан» for one of these checks, do not add markup yourself.
+     Do not repeat the agent. This is a stop (`references/stuck.md`, «Если упёрся», method 3).
+     Put the reason from the agent report in «Где остановился».
+     Add the action for the user: commit changes / upgrade to 2.x / fix the build or dependency tree.
+     Then follow the substep executor process (`references/manager.md`, items 4-8).
+     In item 4, do NOT undo the agent commit. Do not run `git reset --soft` here.
+     The markup agent can commit. Check the report, run `unit.py check`, use the checker, and repeat as required.
+     Use `pvatf-marker` for repeats too. Get unit files for the checker from `git diff --name-only <база>` (without `.gigacode/`).
+     Add `База: <база>` to the checker task;
+   - In `сам` mode, first do the three checks in section 2б of `references/markup-rules.md`.
+     If a check fails, stop as above. Then do the «Что сделать» items yourself, per sections 2-3.
+     Then do the checks from `references/check.md`. Do not run tests.
+5. Check markup with the script. Run the «Разметка каждого тест-класса» command (section 5 of `references/markup-rules.md`) on all test directories:
+   `python3 .gigacode/skills/migration-step/scripts/markup_keys.py classes --need <ключи> <каталоги тестов>`.
+   Set `--need` from «Разметка» (annotations with a value other than `-`).
+   Check the unit test classes: «Файлы юнита» and the subclasses of their base classes.
+   If such a class has a `НЕТ` line, repeat the executor with this list: «Поставь: <Класс> - <чего нет>».
+   If the agent report has a reason, add it to «Входящие» of the map: `решить человеку: <Класс> - нет <чего> - <причина>`.
+   Test classes of other markup units are not included. Put command output in «Журнал выполнения» of the card.
+   «Что сделать» can require a test case key from a test method annotation (`@DisplayName`, `@Zephyr`, and others, section 2а).
+   Each such key is now in that test method's `@TmsLink`. The annotation with the key is unchanged.
+   Then repeat the check from section 6 of `references/markup-rules.md` yourself. Do not rely on the agent report.
+   The «Ключи тест-кейсов без `@TmsLink`» command output must be empty.
+   Otherwise, each output line must be in the report with an unmet condition from section 2а.
+   Run the command on all project test directories, not only «Файлам юнита».
+   If a line has no reason, repeat the agent with this list.
+   The agent report is the block `=== ОТЧЁТ PVATF-MARKER ===` ... `=== КОНЕЦ ОТЧЁТА ===`.
+   If the block or a line is absent, repeat the agent: «Верни отчёт по шаблону».
+   Check identical keys yourself. Run «Одинаковые ключи тест-кейсов» (section 5 of the rules) on all test directories.
+   Put each key in its output into «Входящие» of the map, even if the agent did not report it:
    `решить человеку: <ключ> - одинаковый в <Класс.метод>, <Класс.метод>, новый @TmsLink
-   не поставлен`. Строки «Ключи не взяты по другим причинам» и строки `решить человеку` из
-   «Не сделано и почему» (настройка Allure, Cucumber - раздел 6, п.5 и раздел 0 правил) - туда же.
-   Файлы `добавлен по перепроверке` (только `@TmsLink` и его импорт) - не нарушение границ
-   юнита: допиши их в «Файлы юнита» с этой пометкой.
-6. Проверяющий (`pvatf-checker`, `references/check.md`, п.9) смотрит ещё одно: изменения
-   только в аннотациях, их импортах и зависимости; `@DisplayName` не тронут; логика тестов
-   не тронута.
-7. Дальше - `references/close.md`, как у любого юнита. Файлы юнита агент уже закоммитил:
-   в Шаге 7 коммить то, что осталось (карточку, карту, свои исправления), хэш в карточку -
+   не поставлен`. Add «Ключи не взяты по другим причинам» lines there too.
+   Add `решить человеку` lines from «Не сделано и почему» there too (Allure, Cucumber setup - section 6, item 5 and section 0).
+   Files marked `добавлен по перепроверке` (only `@TmsLink` and its import) do not violate unit boundaries.
+   Add these files to «Файлы юнита» with this mark.
+6. The checker (`pvatf-checker`, `references/check.md`, item 9) also checks these conditions.
+   Changes are only in annotations, their imports, and the dependency. `@DisplayName` is unchanged. Test logic is unchanged.
+7. Continue with `references/close.md`, as for any unit. The agent already committed the unit files.
+   In Step 7, commit what remains (the card, map, your fixes). Put the hash in the card:
    `git log --format=%h <база>..HEAD`.

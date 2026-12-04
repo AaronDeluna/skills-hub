@@ -1,97 +1,89 @@
-# Режим менеджера: подшаг делает сабагент-исполнитель
+# Manager mode: an executor agent does the substep
 
-Часть скилла `migration-step`. **Это режим по умолчанию.** Действует, если в паспорте карты
-строка `- Режим исполнения: менеджер` или такой строки нет совсем (карта построена раньше).
-Только при `- Режим исполнения: сам` этот файл не читаешь, подшаги делаешь сам
-(`references/work.md`, `references/check.md`).
+This file is part of the `migration-step` skill. **This is the default mode.**
+Use this mode if the map passport has `- Режим исполнения: менеджер` or no such line (an older map).
+If the passport has `- Режим исполнения: сам`, do not read this file.
+Do the substeps yourself (`references/work.md`, `references/check.md`).
 
-Зачем: в длинном юните `tech` твой контекст копит код всех подшагов, и к десятому подшагу
-правила первых забываются. В режиме менеджера ты код не пишешь и файлы проекта не читаешь.
-Каждый подшаг делает новый сабагент с чистым контекстом, получает только свой пакет и
-возвращает короткий отчёт. Ты ведёшь карточку, проверяешь и коммитишь.
+In a long `tech` unit, your context collects code from all substeps.
+By the tenth substep, you forget the rules of the first substeps.
+In manager mode, do not write code or read project files.
+A new agent with a clean context does each substep, gets only its package, and returns a short report.
+You maintain the card, check the work, and commit it.
 
-Режим работает, если сабагенты GigaCode умеют менять файлы проекта и запускать команды
-(сборку, тесты, `java`). Это проверяется на деле, на первом подшаге - см. «Первый
-исполнитель в карте».
+This mode works if GigaCode agents can change project files and run commands (build, tests, `java`).
+Check this on the first substep - see "First executor in the map".
 
-## Первый исполнитель в карте
+## First executor in the map
 
-В паспорте карты нет пометки `проверено`, рядом с режимом -> после отчёта ПЕРВОГО
-исполнителя проверь сам:
+If the map passport has no `проверено` next to the mode, check the work yourself after the FIRST executor reports:
 ```
 git status --short
 ```
-- в выводе есть файлы подшага, а в отчёте - вывод компиляции -> сабагенты умеют всё
-  нужное: допиши в строку паспорта `· проверено M-<nnn> S-<nn>` и работай дальше в этом
-  режиме;
-- файлов подшага в выводе нет, или исполнитель ответил, что не может менять файлы или
-  запускать команды, или вызов сабагента вернул ошибку (покажи её в чате) -> переключись: строка
-  паспорта `- Режим исполнения: сам · основание: сабагент не смог менять файлы (M-<nnn>
-  S-<nn>, <что случилось одной строкой>)`. Этот подшаг и все следующие делаешь сам
-  (`references/work.md`, `references/check.md`). Человека не спрашивай. В итоговом ответе
-  человеку одной строкой: «Исполнитель не смог менять файлы. Частая причина - GigaCode
+- If the output has the substep files and the report has the compilation output, agents can do all necessary work.
+  Add `· проверено M-<nnn> S-<nn>` to the passport line. Continue in this mode.
+- If the output has no substep files, or the executor cannot change files or run commands, switch modes.
+  Also switch if the agent call returns an error. Show the error in the chat.
+  Set the passport line to `- Режим исполнения: сам · основание: сабагент не смог менять файлы (M-<nnn>
+  S-<nn>, <что случилось одной строкой>)`. Do this and all subsequent substeps yourself
+  (`references/work.md`, `references/check.md`). Do not ask the user.
+  In the final answer to the user, write one line: «Исполнитель не смог менять файлы. Частая причина - GigaCode
   запущен в режиме plan: из него сабагенту нельзя дать права на правки. Чтобы вернуть
   режим менеджера, перезапустите GigaCode в обычном режиме и напишите `/orchestrator
   Подшаги делай сабагентами`».
 
-## Правила менеджера
+## Manager rules
 
-1. **Один подшаг - один исполнитель, строго по очереди.** Следующий исполнитель
-   запускается, только когда предыдущий подшаг закрыт и закоммичен. Параллельно -
-   никогда: исполнители правят одни и те же файлы и собирают один проект.
-2. **Ты не пишешь и не правишь код - совсем.** Ни одной правки файла вне `.gigacode/`: ни
-   строки, ни импорта, ни исправления находки, ни ошибки компиляции. Нашёл, что исправить, -
-   это повтор исполнителя (п.8), даже если правка в одну строку. Файлы проекта целиком не
-   читаешь: ты читаешь карточку, карту, отчёты сабагентов и вывод скриптов. Всё «исправь» и
-   «почини» в `references/work.md` и `references/check.md` написано для режима «сам» и для
-   исполнителя, не для тебя.
-3. **Карточку и карту пишешь только ты.** Исполнитель меняет только файлы своего подшага
-   и `rules-now.md` не трогает.
-4. **Коммит - только ты**, после проверяющего и чекпоинта.
-5. **Документация - до исполнителя.** Исполнитель не может запустить сабагента
-   документации (сабагент не запускает сабагентов). Поэтому всё, что ему нужно из
-   документации, ты добываешь заранее и передаёшь в «Таблице подтверждений».
+1. **One substep - one executor, strictly in sequence.** Start the next executor only after the previous substep is closed and committed.
+   Never run executors in parallel: they edit the same files and build the same project.
+2. **Do not write or edit code at all.** Do not change a file outside `.gigacode/`.
+   Do not change a line, an import, a finding, or a compilation error.
+   If you find something to fix, repeat the executor (item 8), even for a one-line change.
+   Do not read whole project files. Read the card, map, agent reports, and script output.
+   All «исправь» and «почини» instructions in `references/work.md` and `references/check.md` apply to self mode and the executor.
+3. **Only you write the card and map.** The executor changes only its substep files and does not touch `rules-now.md`.
+4. **Only you commit**, after the checker and checkpoint.
+5. **Documentation comes before the executor.** The executor cannot start a documentation agent (an agent cannot start agents).
+   Get all documentation the executor needs in advance. Pass it in «Таблице подтверждений».
 
-## Цикл подшага
+## Substep cycle
 
-Для каждого подшага по порядку (как в `references/tech-flow.md`, п.2; подшаги `разбор` и
-`review` делаешь сам, как раньше):
+For each substep in order, follow `references/tech-flow.md`, item 2.
+Do the `разбор` and `review` substeps yourself, as before.
 
-1. **Пакет.** `unit.py recite M-<nnn> S-<nn>` и `unit.py rules M-<nnn> S-<nn>`. Подшагу
-   статус `in-progress`.
-2. **Документация.** Шаг 3 из `references/work.md`: записи подшага - в `tmp/docs-now.md`;
-   каждое имя фрейма, которого там нет, сначала ищешь `notes.py find`, и только чего нет и
-   там - сабагент документации. Запиши в «Таблицу подтверждений» карточки. Нужного нет и в
-   документации -> строка `решить человеку` во «Входящие», в пакет исполнителю - «это место
-   не трогать».
-3. **Исполнитель.** Запомни базу: `git rev-parse HEAD`. Запусти агента `pvatf-executor` с
-   заданием ниже. Дождись отчёта.
-4. **Твоя проверка отчёта.** `git rev-parse HEAD` не равен базе (исполнитель закоммитил,
-   хотя не должен) -> `git reset --soft <база>`: правки остаются в рабочем дереве, дальше
-   всё как обычно. Отчёт не по шаблону -> запусти исполнителя заново (один раз).
-   `Статус: не сделан` -> «Если упёрся» (`references/stuck.md`) по причине из отчёта.
-5. **Скрипт.** `unit.py check M-<nnn> S-<nn>`: `находок 0` -> дальше; есть находки ->
-   исполнитель ещё раз с этими находками (п.8).
-6. **Проверяющий.** Агент `pvatf-checker` с заданием из `references/check.md`, п.9.
-   Находки `просто` -> исполнитель ещё раз (п.8); `крупно` -> дописать подшаг по
-   `references/tech-flow.md`, «Дописывание подшагов».
-7. **Чекпоинт подшага** - выполни команду из поля «Чекпоинт» сам. Не сошёлся ->
-   исполнитель ещё раз с выводом чекпоинта (п.8).
-8. **Повтор исполнителя.** То же задание плюс в конце «Подшаг уже начат. Исправь ТОЛЬКО
-   это, остальное не трогай:» и список находок. Повторов на подшаг - не больше двух. После
-   второго находки остались -> строки `решить человеку: <файл>:<строка> - <что>` во
-   «Входящие», подшаг закрывается, если проект компилируется и `unit.py check` - `находок 0`;
-   иначе подшаг `blocked`, стоп чата.
-9. **Закрытие.** В «Сделано» подшага - отчёт исполнителя (строки «Сделано», «Проверки»),
-   строка `проверка: ...` и вывод чекпоинта. Статус `done`, коммит файлов подшага и
-   карточки (`references/tech-flow.md`, п.4). Дальше - следующий подшаг.
+1. **Package.** Run `unit.py recite M-<nnn> S-<nn>` and `unit.py rules M-<nnn> S-<nn>`.
+   Set the substep status to `in-progress`.
+2. **Documentation.** Do step 3 from `references/work.md`. Put the substep notes in `tmp/docs-now.md`.
+   First use `notes.py find` to find each framework name absent from the notes.
+   Use the documentation agent only for names also absent there. Write the results in «Таблицу подтверждений» in the card.
+   If the documentation also lacks the item, add a `решить человеку` line to «Входящие».
+   Add «это место не трогать» to the executor package.
+3. **Executor.** Save the base: `git rev-parse HEAD`. Start the `pvatf-executor` agent with the task below. Wait for the report.
+4. **Your report check.** If `git rev-parse HEAD` differs from the base, the executor committed against the rules.
+   Run `git reset --soft <база>`. The changes stay in the worktree. Continue as usual.
+   If the report does not match the template, start the executor again once.
+   For `Статус: не сделан`, use «Если упёрся» (`references/stuck.md`) with the reason from the report.
+5. **Script.** Run `unit.py check M-<nnn> S-<nn>`. If it returns `находок 0`, continue.
+   If there are findings, repeat the executor with these findings (item 8).
+6. **Checker.** Start the `pvatf-checker` agent with the task from `references/check.md`, item 9.
+   For `просто` findings, repeat the executor (item 8).
+   For `крупно` findings, add a substep as in `references/tech-flow.md`, «Дописывание подшагов».
+7. **Substep checkpoint.** Run the command from the «Чекпоинт» field yourself.
+   If it fails, repeat the executor with the checkpoint output (item 8).
+8. **Repeat the executor.** Use the same task. Add «Подшаг уже начат. Исправь ТОЛЬКО
+   это, остальное не трогай:» and the list of findings at the end.
+   Repeat no more than twice per substep. If findings remain after the second repeat, add lines to «Входящие»:
+   `решить человеку: <файл>:<строка> - <что>`. Close the substep if the project compiles and `unit.py check` returns `находок 0`.
+   Otherwise set the substep to `blocked` and stop the chat.
+9. **Close.** Put the executor report in «Сделано» of the substep (the «Сделано» and «Проверки» lines).
+   Add the `проверка: ...` line and the checkpoint output. Set the status to `done`.
+   Commit the substep files and the card (`references/tech-flow.md`, item 4). Continue with the next substep.
 
-## Задание агенту `pvatf-executor` (подставь `<...>`, больше ничего не добавляй)
+## Task for the `pvatf-executor` agent (substitute `<...>`, add nothing else)
 
-Как исполнитель работает, что ему можно и как он отчитывается, уже написано в самом
-агенте (`.gigacode/agents/pvatf-executor.md`). Ты передаёшь только пакет подшага. Правила
-кода в задание не переписывай: агент сам читает `tmp/rules-now.md`. Как запускать агента
-по имени - `references/core-rules.md`, правило 7.
+The agent file (`.gigacode/agents/pvatf-executor.md`) describes its work, permissions, and report.
+Pass only the substep package. Do not copy the code rules into the task.
+The agent reads `tmp/rules-now.md` itself. For agent start by name, see `references/core-rules.md`, rule 7.
 
 ```
 Проект: <абсолютный путь к корню>
@@ -111,5 +103,5 @@ git status --short
 Показательный тест: <команда с timeout 600; для env и core-new - "-">
 ```
 
-Ответ агента должен начинаться со строки `- Статус:` и содержать строки `Сделано`, `Файлы`,
-`Проверки`, `Не сделано и почему`. Нет их -> это ответ не по шаблону (п.4 цикла).
+The agent answer must start with `- Статус:` and contain the lines `Сделано`, `Файлы`,
+`Проверки`, and `Не сделано и почему`. If they are absent, the answer does not match the template (cycle item 4).
