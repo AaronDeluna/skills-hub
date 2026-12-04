@@ -1,33 +1,33 @@
-# Справка: mobile (Appium Android, iOS)
+# Reference: mobile (Appium Android, iOS)
 
-Для агента `pvatf-generator`. Имена фрейма - только из конспекта `D-mobile-<n>` или кода проекта.
+For the agent `pvatf-generator`. Use framework names only from the doc notes `D-mobile-<n>` or the project code.
 
-## Что искать в конспекте
+## What to find in the doc notes
 
-| Что нужно | Имена из примеров набора |
+| What you need | Names from kit examples |
 |-----------|--------------------------|
-| экран | `@Page(pageName = "...")`, `AndroidPage<T>` / `IosPage<T>` |
-| элемент | `@PageElement(elementName = "...")`, `AndroidElement` / `IosElement`, `AppiumBy.accessibilityId("...")` |
-| действие | `@PageAction(actionName = "...")`, `.click()`, `.sendKeys(...)` |
-| проверка | `element.assertIsDisplayed()`, метод `isPageDisplayed()` экрана |
+| screen | `@Page(pageName = "...")`, `AndroidPage<T>` / `IosPage<T>` |
+| element | `@PageElement(elementName = "...")`, `AndroidElement` / `IosElement`, `AppiumBy.accessibilityId("...")` |
+| action | `@PageAction(actionName = "...")`, `.click()`, `.sendKeys(...)` |
+| check | `element.assertIsDisplayed()`, screen method `isPageDisplayed()` |
 
-## Как писать
+## How to write
 
-1. Платформа - из технологии плана: «Работа с Appium Android» -> `AndroidPage` / `AndroidElement`,
-   iOS - `IosPage` / `IosElement`. Flutter и другие - нет в наборе: `blocked`.
-2. Один экран - один класс `<Экран>Page` в пакете `<пакет теста без последней части>.pages`,
-   элементы - приватные поля с `@PageElement`, действия - методы с `@PageAction`.
-3. Локатор - `accessibilityId` из существующих экранов проекта или из ТК. Нет -> `blocked`,
-   причина «нет accessibilityId для <элемент>».
-4. Значения из ТК, которые вводятся в поля (email, телефон), - переменные или константы
-   плана; текст элементов - аргументы локаторов внутри класса экрана.
+1. Use the platform from the technology in the plan: «Работа с Appium Android» -> `AndroidPage` / `AndroidElement`,
+   iOS - `IosPage` / `IosElement`. Flutter and other platforms are not in the kit: `blocked`.
+2. Use one class `<Экран>Page` for each screen in the package `<пакет теста без последней части>.pages`.
+   Use private fields with `@PageElement` for elements. Use methods with `@PageAction` for actions.
+3. Use an `accessibilityId` locator from existing project screens or the test case (TC).
+   If there is no locator, set `blocked` with the reason «no accessibilityId for <element>».
+4. Use variables or constants from the plan for TC values entered in fields (email, phone).
+   Use element text as locator arguments inside the screen class.
 
-## Нельзя -> нужно
+## Do not -> do
 
-- Нельзя: `// TODO: testEmail - DECLARED_ONLY`. Нужно: переменная из плана или `blocked`.
-- Нельзя: `assertTrue(element.isDisplayed())`. Нужно: `element.assertIsDisplayed()` (если есть в конспекте).
+- do not: `// TODO: testEmail - DECLARED_ONLY` -> do: use a variable from the plan or `blocked`.
+- do not: `assertTrue(element.isDisplayed())` -> do: use `element.assertIsDisplayed()` if it is in the doc notes.
 
-## Пример фрагмента (имена - условные, проверь по конспекту)
+## Fragment example (names are examples, check the doc notes)
 
 ```java
 // Шаг 3: Нажать кнопку «Оформить заказ»

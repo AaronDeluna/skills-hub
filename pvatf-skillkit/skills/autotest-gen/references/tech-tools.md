@@ -1,11 +1,11 @@
-# Справка: tools (Fixtures, Таймауты, TestContainers, SberMock, OpenShift, DataConverter, Toggler, Launcher)
+# Reference: tools (Fixtures, Timeouts, TestContainers, SberMock, OpenShift, DataConverter, Toggler, Launcher)
 
-Для агента `pvatf-generator`. Имена фрейма - только из конспекта (`D-fixtures-`, `D-sbermock-`,
-`D-toggler-`, `D-timeouts-`, `D-testcontainers-`, `D-openshift-`, `D-dataconverter-`, `D-launcher-`) или кода проекта.
+For the agent `pvatf-generator`. Use framework names only from the doc notes (`D-fixtures-`, `D-sbermock-`,
+`D-toggler-`, `D-timeouts-`, `D-testcontainers-`, `D-openshift-`, `D-dataconverter-`, `D-launcher-`) or the project code.
 
-## Что искать в конспекте
+## What to find in the doc notes
 
-| Сервис | Имена из примеров набора |
+| Service | Names from kit examples |
 |--------|--------------------------|
 | Fixtures | `FixtureService`, `executeFixture("<имя фикстуры>")`, `FixtureSetUpResult<T>`, `getNotNullResult()` |
 | SberMock | `SberMockService`, `sberMockClient("<клиент>")`, `enableRestEmulation(<id>)` |
@@ -13,25 +13,25 @@
 | Toggler | `TogglerService`, `togglerClientWithRestore()`, `changeActivityFeature(...)` |
 | Launcher | `LauncherService`, `launcherClient()`, `changeActivityForVersion(...)` |
 | DataConverter | `DataConverterService` |
-| Таймауты | в примерах набора нет - только конспект |
+| Timeouts | not in kit examples - use only the doc notes |
 
-## Как писать
+## How to write
 
-1. Подготовка (фикстура, включение эмуляции, переключение фичи) - тип шага SETUP; если ТК
-   требует вернуть как было - клиент «с восстановлением» (`...WithRestore`) или шаг
-   TEARDOWN из конспекта.
-2. Имя фикстуры, клиента, id эмуляции - из ТК или настроек проекта; придумывать нельзя.
-3. Результат фикстуры для следующих шагов - одна переменная с явным типом из конспекта.
-4. Проверка (поды готовы, эмуляция включена) - matcher или метод проверки фрейма из
-   конспекта; нет - `blocked`. `assertTrue(... .isEnabled())` - нельзя.
-5. `var` - нельзя: тип клиента - как в конспекте (`LauncherClient`, `TogglerClient`).
+1. Use step type SETUP for preparation (fixture, emulation activation, feature switch).
+   If the test case (TC) requires restoration, use a client with restore (`...WithRestore`).
+   Alternatively, use a TEARDOWN step from the doc notes.
+2. Use the fixture name, client name and emulation id from the TC or project settings. Do not invent them.
+3. Use one variable with an explicit type from the doc notes for a fixture result used in subsequent steps.
+4. Use a framework matcher or check method from the doc notes for checks (pods ready, emulation enabled).
+   If there is no matcher or method, set `blocked`. Do not use `assertTrue(... .isEnabled())`.
+5. Do not use `var`. Use the client type from the doc notes (`LauncherClient`, `TogglerClient`).
 
-## Нельзя -> нужно
+## Do not -> do
 
-- Нельзя: `var launcherClient = launcherService.launcherClient();`. Нужно: `LauncherClient launcherClient = ...` (тип из конспекта).
-- Нельзя: `assertNotNull(user)` после фикстуры. Нужно: `getNotNullResult()` уже падает на пустом результате - отдельная проверка не нужна.
+- do not: `var launcherClient = launcherService.launcherClient();` -> do: use `LauncherClient launcherClient = ...` (type from the doc notes).
+- do not: `assertNotNull(user)` after a fixture -> do: use `getNotNullResult()`. It fails on an empty result. No separate check is necessary.
 
-## Пример фрагмента (имена - условные, проверь по конспекту)
+## Fragment example (names are examples, check the doc notes)
 
 ```java
 // Шаг 1: Подготовить пользователя фикстурой «Создание пользователя»
