@@ -524,140 +524,148 @@ grep -rn "allure-annotations" --include=pom.xml --include='*.gradle' --include='
 If a property sets the version (`${allure.annotations.version}`, `libs.versions.toml`), the property is the location:
 `grep -rn "<имя свойства>" --include=pom.xml --include='*.gradle' --include='*.kts' --include='*.properties' --include='*.toml' .`.
 
-Ключи тест-кейсов - скриптом, не grep-ом. Скрипт берёт только тест-методы (`@Test`,
-`@ParameterizedTest`, `@RepeatedTest`, `@TestTemplate`) с типом возврата `void` (Kotlin - `fun`) и ищет ключ в значениях
-всех их аннотаций (раздел 2а): строки, текстовые блоки и их склейка через `+`. Понимает многострочные
-аннотации, перенос строки перед `(`, полные имена аннотаций, аннотации на одной строке с методом
-и Kotlin. Не берёт комментарии, аннотации над классом, `@...Source`, `@Disabled...`, `@Link`,
-`@Issue`, `@Story`. Последняя строка вывода - всегда `итого: <n>`, это не тест-метод: остальные
-строки - находки, `итого: 0` - находок нет. Каталогов тестов несколько -> перечисли все через пробел.
+Use the script, not grep, for test case (TC) keys.
+The script selects only test methods (`@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestTemplate`) with return type `void` (Kotlin - `fun`).
+It searches all their annotation values for keys (section 2а): strings, text blocks and their concatenation with `+`.
+It understands multiline annotations, a line break before `(`, full annotation names, annotations on the method line and Kotlin.
+It excludes comments, annotations above classes, `@...Source`, `@Disabled...`, `@Link`, `@Issue`, `@Story`.
+The last output line is always `итого: <n>`, not a test method.
+The other lines are findings. `итого: 0` means no findings.
+If there are multiple test directories, list all of them, separated by spaces.
 
-Ключи тест-кейсов без `@TmsLink` (кандидаты для раздела 2а):
+Ключи тест-кейсов без `@TmsLink` (candidates for section 2а):
 ```
 python3 .gigacode/skills/migration-step/scripts/markup_keys.py missing <каталог тестов>...
 ```
-Строка: `<файл>:<строка>: <метод> - <ключи> - нет @TmsLink (из <аннотации>)`. Ключей в строке два
-и больше - условие 1 раздела 2а не выполнено. Строка `<файл>:<строка>: <метод> - значение не
-разобрать, проверьте вручную` - ключ стоит в значении, которое скрипт не прочитал (константа,
-вызов метода): `@TmsLink` не ставь, это работа человека (раздел 2а). Строка `<файл>:<строка>:
-<метод> - <значения> - похоже на ключ без T, решить человеку` - в значении стоит `<КОД>-<цифры>` без
-`T` (`CLI-1244`): это может быть ключ тест-кейса, а может быть номер задачи. `@TmsLink` не ставь,
-в отчёт человеку строкой `<Класс.метод> - <значение> - похоже на ключ без T, решить человеку`.
-Последняя строка - `итого: <n>`.
+A line has this format: `<файл>:<строка>: <метод> - <ключи> - нет @TmsLink (из <аннотации>)`.
+If a line has two or more keys, condition 1 of section 2а is not met.
+The line `<файл>:<строка>: <метод> - значение не
+разобрать, проверьте вручную` means the script could not read the value with the key (a constant or method call).
+Do not add `@TmsLink`. This is work for the user (section 2а).
+The line `<файл>:<строка>:
+<метод> - <значения> - похоже на ключ без T, решить человеку` means the value has `<КОД>-<цифры>` without `T` (`CLI-1244`).
+This can be a test case (TC) key or a task number. Do not add `@TmsLink`.
+Add this line to the report for the user: `<Класс.метод> - <значение> - похоже на ключ без T, решить человеку`.
+The last line is `итого: <n>`.
 
-Одинаковые ключи тест-кейсов у разных тест-методов (условие 3 раздела 2а; считаются ключи
-из всех аннотаций тест-метода и из `@TmsLink`):
+Одинаковые ключи тест-кейсов у разных тест-методов (condition 3 of section 2а):
+The script counts keys from all test method annotations and from `@TmsLink`.
 ```
 python3 .gigacode/skills/migration-step/scripts/markup_keys.py dup <каталог тестов>...
 ```
-Строка: `<ключ> - <файл>:<строка>:<метод> <файл>:<строка>:<метод> ...`. Строка
-`<файл>:<строка>:<метод> - значение не разобрать, проверьте вручную` - ключ этого метода неизвестен,
-в отчёт человеку. `итого: 0` - одинаковых ключей нет.
+A line has this format: `<ключ> - <файл>:<строка>:<метод> <файл>:<строка>:<метод> ...`.
+The line `<файл>:<строка>:<метод> - значение не разобрать, проверьте вручную` means the method key is unknown.
+Include it in the report for the user. `итого: 0` means there are no duplicate keys.
 
-Разметка каждого тест-класса - скриптом, не grep-ом (наследование grep не видит):
+Разметка каждого тест-класса - use the script, not grep (grep does not see inheritance):
 ```
 python3 .gigacode/skills/migration-step/scripts/markup_keys.py classes --need <ключи> <каталог тестов>...
 ```
-`--need` - какие аннотации набора нужны, через запятую, без пробелов: `stage` (контур), `layer`
-(слой) - всегда; `system` (КЭ), `team` (команда) - если значение не `-`; `regress`, `story` -
-только при `model: testops` и значении не `-`. Пример: `--need stage,layer,system,team`.
-Строка на тест-класс:
+`--need` specifies the required annotations from the set, separated by commas without spaces.
+Always include `stage` (stage) and `layer` (layer).
+Include `system` (КЭ) and `team` (team) if their values are not `-`.
+Include `regress` and `story` only if `model: testops` and their values are not `-`.
+Example: `--need stage,layer,system,team`.
+The script prints one line per test class:
 `<файл>:<строка>: <Класс> · база: <Base <- Lib (не из проекта) / нет> · контур: <аннотация / аннотация (в <базовый класс>) / НЕТ / нет> · слой: ... · КЭ: ... · команда: ... · регресс: ... · задача: ...`.
-`(в BaseTest)` - аннотация стоит над предком из проекта. `НЕТ` - нужной аннотации нет ни над
-классом, ни над его предками: класс не размечен. `нет` - аннотации нет, но она не нужна
-(не в `--need`). Предок `(не из проекта)` - из библиотеки, его аннотаций скрипт не знает.
-Предпоследняя строка - `тест-классов: <n>, с НЕТ: <n>`, последняя - `итого: <n>` (классов с
-`НЕТ`). Каталогов тестов несколько -> перечисли все: базовый класс может лежать в другом.
+`(в BaseTest)` means the annotation is above an ancestor from the project.
+`НЕТ` means the required annotation is absent above the class and its ancestors: the class has no markup.
+`нет` means the annotation is absent but not required (not in `--need`).
+An ancestor marked `(не из проекта)` is from a library. The script does not know its annotations.
+The next-to-last line is `тест-классов: <n>, с НЕТ: <n>`.
+The last line is `итого: <n>` (classes with `НЕТ`).
+If there are multiple test directories, list all of them. A base class can be in another directory.
 
-Тест-методы без `@TmsLink` (работа человека, не повод для правок агента):
+Test methods without `@TmsLink` (work for the user, not a reason for agent changes):
 ```
 grep -rhoE "@(Test|ParameterizedTest)\b" --include='*.java' --include='*.kt' <каталог тестов> | wc -l
 grep -rhoE "@TmsLink\(" --include='*.java' --include='*.kt' <каталог тестов> | wc -l
 grep -rlE "@(Test|ParameterizedTest)\b" --include='*.java' --include='*.kt' <каталог тестов> | xargs grep -LE "@TmsLink\("
 ```
-Первые две команды - сколько всего тест-методов и сколько из них связаны с TMS, третья -
-тест-классы, где нет ни одной `@TmsLink`.
+The first two commands count all test methods and those linked to TMS.
+The third command lists test classes without any `@TmsLink`.
 
-## 6. Перепроверка в конце - обязательна
+## 6. Final recheck - mandatory
 
-Последний шаг любой разметки - после всех правок, до коммита. Без него работа не сделана.
-Частая ошибка: аннотации над классом поставлены, а `@TmsLink` над тест-методами с ключом в
-аннотации (`@DisplayName`, `@Zephyr` и другие) пропущены. Перепроверка ловит именно это.
+The last step of all markup comes after all changes, before the commit.
+Without it, the work is not complete.
+A common error is to add annotations above a class but omit `@TmsLink` above test methods with a key in an annotation.
+Examples of these annotations are `@DisplayName` and `@Zephyr`. The recheck finds this error.
 
-1. **Ключи тест-кейсов без `@TmsLink`.** Сначала команда «Одинаковые ключи тест-кейсов»
-   (раздел 5) по всем каталогам тестов: ключи из её вывода не ставь никому (условие 3
-   раздела 2а). Потом из корня проекта команда «Ключи тест-кейсов без `@TmsLink`»
-   (раздел 5) по всем каталогам тестов:
+1. **Ключи тест-кейсов без `@TmsLink`.** First run command «Одинаковые ключи тест-кейсов» (section 5) for all test directories.
+   Do not assign keys from its output to any method (section 2а, condition 3).
+   Then run command «Ключи тест-кейсов без `@TmsLink`» (section 5) from the project root for all test directories:
    ```
    python3 .gigacode/skills/migration-step/scripts/markup_keys.py missing <каталог тестов>...
    ```
-   Каждая строка вывода - тест-метод, где есть ключ тест-кейса, а `@TmsLink` нет. По каждой строке: условия раздела 2а выполнены -> поставь `@TmsLink` с
-   этим ключом; не выполнены -> в отчёт с причиной словами (раздел 2а: одинаковый ключ -
-   со всеми его тест-методами). Каждая строка вывода должна быть либо исправлена, либо
-   объяснена в отчёте - молча пропускать нельзя. `итого: 0` -> всё взято.
-   **`@TmsLink` не снимай и не переноси никогда** - ни чужой, ни свой, поставленный в этой
-   же разметке. Строка вывода про метод, над которым `@TmsLink` с этим ключом уже стоит, -
-   ошибка проверки, а не повод для правки: ничего не меняй, в отчёт -
+   Each output line is a test method with a test case (TC) key but no `@TmsLink`.
+   For each line, check the conditions in section 2а.
+   If they are met, add `@TmsLink` with that key.
+   Otherwise, include the line in the report with the reason in words.
+   For a duplicate key, include all its test methods (section 2а).
+   Correct or explain every output line in the report. Do not skip a line without explanation.
+   `итого: 0` means all keys are covered.
+   **Never remove or move `@TmsLink`**, including one added by another person or during this markup.
+   An output line for a method that already has `@TmsLink` with that key is a check error.
+   Do not change anything. Add this line to the report:
    `<Класс.метод> - перепроверка показала «нет @TmsLink», но он стоит`.
-   **Файла нет в плане (или в «Файлах юнита») - всё равно ставь.** Так бывает с тест-классами,
-   которые получают аннотации через базовый класс (например, UI-тесты под `@UiTest` на
-   базовом UI-классе): в план они не попали, а ключи в них есть. В таком файле можно менять
-   только это: `@TmsLink` над тест-методом и импорт `io.qameta.allure.TmsLink`. В отчёте:
-   `<файл> - добавлен по перепроверке`.
-   Каждый ключ из вывода команды «Одинаковые ключи тест-кейсов» - в отчёт со всеми
-   тест-методами. Это обязательная строка отчёта, даже если вывод пустой.
-2. **Набор агента.** Команды «Проверка, что размечено» из раздела 5 - по тест-классам этой
-   разметки: файлы из плана (пакета) и наследники базовых классов из него. Каждый такой
-   тест-класс размечен (сам или через базовый класс) каждой аннотацией набора агента, у
-   которой есть значение (не `-`). Остальные тест-классы проекта размечает другой юнит
-   (юнитов разметки несколько): их не трогай и в находки не пиши. Ключи тест-кейсов (п.1) -
-   наоборот, по всем каталогам тестов.
-3. **Импорты.** У каждой поставленной аннотации - импорт из таблицы раздела 2, п.5 (или
-   полное имя `@System` по тому же пункту); импортов со `*` нет.
-4. **Существующие строки кода не изменились:** разметка только добавляет строки (аннотации
-   и импорты), поэтому в исходниках тестов не должно быть ни одной удалённой или изменённой
-   строки - так `@DisplayName` и логика тестов точно не тронуты:
-   `git diff HEAD -- '*.java' '*.kt' | grep -E "^-[^-]"` - пусто (до коммита разметки все её
-   правки ещё не закоммичены; после коммита вместо `HEAD` - база).
-   Исключение - исправление по отчёту (раздел 7): удалённые и изменённые строки есть, но
-   только аннотации и импорты из строк `MK-<n>` плана. Любая другая - ошибка.
-5. **Настройка Allure** (только проверка, правок не делай). По документации библиотеки:
-   - ссылка из `@TmsLink` собирается из шаблона в `allure.properties`. Есть хоть один `@TmsLink` ->
+   **If the file is absent from the plan (or «Файлах юнита»), add it anyway.**
+   For example, test classes can receive annotations through a base class.
+   UI tests under `@UiTest` on a base UI class can have keys, but not be in the plan.
+   In such a file, change only `@TmsLink` above a test method and the import `io.qameta.allure.TmsLink`.
+   Add this line to the report: `<файл> - добавлен по перепроверке`.
+   Include every key from command «Одинаковые ключи тест-кейсов» in the report with all its test methods.
+   This report line is mandatory even if the output is empty.
+2. **Agent set.** Run commands «Проверка, что размечено» from section 5 for the test classes of this markup.
+   These are files from the plan (package) and descendants of its base classes.
+   Each such test class must have each agent set annotation with a value other than `-`.
+   The annotation can be on the class or its base class.
+   Another migration unit adds markup to the other test classes in the project (there are multiple markup units).
+   Do not change them or record them as findings. Check test case (TC) keys (item 1) in all test directories.
+3. **Imports.** Each added annotation has an import from the table in section 2, item 5.
+   The full name of `@System` from that item is also permitted. There are no imports with `*`.
+4. **Existing code lines are unchanged.** Markup only adds lines (annotations and imports).
+   Thus, test source files must not have deleted or changed lines. This preserves `@DisplayName` and test logic:
+   `git diff HEAD -- '*.java' '*.kt' | grep -E "^-[^-]"` - empty.
+   Before the markup commit, all its changes are still uncommitted. After the commit, use the base instead of `HEAD`.
+   The exception is a correction per the report (section 7).
+   Deleted and changed lines can only be annotations and imports from plan rows `MK-<n>`. Any other line is an error.
+5. **Allure configuration** (check only, do not change it). The library documentation states:
+   - The link from `@TmsLink` uses a template in `allure.properties`. If at least one `@TmsLink` exists, run:
      `grep -rn "allure.link.tms.pattern" --include='allure.properties' . | grep -v "/target/\|/build/"`.
-     Пусто -> в отчёт строкой `решить человеку: в allure.properties нет
+     If the output is empty, add this line to the report: `решить человеку: в allure.properties нет
      allure.link.tms.pattern - ссылка из @TmsLink в отчёте Allure не соберётся, адрес TMS задаёт человек`.
-     Адрес TMS не придумывай и файл не создавай;
-   - библиотеке нужна зависимость `allure-java-commons`. Команда «Allure в сборке» (раздел 5).
-     Её нет ни в одном модуле с тестами -> в отчёт строкой `решить человеку: в сборке нет
+     Do not invent the TMS address or create the file.
+   - The library needs dependency `allure-java-commons`. Run command «Allure в сборке» (section 5).
+     If no module with tests has it, add this line to the report: `решить человеку: в сборке нет
      io.qameta.allure:allure-java-commons - разметка не попадёт в отчёт Allure, подключите Allure
-     к проекту`. Сам не добавляй.
-6. Что-то поправил -> компиляция и пп.1-4 заново, пока не останутся только строки,
-   объяснённые в отчёте (одинаковый ключ, два ключа, уже другой `@TmsLink`). Их не
-   «дочищай»: `@TmsLink` им не ставится.
+     к проекту`. Do not add it yourself.
+6. If you made a correction, repeat compilation and items 1-4 until only lines explained in the report remain.
+   These are duplicate keys, two keys and an existing different `@TmsLink`.
+   Do not clear these lines: do not add `@TmsLink` for them.
 
-## 7. Проверка по правилам - отчёт для человека
+## 7. Check against rules - report for the user
 
-Нужна, когда человек просит проверить разметку («проверь разметку»). Итог - список проблем
-в отчёте: человек по нему быстро перепроверяет себя, а потом просит поправить
-(`/orchestrator Поправь разметку по отчёту`). Здесь ничего не правишь - только находишь.
+Use this check when the user asks to check markup («проверь разметку»).
+The report lists problems. The user checks their work against it and then asks for corrections
+(`/orchestrator Поправь разметку по отчёту`). Find problems here. Do not correct them.
 
-Все команды - из корня проекта, по каждому каталогу тестов (`<каталог>`). Строка вывода -
-`<файл>:<строка>:<текст>`.
+Run all commands from the project root for each test directory (`<каталог>`).
+An output line has the format `<файл>:<строка>:<текст>`.
 
-**Проблема** - нарушение одного пункта ниже, с файлом и строкой. Нет файла и строки - это
-не проблема. Сомневаешься - это `замечание`, а не `ошибка`. Значения, которых нет в проекте,
-не придумывай: проблема пишется, а значение спросят при исправлении (раздел 4).
+A **problem** is a violation of one item below, with a file and line.
+Without a file and line, it is not a problem. If you are unsure, use `замечание`, not `ошибка`.
+Do not invent values absent from the project. Record the problem; ask for the value during correction (section 4).
 
-Пункты проверки. У каждого: правило, как искать, вид (`ошибка` / `замечание`), кто
-исправит (`агент` / `человек`).
+Each check item gives a rule, search method, type (`ошибка` / `замечание`) and who corrects it (`агент` / `человек`).
 
-- **П-1. allure-annotations 2.x** (раздел 2б, п.2). Дерево зависимостей (раздел 5): мажорная
-  версия 0 или 1, или зависимости нет. `ошибка`, `агент` (вопрос `upgrade`).
-- **П-2. Набор агента у каждого тест-класса** - сам или через предка (разделы 1, 5). Команда
-  «Разметка каждого тест-класса» (`markup_keys.py classes`, раздел 5), `--need
-  stage,layer,system,team` (+ `regress,story` при `model: testops`): каждое `НЕТ` в выводе.
-  Одна строка на аннотацию со списком тест-классов без неё. `ошибка`, `агент` (значения - вопросы раздела 4); нет только
-  `@Team` - `замечание`.
+- **П-1. allure-annotations 2.x** (section 2б, item 2). The dependency tree (section 5) shows major version 0 or 1, or no dependency.
+  `ошибка`, `агент` (question `upgrade`).
+- **П-2. Agent set on each test class**, directly or through an ancestor (sections 1, 5).
+  Run command «Разметка каждого тест-класса» (`markup_keys.py classes`, section 5), with `--need
+  stage,layer,system,team` (+ `regress,story` when `model: testops`). Each `НЕТ` in the output is a problem.
+  Use one line per annotation with a list of test classes that lack it.
+  `ошибка`, `агент` (values - questions in section 4). If only `@Team` is absent, use `замечание`.
 - **П-3. `@Team` по правилу команды** (раздел 1; раздел 4, «Команда и ФОС»). Сначала
   все значения `@Team` в проекте:
   ```
