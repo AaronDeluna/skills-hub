@@ -330,67 +330,68 @@ The agent does not add «укажу своё значение» options. Enter y
     If the user refuses, the agent says that markup cannot follow the rules.
   - The project compiles. Otherwise, the agent shows the error and asks the user to fix the build first.
 
-## Как идёт миграция
+## Migration process
 
-Порядок работ зашит в карту:
+The migration map defines the work order:
 
-1. **Java 17** - если в проекте версия ниже, это первый юнит.
-2. **Зависимости** - подключение фрейма и его модулей под все технологии, одним юнитом.
-3. **Технологии по одной, от простой к сложной** (REST, потом БД, потом Kafka и т.д.).
-   На каждую технологию - один юнит. Он доводится до конца, и только потом начинается
-   следующая. Подшаги внутри юнита идут строго по порядку:
-   - разбор: кто и как обращается к технологии сейчас;
-   - окружение и конфигурация;
-   - новое основание: конфигурация фрейма и классы шагов;
-   - перевод на них шагов и тестов, проверки - на matchers, снизу вверх;
-   - удаление всего старого по этой технологии: классы, зависимости, конфиги;
-   - ревью кода этой технологии (не всего проекта) сабагентами. На находки агент сам
-     дописывает в карточку новые подшаги и выполняет их.
-   У каждого подшага в карточке записано, что сделать, какой должен быть итоговый
-   результат и чекпоинт - команда, которая это проверяет. В конце юнита выполняются общие
-   чекпоинты: старого кода нет, к фрейму обращаются только классы шагов, каждый созданный
-   класс кто-то вызывает, тесты не пропали. Пока хоть один не сошёлся, юнит не закрыт.
-4. **Архитектура** - правки устройства проекта после миграции.
-5. **Финальная зачистка** - общее старое, не привязанное к одной технологии.
-6. **Разметка тестов** - аннотации allure-annotations (контур, слой, КЭ системы, команда и,
-   для Allure TestOps, регресс и задача). Ставит агент `pvatf-marker`, каскадом: общее - над базовым тест-классом. Юнита нет,
-   если проект уже размечен или выбран режим «только ядро».
-7. **Финальная проверка** - когда все юниты выполнены, весь проект проверяется целиком;
-   на найденное заводятся юниты исправления.
+1. **Java 17** - if the project uses an earlier version, this is the first migration unit.
+2. **Dependencies** - connect the framework and its modules for all technologies in one migration unit.
+3. **Technologies one by one, from simple to complex** (for example, REST, then databases, then Kafka).
+   Each technology has one migration unit. Complete it before the next one starts.
+   The substeps in the migration unit follow this order:
+   - analysis: who uses the technology now and how;
+   - environment and configuration;
+   - new foundation: framework configuration and step classes;
+   - migrate steps and tests to these classes, and checks to matchers, from the bottom up;
+   - remove all old items for this technology: classes, dependencies and configuration files;
+   - agents review the code for this technology, not the whole project.
+     For findings, the agent adds new substeps to the card and completes them.
+   The card specifies the task, expected result and checkpoint command for each substep.
+   At the end of the migration unit, common checkpoints verify that no old code remains.
+   They verify that only step classes access the framework, each created class has a caller, and no tests are lost.
+   The migration unit stays open until all checkpoints pass.
+4. **Architecture** - changes to the project structure after migration.
+5. **Final cleanup** - common old items that do not belong to one technology.
+6. **Test markup** - allure-annotations annotations (contour, layer, system КЭ, team and,
+   for Allure TestOps, regression and task). The agent `pvatf-marker` applies them in a cascade:
+   common annotations go above the base test class. There is no migration unit if the project already
+   has markup or the user selected «только ядро» mode.
+7. **Final check** - when all migration units are complete, the agent checks the whole project.
+   The agent creates correction units for findings.
 
-Файлы, которые используют сразу несколько технологий (например, тест ходит и в REST, и в
-БД), мигрируются один раз - в последней из своих технологий. Старые классы, которые им
-нужны, удаляются вместе с ними.
+The agent migrates files that use multiple technologies once, with the last of those technologies.
+For example, a test can use REST and a database. The agent removes the old classes those files need
+at the same time.
 
-До начала работ агент проектирует проект «как должно быть в конце» и записывает это в
-архитектурный план (`ARCHITECTURE.md`): слои, дерево пакетов и таблица классов - за что
-отвечает каждый класс и кто его вызывает. Юниты создают только классы из плана, а код
-кладётся в класс с подходящей ответственностью. Если по ходу понадобился класс, которого в
-плане нет, агент может добавить не больше одного за юнит и записывает его в план.
+Before work starts, the agent designs the target project and records it in the architecture plan
+(`ARCHITECTURE.md`): layers, package tree and class table, with each class responsibility and caller.
+Migration units create only classes from the plan. The agent puts code in the class with the applicable
+responsibility. If a class is missing from the plan, the agent can add at most one per migration unit.
+The agent records it in the plan.
 
-Если тесты написаны для ИФТ или уже разбиты на шаги, агент строит архитектуру вокруг
-FlowRunner фрейма: тест становится цепочкой именованных шагов, а действия и проверки лежат в
-классах-флоу. В остальных случаях используются обычные классы шагов. Способ можно задать
-явно: `/orchestrator Мигрируй через FlowRunner` или `/orchestrator Мигрируй без флоу`.
+If tests are for ИФТ or already have steps, the agent builds the architecture around the framework FlowRunner.
+The test becomes a chain of named steps. Flow classes contain the actions and checks.
+In other cases, the agent uses regular step classes. The user can specify the method:
+`/orchestrator Мигрируй через FlowRunner` or `/orchestrator Мигрируй без флоу`.
 
-Технология, про которую в документации фрейма ничего нет (например, конкретная СУБД), не
-мигрируется и остаётся на старой реализации.
+If the framework documentation has no information about a technology, the agent does not migrate it.
+For example, a specific database system stays on the old implementation.
 
-## Режимы
+## Modes
 
-| Режим | Как включить | Что происходит |
+| Mode | How to enable | Behavior |
 |-------|--------------|----------------|
-| Полная миграция | по умолчанию | Все шаги выше |
-| Только ядро | `/orchestrator Переведи только ядро, тесты не трогай` | Внутренности классов ядра переводятся на фрейм, их публичные методы сохраняются, тесты не меняются. Удаление старого и перевод тестов ждут |
-| Переход к полной | «теперь переводи тесты» | Продолжение по полной схеме |
-| Режим менеджера (по умолчанию) | ничего не нужно; переключить: `/orchestrator Подшаги делай сам` или `/orchestrator Подшаги делай сабагентами` - в любой момент | Каждый подшаг делает отдельный сабагент-исполнитель с чистым контекстом, строго по одному; основной чат готовит пакет, проверяет и коммитит. Если на первом подшаге окажется, что сабагенты не умеют менять файлы, агент сам переключится на режим «сам» и запишет причину в паспорт карты |
+| Full migration | Default | All steps above |
+| Core only | `/orchestrator Переведи только ядро, тесты не трогай` | The agent migrates the internals of core classes to the framework. Public methods stay the same, and tests do not change. Old item removal and test migration wait |
+| Transition to full | «теперь переводи тесты» | Continue with the full process |
+| Manager mode (default) | No action required; switch at any time: `/orchestrator Подшаги делай сам` or `/orchestrator Подшаги делай сабагентами` | A separate executor agent with clean context does each substep, one at a time. The main chat prepares the package, checks and commits. If agents cannot edit files on the first substep, the agent switches to «сам» mode and records the reason in the map profile |
 
-### Проверка сабагентов (по желанию)
+### Agent check (optional)
 
-Режим менеджера работает, только если сабагенты GigaCode умеют менять файлы и запускать
-команды. Агент проверяет это сам на первом подшаге. Агенты набора видны по команде
-`/agents manage` (после первого запуска оркестратора в проекте). Проверить права заранее
-можно так, в любом git-проекте:
+Manager mode works only if GigaCode agents can edit files and run commands.
+The agent checks this on the first substep. The command `/agents manage` shows the kit agents
+(after the first orchestrator run in the project). To check permissions in advance, use this prompt
+in any git project:
 ```
 Запусти сабагента с таким заданием и покажи его ответ дословно:
 «1) Создай файл subagent-check.txt с текстом ok. 2) Выполни команду java -version и
@@ -399,60 +400,51 @@ FlowRunner фрейма: тест становится цепочкой имен
 вложенный сабагент - да/нет.»
 Потом проверь сам, что файл subagent-check.txt есть, и удали его.
 ```
-Файл создан и `java` ответила -> режим менеджера будет работать. Вложенный сабагент не
-нужен: документацию для исполнителя добывает основной чат.
+If the file exists and `java` responded, manager mode will work. A nested agent is not required:
+the main chat gets documentation for the executor.
 
-## Правила, по которым агент пишет код
+## Rules for agent code
 
-Полный список - в `migration-step/references/code-rules.md`. Главное:
+The full list is in `migration-step/references/code-rules.md`. Main rules:
 
-- Сабагенты читают документацию, ищут в проекте и проверяют код. Код правит только
-  сабагент-исполнитель подшага в режиме менеджера; в режиме «сам» код правит основной агент.
-- Источник знаний о фрейме - только документация из MCP. В jar и `~/.m2` агент не лезет,
-  по памяти не пишет.
-- Старая архитектура не переносится: обёртки над библиотеками, свои ассерты, базовые классы с клиентами и методами
-  удаляются, а не «адаптируются».
-- Проверки - через matchers фрейма (`.should(...)`), а не через `Assertions`. Ответ не
-  превращается в DTO ради сравнения полей: если значение доставали руками и потом
-  сравнивали, цепочка переписывается целиком, а лишний DTO удаляется.
-- Тест-класс содержит только сценарий. Запросы, SQL, маппинг лежат в классах шагов.
-- Проверки пишутся готовыми matchers фрейма: matcher выбирается по типу значения (текст,
-  число, дата, boolean, null, размер), вызывается прямо в `.should(...)`. Свои обёртки над
-  matchers, свои классы matchers, списки matchers в цикле, разбор ответа в `JsonNode` и
-  `assertAll` запрещены (группа проверок - `.shouldSoft(...)`, именованный шаг -
-  `Allure.step(...)`); на финальной проверке это ищется отдельно (`P13`).
-- Слои фиксированы: тест -> шаги предметной области -> базовый слой технологии (один
-  класс на технологию с общими `get`/`post`/`put`/`delete`, выполнением SQL) -> фрейм.
-  Фасадов-делегатов, вложенных классов и методов-близнецов нет (`P14`).
-- В настройках фрейма стоят те же адреса, учётные данные и сертификаты, что были в
-  проекте; пустых ключей и заглушек нет (`P15`).
-- Агент не спрашивает очевидное: адреса и учётные данные берёт те, с которыми проект уже
-  работал (они записаны в карте), технологией пользуется так же, как раньше, а для типовых
-  развилок у него есть таблица решений по умолчанию. Вопрос - только если ответ меняет то,
-  что делает тест.
-- Если в проекте есть Spring, агент спрашивает: убрать его полностью (тесты на JUnit 5,
-  рекомендуем) или оставить и подключить фрейм через его Spring-стартер.
-- Технология ведётся одной цепочкой внутри одного юнита: нашли всех, кто к ней обращается,
-  -> создали классы шагов -> перевели на них каждого -> удалили старое -> ревью. Класс не
-  создаётся «впрок»: это проверяется после подшага, на ревью и чекпоинтами в конце юнита.
-- Классы создаются по архитектурному плану: у класса одна ответственность, одно действие
-  живёт в одном месте, классов `Utils`, `Helper`, `Common` нет.
-- Запросы и ответы руками не логируются: это делает фрейм. Логирование настраивается одним
-  файлом `simplelogger.properties`; старые конфигурации логгеров (logback, log4j) и их
-  зависимости удаляются.
-- Настройки подключений (адреса, алиасы БД, брокеры Kafka) читает фрейм из своих файлов
-  настроек: значения переносятся туда; старый код чтения конфигурации и свои
-  конфигурационные классы (`DbConfig`, `KafkaConfig` и подобные) удаляются по мере миграции.
-- Аннотации подключения фрейма стоят один раз, в базовом тест-классе; тесты от него
-  наследуются. Клиентов и методов в базовом классе нет.
-- Имена по соглашениям Java: `createOrder`, `orderId`; нижнее подчёркивание только в константах.
-- `var` запрещён, классы подключаются через `import`, объекты с несколькими полями
-  создаются билдером, сервис фрейма берётся в одном месте класса.
-- Классы конфигурации фрейма лежат в пакете `config`.
-- Методы до 40 строк, классы с одной ответственностью, без дублей и мёртвого кода.
+- Agents read documentation, search the project and check code. In manager mode, only the substep executor agent edits code.
+  In «сам» mode, the main agent edits code.
+- The only source of framework knowledge is MCP documentation. The agent does not inspect jars or `~/.m2`.
+  It does not write from memory.
+- The agent removes the old architecture: library wrappers, custom assertions and base classes with clients and methods.
+  It does not adapt them.
+- Use framework matchers (`.should(...)`) for checks, not `Assertions`. Do not convert a response to a DTO to compare fields.
+  If code extracts and then compares a value, rewrite the whole chain and remove the unnecessary DTO.
+- A test class contains only the scenario. Step classes contain requests, SQL and mapping.
+- Use existing framework matchers for checks. Select a matcher for the value type: text, number, date, boolean, null or size.
+  Call it directly in `.should(...)`. Custom matcher wrappers, custom matcher classes, matcher lists in a loop,
+  response parsing into `JsonNode` and `assertAll` are prohibited. For a group of checks, use `.shouldSoft(...)`.
+  For a named step, use `Allure.step(...)`. The final check searches for these violations separately (`P13`).
+- The layers are fixed: test -> domain steps -> base technology layer -> framework.
+  The base layer has one class per technology with common `get`/`post`/`put`/`delete` and SQL execution.
+  There are no delegate facades, nested classes or duplicate methods (`P14`).
+- Framework settings use the same addresses, credentials and certificates as the project. There are no empty keys or stubs (`P15`).
+- The agent uses existing project addresses and credentials from the map and uses technologies as before.
+  It has a default decision table for common choices. It asks only if the answer changes test behavior.
+- If the project uses Spring, the agent asks whether to remove it or keep it.
+  Removal uses JUnit 5 tests and is recommended. To keep Spring, connect the framework through its Spring starter.
+- A technology follows one chain within one migration unit: find all consumers -> create step classes -> migrate each consumer -> remove old items -> review.
+  Do not create a class in advance. The agent checks this after each substep, at review and at migration unit checkpoints.
+- Create classes according to the architecture plan. A class has one responsibility, and each action has one location.
+  There are no `Utils`, `Helper`, or `Common` classes.
+- Do not log requests or responses manually. The framework logs them. Configure logs in `simplelogger.properties`.
+  Remove old logger configurations (logback, log4j) and their dependencies.
+- The framework reads connection settings (addresses, database aliases, Kafka brokers) from its settings files.
+  Move values there. During migration, remove old configuration reader code and custom configuration classes such as `DbConfig` and `KafkaConfig`.
+- Framework connection annotations occur once, in the base test class. Tests inherit from it.
+  The base class has no clients or methods.
+- Use Java name conventions: `createOrder`, `orderId`. Use underscores only in constants.
+- `var` is prohibited. Import classes with `import`. Use a builder for objects with multiple fields.
+  Get a framework service in one location in the class.
+- Framework configuration classes are in the `config` package.
+- Methods have at most 40 lines. Classes have one responsibility. There is no duplicate or dead code.
 
-Свои правила команды можно дописать в конец `code-rules.md`, в блок «Правила: добавлено
-человеком».
+Add custom team rules to the end of `code-rules.md`, in the «Правила: добавлено человеком» block.
 
 ## Как проверяется результат
 
