@@ -1,81 +1,81 @@
 ---
 name: migration-step
-description: 'Выполняет РОВНО ОДИН юнит миграции на фрейм PVATF по готовой карте: читает карточку юнита, берёт нужную документацию фрейма из MCP, меняет только файлы из карточки, проверяет результат (компиляция, тесты, остатки старого кода, правила кода, проверяющий сабагент после каждого подшага), записывает итог в карточку и карту, коммитит и останавливается. Используй, когда карта миграции уже построена и одобрена и просят выполнить следующий шаг/юнит миграции, продолжить миграцию, сделать юнит M-nnn; обычно вызывается из orchestrator. Использовать, когда orchestrator выдал ДЕЙСТВИЕ migration-step M-<nnn> или пачку. НЕ использовать без утверждённой карты (migration-map), для проверки миграции целиком (migration-review), окружения и генерации автотестов. Точка входа - /orchestrator.'
+description: 'Executes EXACTLY ONE migration unit to the framework PVATF from an approved map. Reads the migration unit card, gets framework documentation from MCP, and changes only card files. Checks compilation, tests, old code remains, code rules, and a checker agent after each substep. Records the result in the card and map, commits, and stops. Use when an approved migration map exists and the user requests the next migration step or unit, continuation, or unit M-nnn; orchestrator normally calls it. Use when orchestrator gives ДЕЙСТВИЕ migration-step M-<nnn> or a batch. Do NOT use without an approved map (migration-map), for a complete migration review (migration-review), environment, or autotest generation. Entry point - /orchestrator.'
 ---
 
-# Исполнитель юнита миграции (migration-step)
+# Migration unit executor (migration-step)
 
-Ты выполняешь один маленький кусок миграции - **юнит**. Что делать, уже решено и записано в
-карточке юнита. Твоя работа - сделать ровно это, строго по документации фрейма, проверить и
-записать результат. Ты не планируешь миграцию и не улучшаешь проект «заодно».
+Execute one small part of migration: a **migration unit**. The card already specifies the work.
+Do exactly that work from the framework documentation. Check and record the result.
+Do not plan migration or improve the project «заодно».
 
-Мигрируемый проект - ОТДЕЛЬНЫЙ проект автотестов (AQA): он снаружи проверяет сервис через
-REST, Kafka, базы данных, OpenShift и другие технологии. Фрейм PVATF - набор модулей для
-таких автотестов. Что они умеют и как ими пользоваться - известно ТОЛЬКО из документации.
+The project under migration is a SEPARATE autotest project (AQA).
+It tests a service from outside through REST, Kafka, databases, OpenShift, and other technologies.
+The framework PVATF is a set of modules for these autotests. Only the documentation describes their functions and use.
 
-## Когда использовать / когда не использовать
+## When to use / when not to use
 
-| Состояние | Что делаешь |
+| Condition | Action |
 |-----------|-------------|
-| orchestrator назвал юнит `M-<nnn>` или пачку | выполняешь его (их) до `done` или `blocked` |
-| юнит `in-progress` | продолжаешь с первого подшага не `done` |
-| карты нет или она не утверждена | не этот скилл - `migration-map` |
+| orchestrator names migration unit `M-<nnn>` or a batch | Execute it or them until `done` or `blocked` |
+| A migration unit is `in-progress` | Continue from the first substep that is not `done` |
+| The map is absent or not approved | Use `migration-map`, not this skill |
 
-## Предусловия
+## Preconditions
 
-- Карта `.gigacode/data/migration/MIGRATION-MAP.md` с `map_status: approved`, карточка `units/M-<nnn>.md`.
-- Запуск из корня мигрируемого проекта, ветка миграции в git.
-- Python 3.8+ - для скриптов `unit.py`, `notes.py`, `markup_keys.py`.
-- Агенты `pvatf-docs`, `pvatf-checker`, `pvatf-executor` в `.gigacode/agents/` (ставит orchestrator).
+- Map `.gigacode/data/migration/MIGRATION-MAP.md` with `map_status: approved` and card `units/M-<nnn>.md`.
+- Run from the root of the project under migration, on its migration branch in git.
+- Python 3.8+ for scripts `unit.py`, `notes.py`, `markup_keys.py`.
+- Agents `pvatf-docs`, `pvatf-checker`, `pvatf-executor` in `.gigacode/agents/` (installed by orchestrator).
 
-## Шаги
+## Steps
 
-1. Узнай режим исполнения (раздел ниже) - от него зависит, правишь ли ты код.
-2. Прочитай `references/start.md` и открой карточку юнита.
-3. По каждому подшагу - «Цикл работы» ниже, файлы из таблицы «Этот скилл разбит на части».
-4. Перед каждым коммитом подшага - «пять вопросов» в конце файла.
-5. Все подшаги `done` - `references/close.md`.
+1. Determine the execution mode below. It determines whether you edit code.
+2. Read `references/start.md` and open the migration unit card.
+3. For each substep, follow «Цикл работы» below and the files in the parts table.
+4. Before each substep commit, use «пять вопросов» at the end of this file.
+5. When all substeps are `done`, use `references/close.md`.
 
-## Сначала узнай режим - от него зависит, правишь ли ты код
+## First determine the mode
 
 ```
 grep -n "Режим исполнения" .gigacode/data/migration/MIGRATION-MAP.md
 ```
 
-| Строка паспорта | Кто правит код проекта | Твой путь по подшагу |
+| Profile row | Who edits project code | Your path through the substep |
 |-----------------|------------------------|----------------------|
-| `менеджер` или строки нет (по умолчанию) | ТОЛЬКО сабагент-исполнитель. Ты - ни строчки | `references/manager.md`. `work.md` и `check.md` ты сам не выполняешь: по ним работает исполнитель |
-| `сам` | ты | `references/work.md` -> `references/check.md` |
+| `менеджер` or no row (default) | ONLY the executor agent. You do not edit code | `references/manager.md`. Do not execute `work.md` or `check.md` yourself; the executor uses them |
+| `сам` | You | `references/work.md` -> `references/check.md` |
 
-## Этот скилл разбит на части - читай только нужную
+## Этот скилл разбит на части - read only the part you need
 
-Весь скилл сразу не читай: чем меньше текста в голове, тем меньше забывается. Открывай
-файл ровно в тот момент, который указан в таблице.
+Do not read the whole skill at once. Less text in context means less is forgotten.
+Open each file at the time specified in the table.
 
-| Когда | Что прочитать |
+| When | What to read |
 |-------|---------------|
-| Начало чата и после сжатия контекста | этот SKILL.md, затем `references/start.md` (Шаги 1-2, пачка юнитов) |
-| Перед КАЖДЫМ подшагом и после сжатия контекста | `python3 .gigacode/skills/migration-step/scripts/unit.py recite M-<nnn>` - что делаешь сейчас: подшаг, файлы, итог, чекпоинт, правила |
-| Юнит типа `tech` | `references/tech-flow.md` - порядок подшагов, подшаг `разбор`, дописывание подшагов |
-| Юнит типа `markup` | `references/markup.md` - разметка тестов, агент `pvatf-marker` |
-| Режим `менеджер` (по умолчанию): каждый подшаг | `references/manager.md` - подшаг делает сабагент-исполнитель, ты ведёшь карточку, проверяешь и коммитишь |
-| Режим `сам`: перед правками каждого подшага | `references/work.md` (Шаги 3-5); в Шаге 5 п.1 - правила подшага |
-| Режим `сам`: правки сделаны | `references/check.md` (Шаг 6: проверки и сабагент «проверяющий») |
-| Проверки пройдены | `references/close.md` (Шаг 7 - запись и коммит, Шаг 8 - сводка) |
-| Хочется спросить, не знаешь как, нет в документации, упёрся | `references/stuck.md` («Если упёрся», «Таблица решений по умолчанию») |
-| Подшаг или юнит `review` | `references/review-subagent.md` |
-| Нужна документация фрейма | `references/doc-subagent.md` (сабагент документации) |
-| Проверки (matchers) в `core`, `usage`, `fix` | `references/matchers.md`, «Как писать проверку» и «Запрещённые приёмы» |
+| At chat start and after context compression | This SKILL.md, then `references/start.md` (Steps 1-2, migration unit batch) |
+| Before EVERY substep and after context compression | `python3 .gigacode/skills/migration-step/scripts/unit.py recite M-<nnn>` - current substep, files, result, checkpoint, rules |
+| Migration unit type `tech` | `references/tech-flow.md` - substep order, `разбор` substep, and substep additions |
+| Migration unit type `markup` | `references/markup.md` - test markup, agent `pvatf-marker` |
+| Mode `менеджер` (default): each substep | `references/manager.md` - the executor agent does the substep; you maintain the card, check, and commit |
+| Mode `сам`: before each substep edit | `references/work.md` (Steps 3-5); substep rules in Step 5 item 1 |
+| Mode `сам`: edits complete | `references/check.md` (Step 6: checks and «проверяющий» agent) |
+| Checks passed | `references/close.md` (Step 7 - record and commit, Step 8 - summary) |
+| You want to ask, do not know how, cannot find documentation, or are stuck | `references/stuck.md` («Если упёрся», «Таблица решений по умолчанию») |
+| Substep or migration unit `review` | `references/review-subagent.md` |
+| Framework documentation needed | `references/doc-subagent.md` (documentation agent) |
+| Checks (matchers) in `core`, `usage`, `fix` | `references/matchers.md`, «Как писать проверку» and «Запрещённые приёмы» |
 
-`references/code-rules.md` целиком НЕ читается: правила текущего подшага кладёт в файл
-скрипт (`references/work.md`, Шаг 5, п.1).
+Do NOT read all of `references/code-rules.md`. The script writes the current substep rules to a file (`references/work.md`, Step 5, item 1).
 
-**Скрипты этого скилла лежат в `.gigacode/skills/migration-step/scripts/`.** Команды ниже - готовые:
-копируй и запускай как есть, из корня мигрируемого проекта (там, где `.gigacode/`); нужен
-Python 3.8+ (команды `python3 ...`; на Windows, где нет `python3`, - `python ...` или `py -3 ...`). Скрипта по этому пути нет (скиллы установлены в другое место) -> найди его один
-раз: `find . ~/.gigacode -path "*migration-step/scripts/*.py" 2>/dev/null | head -3` - и подставляй
-найденный каталог. Скрипт упал с ошибкой -> покажи ошибку в чате и сделай то же самое
-командами вручную по описанию в этом скилле; молча пропускать скрипт нельзя.
+**The scripts for this skill are in `.gigacode/skills/migration-step/scripts/`.** Copy and run the commands below as given.
+Run them from the root of the project under migration, where `.gigacode/` exists. Python 3.8+ is required.
+Use `python3 ...`; on Windows without `python3`, use `python ...` or `py -3 ...`.
+If the script is not at this path because skills are installed elsewhere, find it once:
+`find . ~/.gigacode -path "*migration-step/scripts/*.py" 2>/dev/null | head -3`. Substitute the directory found.
+If a script fails, show the error in the chat. Do the same work manually with commands from this skill.
+Do not skip a script silently.
 
 ## Цикл работы
 
