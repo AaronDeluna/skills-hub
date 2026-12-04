@@ -1,74 +1,78 @@
-# Настройка окружения (режим setup)
+# Environment setup (setup mode)
 
-Часть скилла `env-check`. Открывай, только когда SKILL.md направил сюда.
+This file is part of the `env-check` skill. Open it only when SKILL.md directs you here.
 
-Правило одно: что и как подключать - только из документации фрейма (агент `pvatf-docs`) или
-из проекта-примера (агент `pvatf-examples`, если человек дал путь к драфту). Имена
-зависимостей, классов, ключей по памяти не пишешь. Нельзя: «добавлю ru.sber.qa:allure2 с версией,
-которую помню, так обычно». Нужно: «D-env-2: зависимость `<group:artifact>` из ответа pvatf-docs, версия -
-`${<свойство версии фрейма из ENV.json>}`».
+Get connection instructions only from the framework documentation (agent `pvatf-docs`).
+If the user gave a draft path, you can also use the example project (agent `pvatf-examples`).
+Do not write dependency, class, or key names from memory.
+- do not: «добавлю ru.sber.qa:allure2 с версией, которую помню, так обычно» ->
+  do: «D-env-2: зависимость `<group:artifact>` из ответа pvatf-docs, версия - `${<свойство версии фрейма из ENV.json>}`».
 
-## 1. Собери вопросы
+## 1. Collect questions
 
-Одна строка `ПРОБЛЕМА` -> один вопрос. Вопросы - по таблице, дословно:
+Use one question for each `ПРОБЛЕМА` line. Use the questions in the table verbatim:
 
-| Код проблемы | Вопрос для pvatf-docs |
+| Problem code | Question for pvatf-docs |
 |--------------|-----------------------|
 | `MANDATORY_DEPENDENCIES_MISSING` (`<артефакты>`) | Как подключить зависимости `<артефакты>` фрейма в `<Maven / Gradle>`: groupId, artifactId, версия |
 | `RECOMMENDED_DEPENDENCIES_MISSING` | Какие зависимости нужны для отчёта Allure в проекте на фрейме: allure-junit5, aspectjweaver |
-| `LOGGING_MISSING` (`<чего нет>`) | вопрос не нужен: правка дословно по разделу 3, «Логирование» (то же, что в миграции) |
+| `LOGGING_MISSING` (`<чего нет>`) | no question: edit verbatim per section 3, «Логирование» (same as migration) |
 | `ENVIRONMENT_CONFIGURATION_MISSING` | Как объявить класс конфигурации окружения (EnvironmentConfiguration) и подключить его к тестам |
 | `STASH_CONFIGURATION_MISSING` | Как объявить AllureDataSourceServiceConfiguration для передачи данных между шагами (Stash) |
-| `REST_ALLURE_MISSING` | вопрос не нужен: класс дословно по разделу 3, «Allure для REST»; импорты - вопрос «Из каких пакетов импортировать DefaultRestServiceConfiguration, RequestResponseConsoleLoggingFilter и Level» |
+| `REST_ALLURE_MISSING` | no question: class verbatim per section 3, «Allure для REST»; imports - question «Из каких пакетов импортировать DefaultRestServiceConfiguration, RequestResponseConsoleLoggingFilter и Level» |
 | `PERFECCIONISTA_PROPERTIES_MISSING` / `PERFECCIONISTA_REQUIRED_KEY_MISSING` | Какие ключи нужны в perfeccionista.properties, в том числе perfeccionista.attachment.dir |
 | `MAVEN_PLUGINS_MISSING` (`<плагины>`) | Как настроить плагины `<плагины>` для запуска тестов фрейма и отчёта Allure |
 | `TEST_ROOT_MISSING` | Какая структура каталогов нужна проекту автотестов на фрейме |
-| `FRAME_VERSION_NOT_FOUND` | вопрос не нужен: MCP, исходники фрейма и проект-пример версию не дали - правило раздела 3, строка «Строки `САМАЯ НОВАЯ` нет» |
-| `FRAME_VERSION_UNKNOWN` (`<версия>`) | вопрос не нужен: правка - значение свойства версии фрейма заменить на строку `САМАЯ НОВАЯ` |
-| `TC_MODULES_MISSING` (`<ключ ТК>: <технология>; ...`) | Как подключить модуль фрейма для раздела «`<технология>`» в `<Maven / Gradle>`: groupId, artifactId, версия. Один вопрос на технологию |
+| `FRAME_VERSION_NOT_FOUND` | no question: MCP, framework sources, and the example project did not supply a version - section 3 rule, line «Строки `САМАЯ НОВАЯ` нет» |
+| `FRAME_VERSION_UNKNOWN` (`<версия>`) | no question: replace the framework version property value with the line `САМАЯ НОВАЯ` |
+| `TC_MODULES_MISSING` (`<ключ ТК>: <технология>; ...`) | Как подключить модуль фрейма для раздела «`<технология>`» в `<Maven / Gradle>`: groupId, artifactId, версия. One question per technology |
 
-Проблемы с severity `info` (`FRAME_OUTDATED`, `RELEASE_NOTES_EMPTY`) здесь не исправляются: обновление
-версии фрейма - только `env-update`; что setup делает с версией (новый проект, `FRAME_VERSION_UNKNOWN`) - раздел 3. Проблемы с кодами `COMPILE_*` здесь не исправляются: компиляцию чинит человек или
-`env-update` (если ошибки после обновления версии).
+Do not fix problems with severity `info` (`FRAME_OUTDATED`, `RELEASE_NOTES_EMPTY`) here.
+Use only `env-update` to update the framework version.
+Section 3 describes what setup does with the version for a new project and `FRAME_VERSION_UNKNOWN`.
+Do not fix problems with `COMPILE_*` codes here.
+The user fixes compilation, or `env-update` fixes errors after a version update.
 
-## 2. Спроси документацию
+## 2. Ask the documentation
 
-Сначала конспект (общий для окружения и генерации, `.gigacode/data/doc-notes/`):
+First, search the doc notes shared by the environment and generation, `.gigacode/data/doc-notes/`:
 ```
 python3 .gigacode/skills/env-check/scripts/notes.py find env <2-4 слова вопроса>
 ```
-Запись со статусом `найден` отвечает на вопрос -> бери её, вопрос не задавай.
+If an entry has status `найден` and answers the question, use it. Do not ask the question.
 
-Остальные вопросы (не больше 5 за один вызов) - агенту `pvatf-docs` по шаблону
-`references/autotest-rules.md`, правило 3, технология `env`.
+Send the other questions to agent `pvatf-docs`. Send no more than 5 questions per call.
+Use the template in `references/autotest-rules.md`, rule 3, and technology `env`.
 
-Ответ агент пишет в файл сам, в конспект `.gigacode/data/doc-notes/env.md` его переносит
-`notes.py merge env doc-notes` - порядок в `references/autotest-rules.md`, правило 2. Сам
-конспект не правишь.
+The agent writes its answer to a file. `notes.py merge env doc-notes` transfers it to `.gigacode/data/doc-notes/env.md`.
+See `references/autotest-rules.md`, rule 2, for the order. Do not edit the doc notes yourself.
 
-## 3. Правки
+## 3. Edits
 
-**Версия фрейма - из строки `САМАЯ НОВАЯ`, а если её нет - из ответа человека.** Число берёшь
-из строки `САМАЯ НОВАЯ` сводки env_check.py. Её считает скрипт: по ответу MCP `get_pvat_release_notes`, а если MCP недоступен
-(`--offline`) - по тегам скачанных исходников фрейма, потом по сборке проекта-примера (пометка
-«без MCP» в строке). Сам версию не ищешь: из ответа `pvatf-docs`, из примеров документации,
-из файлов проекта-примера, открытых вручную, и по памяти не берёшь - проект-пример читает скрипт.
-- В сборке есть свойство версии фрейма (строка `ВЕРСИЯ`) -> зависимости фрейма ссылаются на него, число не меняешь
-  (обновление - только `env-update`). Исключение - `FRAME_VERSION_UNKNOWN`: такой версии нет, значение -> `САМАЯ НОВАЯ`.
-- Строк `ВЕРСИЯ` нет (новый проект, каркас `init`) -> заведи в `<properties>` свойство `pvat.version` со значением
-  из строки `САМАЯ НОВАЯ`, все зависимости фрейма (и BOM фрейма, если он есть в ответе документации) - `${pvat.version}`.
-- Строки `САМАЯ НОВАЯ` нет или там `-` (release notes не получены) -> зависимости фрейма не подключай, спроси человека одной строкой: «Какую версию фрейма PVATF подключить? release notes не получены: <ошибка>».
-  Ответ - номер версии -> он и есть значение `pvat.version` (как строка `САМАЯ НОВАЯ`), запиши в `ENV-SETUP.md`
-  «версия фрейма - от человека».
+**Get the framework version from the `САМАЯ НОВАЯ` line. If that line is absent, get it from the user.**
+Get the number from the `САМАЯ НОВАЯ` line in the env_check.py summary.
+The script calculates it from the MCP `get_pvat_release_notes` response.
+If MCP is unavailable (`--offline`), the script uses the downloaded framework source tags, then the example project build.
+The line has the label «без MCP» in that case.
+Do not search for the version yourself. Do not use the `pvatf-docs` answer, documentation examples, manually opened example project files, or memory.
+The script reads the example project.
+- If the build has a framework version property (the `ВЕРСИЯ` line), framework dependencies reference it. Do not change the number; only `env-update` updates it.
+  For `FRAME_VERSION_UNKNOWN`, this version does not exist. Replace its value with `САМАЯ НОВАЯ`.
+- If there are no `ВЕРСИЯ` lines (a new project, `init` skeleton), add a `pvat.version` property to `<properties>`.
+  Set it to the value from `САМАЯ НОВАЯ`. Use `${pvat.version}` for all framework dependencies and the framework BOM, if the documentation answer includes it.
+- If the `САМАЯ НОВАЯ` line is absent or contains `-` (release notes were not received), do not connect framework dependencies.
+  Ask the user in one line: «Какую версию фрейма PVATF подключить? release notes не получены: <ошибка>».
+  If the answer is a version number, use it as the `pvat.version` value, like the `САМАЯ НОВАЯ` line.
+  Write «версия фрейма - от человека» in `ENV-SETUP.md`.
 
-Нельзя: в `<pvat.version>` число из примера документации, из файла проекта-примера, открытого вручную, или по памяти.
-Нужно: `<pvat.version><число из строки САМАЯ НОВАЯ></pvat.version>` - число переносишь из сводки
-дословно, сам не придумываешь и не округляешь.
+Do not use a number from a documentation example, a manually opened example project file, or memory in `<pvat.version>`.
+Use `<pvat.version><число из строки САМАЯ НОВАЯ></pvat.version>`.
+Copy the number verbatim from the summary. Do not invent or round it.
 
-**Логирование - `LOGGING_MISSING`.** На фрейме логирование - простой логгер SLF4J: две
-зависимости и один файл. Делаешь сам, без вопроса документации, ровно то, что в строке
-`ПРОБЛЕМА` (чего нет - то и добавляешь, остальное не трогаешь):
-- нет `slf4j-simple` / `slf4j-api` -> в `pom.xml` (в `<dependencies>`) ДОСЛОВНО
+**Logging - `LOGGING_MISSING`.** The framework uses the SLF4J simple logger: two dependencies and one file.
+Make the edit yourself without a documentation question. Follow the `ПРОБЛЕМА` line exactly.
+Add only missing items. Do not change the other items.
+- If `slf4j-simple` / `slf4j-api` are absent, add this VERBATIM to `pom.xml` (in `<dependencies>`):
   ```xml
   <!-- Logger -->
   <dependency>
@@ -82,13 +86,12 @@ python3 .gigacode/skills/env-check/scripts/notes.py find env <2-4 слова в�
       <version>${log.version}</version>
   </dependency>
   ```
-  и свойство `<log.version>2.0.16</log.version>` в `<properties>` (в проекте-примере или в
-  конспекте `doc-notes/env.md` версия другая - бери оттуда). Gradle - те же две зависимости
-  `org.slf4j:slf4j-simple` и `org.slf4j:slf4j-api` с одной переменной версии. Одна из двух уже
-  есть - добавь вторую с той же версией.
-- нет `simplelogger.properties` (в строке путь `<модуль>/src/test/resources/simplelogger.properties`) -> создай
-  файл ровно по этому пути, в каждом модуле из строки
-  ДОСЛОВНО, шесть строк:
+  Add the property `<log.version>2.0.16</log.version>` to `<properties>`.
+  If the example project or `doc-notes/env.md` has a different version, use that version.
+  For Gradle, use the same two dependencies `org.slf4j:slf4j-simple` and `org.slf4j:slf4j-api` with one version variable.
+  If one dependency is already present, add the other with the same version.
+- If `simplelogger.properties` is absent, use the path `<модуль>/src/test/resources/simplelogger.properties` from the line.
+  Create the file at that exact path in each module from the line. Use these six lines VERBATIM:
   ```
   org.slf4j.simpleLogger.defaultLogLevel=INFO
   org.slf4j.simpleLogger.showShortLogName=true
@@ -98,14 +101,14 @@ python3 .gigacode/skills/env-check/scripts/notes.py find env <2-4 слова в�
 
   #org.slf4j.simpleLogger.log.ru.sber.at=INFO
   ```
-  (в проекте-примере файл выглядит иначе - бери оттуда).
-Конфигурацию и зависимости другого логгера (`logback`, `log4j`) не добавляешь. Запросы и
-ответы REST в консоль и в Allure пишет класс настройки REST (рецепт «Allure для REST» ниже) -
-логгер и фильтры в код тестов не добавляешь.
+  If the file in the example project is different, use that file.
+Do not add configuration or dependencies for another logger (`logback`, `log4j`).
+The REST configuration class writes REST requests and responses to the console and Allure (see «Allure для REST» below).
+Do not add a logger or filters to test code.
 
-**Allure для REST - `REST_ALLURE_MISSING` или строка `НУЖНО: allure-rest`.** Без этого класса
-запросы и ответы REST не попадают ни в отчёт Allure, ни в консоль. Делаешь сам, ДОСЛОВНО (так в
-проекте-примере фрейма):
+**Allure for REST - `REST_ALLURE_MISSING` or the `НУЖНО: allure-rest` line.**
+Without this class, REST requests and responses do not appear in the Allure report or the console.
+Create this yourself, VERBATIM, as in the framework example project:
 ```java
 package <пакет>;
 
@@ -121,39 +124,41 @@ public class Allure2RestServiceConfiguration extends DefaultRestServiceConfigura
     }
 }
 ```
-- `<пакет>`: новый проект - `<корень пакетов>.config.services`; существующий - пакет, где уже лежат
-  другие `*ServiceConfiguration` проекта, их нет - подпакет `services` рядом с пакетом класса
-  конфигурации окружения;
-- `<импорты>`: `RequestSpecification` - `io.restassured.specification.RequestSpecification`,
-  `AllureRestAssured` - `io.qameta.allure.restassured.AllureRestAssured`; пакеты
-  `DefaultRestServiceConfiguration`, `RequestResponseConsoleLoggingFilter` и `Level` - из ответа
-  `pvatf-docs` (вопрос - таблица раздела 1), по памяти не пишешь;
-- регистрация: в `getServiceConfigurations()` у `RestService` класс настройки - этот:
+- For a new project, use `<корень пакетов>.config.services` for `<пакет>`.
+  For an existing project, use the package with the project's other `*ServiceConfiguration` classes.
+  If there are none, use the `services` subpackage next to the environment configuration class package.
+- For `<импорты>`, use `io.restassured.specification.RequestSpecification` for `RequestSpecification`.
+  Use `io.qameta.allure.restassured.AllureRestAssured` for `AllureRestAssured`.
+  Get the packages for `DefaultRestServiceConfiguration`, `RequestResponseConsoleLoggingFilter`, and `Level` from the `pvatf-docs` answer.
+  See the question in the section 1 table. Do not write them from memory.
+- Register this configuration class in `getServiceConfigurations()` of `RestService`:
   `.put(ConfiguredServiceHolder.of(RestService.class, new Allure2RestServiceConfiguration()))`.
-  `RestService` уже зарегистрирован с другим классом -> меняешь только класс настройки в этой
-  строке, остальное в строке (например `.setOrder(-10)`) не трогаешь;
-- компиляция падает на `AllureRestAssured` -> в сборке нет `allure-rest-assured`: вопрос `pvatf-docs`
-  «Как подключить allure-rest-assured к проекту на фрейме: groupId, artifactId, версия».
+  If `RestService` is registered with another class, change only the configuration class in that line.
+  Do not change the rest of the line (for example, `.setOrder(-10)`).
+- If compilation fails on `AllureRestAssured`, the build lacks `allure-rest-assured`.
+  Ask `pvatf-docs`: «Как подключить allure-rest-assured к проекту на фрейме: groupId, artifactId, версия».
 
-Нельзя: зарегистрировать `RestService` с `DefaultRestServiceConfiguration` и закончить - запросы не
-видны в Allure. Нельзя: добавить `.filter(new AllureRestAssured())` в шаги или тесты. Нужно: один
-класс `Allure2RestServiceConfiguration` по рецепту и регистрация `RestService` с ним.
+- do not: register `RestService` with `DefaultRestServiceConfiguration` and finish ->
+  do: use one `Allure2RestServiceConfiguration` class from this recipe and register `RestService` with it.
+  Allure will not show the requests in the first case.
+- do not: add `.filter(new AllureRestAssured())` to steps or tests ->
+  do: use one `Allure2RestServiceConfiguration` class from this recipe and register `RestService` with it.
 
-По одной правке на проблему, только в файлах сборки и конфигурации. Исключение -
-`TEST_ROOT_MISSING`: создай каталог `src/test/java` в модуле, где лежит файл сборки с
-зависимостями фрейма (`mkdir -p <модуль>/src/test/java`), других правок по ней не делай:
-- зависимость - в тот же `pom.xml` / `build.gradle(.kts)`, где уже стоят зависимости фрейма;
-  версия зависимости фрейма - ссылка на свойство версии фрейма (строка `ВЕРСИЯ` из сводки), не число;
-  зависимости логгера (`slf4j-*`) - `${log.version}` по рецепту «Логирование» выше;
-- класс конфигурации - в `<корень пакетов>.config` (строка «Корень пакетов» в `ENV-INIT.md`, правило 13
-  `autotest-rules.md`); `ENV-INIT.md` нет - базовый пакет тестов из строки `ПРОЕКТ`, подпакет `config`;
-- `perfeccionista.properties` - в `src/test/resources/` модуля с тестами.
+Make one edit per problem, only in build and configuration files.
+For `TEST_ROOT_MISSING`, create `src/test/java` in the module with the build file that has framework dependencies (`mkdir -p <модуль>/src/test/java`).
+Do not make other edits for this problem.
+- Add a dependency to the `pom.xml` / `build.gradle(.kts)` that already has the framework dependencies.
+  Use a reference to the framework version property (the summary `ВЕРСИЯ` line), not a number, for a framework dependency.
+  Use `${log.version}` for logger dependencies (`slf4j-*`) as in the «Логирование» recipe above.
+- Put the configuration class in `<корень пакетов>.config` (the «Корень пакетов» line in `ENV-INIT.md`, rule 13 of `autotest-rules.md`).
+  If `ENV-INIT.md` is absent, use the test base package from the `ПРОЕКТ` line and its `config` subpackage.
+- Put `perfeccionista.properties` in `src/test/resources/` of the test module.
 
-Ответ документации «НЕТ В ДОКЕ» или «найден частично» без нужного имени -> правку не делай.
+If the documentation answers «НЕТ В ДОКЕ» or «найден частично» without the required name, do not make the edit.
 
-## 4. Отчёт ENV-SETUP.md
+## 4. ENV-SETUP.md report
 
-Файл `.gigacode/data/autotest/ENV-SETUP.md`, шаблон дословно (новый запуск дописывает блок в конец):
+Use this template verbatim for `.gigacode/data/autotest/ENV-SETUP.md`. A new run appends a block:
 
 ```markdown
 ## Настройка <дата время>
@@ -164,46 +169,53 @@ public class Allure2RestServiceConfiguration extends DefaultRestServiceConfigura
 Проверка после правок: <СТАТУС из env_check.py>, проблем было <n>, стало <m>
 ```
 
-## 5. Окружение под ТК
+## 5. Environment for a TC
 
-Только режим setup с ключом ТК, после разделов 1-4. Источник - строки `НУЖНО` из вывода
-`env_tc.py <ключ>`. Скрипт знает, **что** нужно тест-кейсу (технологии плана, значения из
-«Тестовых данных» ТК), но не знает имён фрейма. Имена артефактов, сервисов, классов настройки и
-ключей - только из ответа `pvatf-docs` (или из проекта-примера). Значения (адреса, пользователи,
-пароли) - только из строки `НУЖНО`, дословно.
+Use this section only in setup mode with a TC key, after sections 1-4.
+Use the `НУЖНО` lines from `env_tc.py <ключ>` output as the source.
+The script knows what the test case (TC) needs: plan technologies and values from «Тестовых данных» in the TC.
+The script does not know framework names.
+Get artifact, service, configuration class, and key names only from `pvatf-docs` or the example project.
+Get values (addresses, users, passwords) only from the `НУЖНО` line, verbatim.
 
-### 5.1 Вопросы
+### 5.1 Questions
 
-Конспект сначала (`notes.py find env <слова>`), остальное - `pvatf-docs`, технология `env`, не
-больше 5 вопросов за вызов. Один вопрос на строку `НУЖНО` (одинаковые строки `значение` одной
-технологии - один вопрос):
+Search the doc notes first (`notes.py find env <слова>`).
+Send the other questions to `pvatf-docs` with technology `env`. Send no more than 5 questions per call.
+Use one question per `НУЖНО` line. Use one question for identical `значение` lines for one technology:
 
-| Строка `НУЖНО` | Вопрос для pvatf-docs |
+| `НУЖНО` line | Question for pvatf-docs |
 |----------------|-----------------------|
 | `модуль · <технология>` | Как подключить модуль фрейма для раздела «<технология>» в Maven: groupId, artifactId, версия |
 | `драйвер · jdbc:<вендор>` | Какой драйвер JDBC подключить к проекту на фрейме для адреса jdbc:<вендор>: groupId, artifactId, версия |
-| `логирование · <чего нет>` | вопрос не нужен: правка дословно по разделу 3, «Логирование» |
-| `allure-rest · Allure2RestServiceConfiguration` | вопрос не нужен: класс дословно по разделу 3, «Allure для REST» (импорты - вопрос из таблицы раздела 1) |
+| `логирование · <чего нет>` | no question: edit verbatim per section 3, «Логирование» |
+| `allure-rest · Allure2RestServiceConfiguration` | no question: class verbatim per section 3, «Allure для REST» (imports - question from the section 1 table) |
 | `allure · allure-junit5` | Как подключить allure-junit5 к проекту на фрейме: groupId, artifactId, версия |
 | `сервис · <технология>` | Какой сервис фрейма нужен для раздела «<технология>» и как зарегистрировать его в классе конфигурации окружения: класс сервиса, класс его настройки, пример регистрации |
 | `значение · адрес REST-клиента <имя>` | Как задать базовый адрес REST-клиента <имя>: класс настройки, метод и ключ настроек |
 | `значение · адрес / пользователь / пароль БД <имя>` | Как описать подключение к базе <имя> (адрес, пользователь, пароль): класс настройки и ключи настроек |
 | `значение · логин / пароль пользователя` | Как задать логин и пароль пользователя для авторизации через сессию фрейма: ключи настроек |
-| `компиляция · failed: <причина>` | вопрос не нужен: сначала остальные строки, потом повторная проверка |
+| `компиляция · failed: <причина>` | no question: process the other lines first, then check again |
 
-### 5.2 Правки
+### 5.2 Edits
 
-| Что | Куда | Как |
+| Item | Location | Method |
 |-----|------|-----|
-| модуль, драйвер, allure-junit5 | файл сборки, где стоят зависимости фрейма | модуль фрейма - версия ссылкой на свойство версии фрейма (или без версии, если стоит BOM фрейма), правило версии - раздел 3; драйвер и allure-junit5 - версия из ответа. Версии нет в ответе -> спроси человека одной строкой версию драйвера |
-| класс настройки сервиса | берёшь класс настройки из ответа как есть; свой класс создаёшь, только если ответ показывает свой класс-наследник, - в пакет, где лежит существующий `*EnvironmentConfiguration` (новый проект - `<корень пакетов>.config`) | имя и родитель - из ответа |
-| регистрация | метод `getServiceConfigurations()` существующего `*EnvironmentConfiguration` - там, где он лежит, класс не переносишь (правило 13 `autotest-rules.md`); класса нет - создаёшь в `<корень пакетов>.config` | одна строка `.put(ConfiguredServiceHolder.of(<Сервис>.class, new <класс настройки>()))` на сервис, как в ответе; уже зарегистрированные сервисы не трогаешь |
-| значения | `src/test/resources/perfeccionista.properties` | ключ из ответа, значение из строки `НУЖНО` дословно |
+| module, driver, allure-junit5 | build file with framework dependencies | For a framework module, reference the framework version property, or omit the version if the framework BOM is present. See section 3 for the version rule. Get the driver and allure-junit5 versions from the answer. If the answer has no version, ask the user for the driver version in one line. |
+| service configuration class | Use the configuration class from the answer as it is. Create your own class only if the answer shows a custom subclass. Put it in the package with the existing `*EnvironmentConfiguration` (for a new project, `<корень пакетов>.config`). | Get the name and parent from the answer. |
+| registration | Use `getServiceConfigurations()` in the existing `*EnvironmentConfiguration`. Do not move the class (rule 13 of `autotest-rules.md`). If the class is absent, create it in `<корень пакетов>.config`. | Use one `.put(ConfiguredServiceHolder.of(<Сервис>.class, new <класс настройки>()))` line per service, as in the answer. Do not change registered services. |
+| values | `src/test/resources/perfeccionista.properties` | Get the key from the answer and the value verbatim from the `НУЖНО` line. |
 
-Нельзя: придумать регистрацию по памяти (`services()`, `.register(...)`, `ServicesConfiguration.builder()` -
-такого API во фрейме нет) или оставить класс конфигурации без нового сервиса - строка `сервис` останется.
-Нельзя: ключ `auth.url=http://localhost:8081;` - точка с запятой из ТК в значение не попадает (скрипт
-печатает значение уже без неё). Нужно - дописать в цепочку `getServiceConfigurations()` строки по ответу:
+- do not: invent registration from memory (`services()`, `.register(...)`, `ServicesConfiguration.builder()`) ->
+  do: add lines from the answer to the `getServiceConfigurations()` chain.
+  The framework has no such API.
+- do not: leave the configuration class without the new service ->
+  do: add lines from the answer to the `getServiceConfigurations()` chain.
+  The `сервис` line will remain if the class has no new service.
+- do not: use the key `auth.url=http://localhost:8081;` ->
+  do: use the value that the script prints without the semicolon from the TC.
+
+Add lines from the answer to the `getServiceConfigurations()` chain:
 ```java
 @Override
 public @NotNull ServiceConfigurationManager getServiceConfigurations() {
@@ -213,29 +225,34 @@ public @NotNull ServiceConfigurationManager getServiceConfigurations() {
             .put(ConfiguredServiceHolder.of(<сервис БД из ответа>.class, new <класс настройки БД из ответа>()));
 }
 ```
-Имена в угловых скобках - из ответа `pvatf-docs`, по памяти не пишешь. Ответ показывает другую форму
-регистрации -> делаешь по ответу, пример выше не повторяешь. Значения - в `perfeccionista.properties`:
-ключи из ответа `pvatf-docs`, значения из строк `НУЖНО`.
+Get the names in angle brackets from the `pvatf-docs` answer. Do not write them from memory.
+If the answer shows a different registration form, follow the answer. Do not repeat the example above.
+Put values in `perfeccionista.properties`: keys from the `pvatf-docs` answer and values from the `НУЖНО` lines.
 
-Каждая правка - строка в `ENV-SETUP.md` (шаблон раздела 4), в колонке «Проблема» - `НУЖНО <что> · <чего>`.
+Write a line in `ENV-SETUP.md` for each edit (section 4 template).
+Write `НУЖНО <что> · <чего>` in the «Проблема» column.
 
-### 5.3 Проверка
+### 5.3 Check
 
-Снова `env_tc.py <ключ>`. Строк `НУЖНО` стало меньше -> следующий круг по оставшимся, не больше
-3 кругов. `ОКРУЖЕНИЕ ТК: готово` -> раздел закончен.
+Run `env_tc.py <ключ>` again. If there are fewer `НУЖНО` lines, start the next round for the remaining lines.
+Use no more than 3 rounds. If the script prints `ОКРУЖЕНИЕ ТК: готово`, the section is complete.
 
-## Новый проект
+## New project
 
-Только режим init, после раздела 1-3 этого файла. `<пакет>` ниже - строка «Корень пакетов» в
-`.gigacode/data/autotest/ENV-INIT.md` (тест-классы потом идут в «Пакет тестов» = `<корень>.tests`).
+Use this section only in init mode, after sections 1-3 of this file.
+Below, `<пакет>` is the «Корень пакетов» line in `.gigacode/data/autotest/ENV-INIT.md`.
+Test classes go in «Пакет тестов» = `<корень>.tests` later.
 
-1. Базовый тест-класс. Вопрос агенту `pvatf-docs` (технология `env`): «Какие аннотации подключают
-   фрейм и класс конфигурации окружения к тест-классу JUnit 5». Создай `<пакет>.BaseTest`: только эти
-   аннотации из ответа, без полей, клиентов и методов (правило MR-46 `code-rules.md`). Запиши строку в
-   `ENV-SETUP.md`: `src/test/java/<путь пакета>/BaseTest.java - создан - D-env-<n>`.
-2. Спроси одной строкой: «Создать пример теста REST? да / нет». Да -> вопрос `pvatf-docs`
-   (технология `rest`): «Минимальный тест REST на фрейме: вызов RestService и проверка кода ответа
-   matcher фрейма». Создай `<пакет>.SampleRestTest extends BaseTest` с одним `@Test` по ответу, адрес
-   сервиса - ключ настроек из ответа, не строка в коде. Запиши строку в `ENV-SETUP.md`.
-3. Снова запусти env_check.py (режим check, шаг 1). E6 не `ok` -> удали только файлы из пунктов 1-2,
-   запиши причину в `ENV-SETUP.md`, закончи.
+1. Base test class. Ask agent `pvatf-docs` (technology `env`): «Какие аннотации подключают
+   фрейм и класс конфигурации окружения к тест-классу JUnit 5».
+   Create `<пакет>.BaseTest` with only these annotations from the answer.
+   Do not add fields, clients, or methods (rule MR-46 of `code-rules.md`).
+   Write a line in `ENV-SETUP.md`: `src/test/java/<путь пакета>/BaseTest.java - создан - D-env-<n>`.
+2. Ask in one line: «Создать пример теста REST? да / нет».
+   If the answer is yes, ask `pvatf-docs` (technology `rest`): «Минимальный тест REST на фрейме: вызов RestService и проверка кода ответа
+   matcher фрейма».
+   Create `<пакет>.SampleRestTest extends BaseTest` with one `@Test` from the answer.
+   Use the settings key from the answer for the service address, not a string in code.
+   Write a line in `ENV-SETUP.md`.
+3. Run env_check.py again (check mode, step 1). If E6 is not `ok`, delete only the files from items 1-2.
+   Write the reason in `ENV-SETUP.md`. Finish.
