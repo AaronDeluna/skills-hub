@@ -1,62 +1,62 @@
-# Правила проверки тест-кейса
+# Rules to check a test case
 
-Часть скилла `autotest-plan`. Оценку считает `scripts/tc_check.py`; здесь - что значит каждая
-находка и что сказать человеку. Сам баллы не пересчитываешь.
+This file is part of the skill `autotest-plan`. `scripts/tc_check.py` calculates the score.
+This file explains each finding and what to tell the user. Do not recalculate the scores.
 
-## Оценки и вердикт
+## Scores and verdict
 
-Пять оценок, каждая с 100 баллов: `determinism`, `independence`, `reproducibility`,
-`objective_verifiability`, `parametrizability`. Средняя - среднее пяти.
-- **FAIL** (`blocking: true`) - есть находка «БЛОКИРУЕТ» или `determinism` / `objective_verifiability` ниже 60.
-- **PASS** - нет блокирующих, средняя не ниже 80, все обязательные и рекомендуемые поля есть.
-- **WARNING** - всё остальное. Генерация идёт, находки попадают в итог.
+There are five scores, each with 100 points: `determinism`, `independence`, `reproducibility`,
+`objective_verifiability`, `parametrizability`. The mean is the average of the five scores.
+- **FAIL** (`blocking: true`) - a finding has «БЛОКИРУЕТ» or `determinism` / `objective_verifiability` is below 60.
+- **PASS** - there are no blocking findings, the mean is at least 80, and all required and recommended fields are present.
+- **WARNING** - all other cases. Generation continues. Findings go into the result.
 
-## Правила
+## Rules
 
-| ID | Что ищет скрипт | Вычет | Блокирует | Как исправить ТК (скажи человеку) |
+| ID | What the script finds | Deduction | Blocks | How to fix the TC (tell the user) |
 |----|-----------------|-------|-----------|-----------------------------------|
-| TC-0 | шагов нет или таблица не читается | - | да | Добавьте таблицу «Шаги выполнения»: № / действие / тестовые данные / ожидаемый результат |
-| TC-1 | нет поля: обязательные - Название, Ключ, Цель; рекомендуемые - КЭ, Приоритет, Требования к тестовым данным | - | обязательные - да | Заполните поле «<имя>» в TMS |
-| TC-2 | название из 1-2 слов | - | нет | Название - что проверяется: «Авторизация пользователя с верным логином и паролем», а не «Авторизация» |
-| TC-3 | в названии два действия через «и» | - | нет | Разделите на два тест-кейса, если это два бизнес-сценария |
-| TC-4 | в одном шаге несколько действий | 30 reproducibility | нет | Один шаг - одно действие (план разобьёт шаг сам) |
-| TC-5 | размытые слова: «валидные данные», «корректный формат», «тестовые данные», «все поля»... | 15 objective | нет | Замените на конкретное значение: «логин user_admin» |
-| TC-6 | ожидаемый результат без проверяемого значения: «работает», «отображается корректно» | 20 objective | нет | Укажите, что именно проверить: «код ответа 200», «поле status = ACTIVE» |
-| TC-7 | случайные значения без правила | 30 determinism | нет | Укажите формат или правило генерации: «UUID, pattern ^[0-9a-f]{32}$» |
-| TC-8 | текущее время без формата | 20 determinism | нет | Укажите формат: «yyyy-MM-dd'T'HH:mm:ss, сейчас минус 1 день» |
-| TC-9 | ожидание без предела времени | 20 determinism | нет | Укажите предел: «запись появляется не позже 30 секунд» |
-| TC-10 | запрос без адреса (путь, топик, таблица) | - | да | Укажите адрес: путь `/api/v1/orders`, топик, таблицу |
-| TC-11 | логин или пароль прямо в шаге | 10 parametrizability | нет | Укажите учётную запись по роли: «пользователь с ролью ADMIN из тестовых данных» |
-| TC-12 | ссылка на шаг, которого раньше нет; опора на «созданное ранее» без предусловий | 30 independence | да | Добавьте шаг или предусловие, которое создаёт нужное состояние |
-| TC-13 | `determinism` или `objective_verifiability` ниже 60 | - | да | Исправьте находки TC-5..TC-9 |
-| TC-14 | нет тэгов `@TestLayer` (или `@ApiTest`, `@DbTest`, `@MqTest`, `@UiTest`...) и `@System`; есть тэги Allure TestOps (`@Regress`, `@CriticalRegress`, `@Story`, `@Issue`), но нет пары: регресс без задачи или задача без регресса | - | нет | Добавьте в ТК тэги: `@TestLayer("api")`, `@System("<КЭ>")`; для Allure TestOps - `@Regress` и `@Story("<задача>")` |
-| TC-15 | противоречия в тэгах: два разных значения `@TestLayer`, `@TestStage` или `@System`; контур не из code, dev, st, ift, psi, prom; слой - технология (`@TestLayer("rest")`, `"kafka"`); `@Regress` и `@CriticalRegress` сразу | - | нет | Оставьте одно значение; слой - уровень: api, db, mq, ui, unit (правила разметки, раздел 3) |
+| TC-0 | no steps or the table cannot be read | - | yes | Добавьте таблицу «Шаги выполнения»: № / действие / тестовые данные / ожидаемый результат |
+| TC-1 | a missing field: required - Название, Ключ, Цель; recommended - КЭ, Приоритет, Требования к тестовым данным | - | required - yes | Заполните поле «<имя>» в TMS |
+| TC-2 | a title of 1-2 words | - | no | Название - что проверяется: «Авторизация пользователя с верным логином и паролем», а не «Авторизация» |
+| TC-3 | two actions in the title joined by «и» | - | no | Разделите на два тест-кейса, если это два бизнес-сценария |
+| TC-4 | multiple actions in one step | 30 reproducibility | no | Один шаг - одно действие (план разобьёт шаг сам) |
+| TC-5 | vague words: «валидные данные», «корректный формат», «тестовые данные», «все поля»... | 15 objective | no | Замените на конкретное значение: «логин user_admin» |
+| TC-6 | an expected result without a value to check: «работает», «отображается корректно» | 20 objective | no | Укажите, что именно проверить: «код ответа 200», «поле status = ACTIVE» |
+| TC-7 | random values without a rule | 30 determinism | no | Укажите формат или правило генерации: «UUID, pattern ^[0-9a-f]{32}$» |
+| TC-8 | current time without a format | 20 determinism | no | Укажите формат: «yyyy-MM-dd'T'HH:mm:ss, сейчас минус 1 день» |
+| TC-9 | a wait without a time limit | 20 determinism | no | Укажите предел: «запись появляется не позже 30 секунд» |
+| TC-10 | a request without an address (path, topic, table) | - | yes | Укажите адрес: путь `/api/v1/orders`, топик, таблицу |
+| TC-11 | a login or password directly in the step | 10 parametrizability | no | Укажите учётную запись по роли: «пользователь с ролью ADMIN из тестовых данных» |
+| TC-12 | a reference to a step that does not precede it; reliance on «созданное ранее» without preconditions | 30 independence | yes | Добавьте шаг или предусловие, которое создаёт нужное состояние |
+| TC-13 | `determinism` or `objective_verifiability` below 60 | - | yes | Исправьте находки TC-5..TC-9 |
+| TC-14 | missing tags `@TestLayer` (or `@ApiTest`, `@DbTest`, `@MqTest`, `@UiTest`...) and `@System`; Allure TestOps tags are present (`@Regress`, `@CriticalRegress`, `@Story`, `@Issue`), but the pair is missing: regression without an issue or an issue without regression | - | no | Добавьте в ТК тэги: `@TestLayer("api")`, `@System("<КЭ>")`; для Allure TestOps - `@Regress` и `@Story("<задача>")` |
+| TC-15 | conflicting tags: two different values of `@TestLayer`, `@TestStage` or `@System`; environment is not one of code, dev, st, ift, psi, prom; layer is a technology (`@TestLayer("rest")`, `"kafka"`); `@Regress` and `@CriticalRegress` together | - | no | Оставьте одно значение; слой - уровень: api, db, mq, ui, unit (правила разметки, раздел 3) |
 
-Тэги ТК (TC-14, TC-15) проверяются по тем же аннотациям, что разметка в коде (`markup-rules.md`).
-Они не блокируют генерацию, только переводят оценку в WARNING. Поле «Цель» для ТК,
-восстановленного из лога, кода или Allure, - рекомендуемое, а не обязательное.
+The script checks TC tags (TC-14, TC-15) against the same annotations as code markup (`markup-rules.md`).
+They do not block generation. They only change the verdict to WARNING.
+For a TC recovered from a log, code, or Allure, «Цель» is recommended, not required.
 
-Атомарность всего ТК (TC-3) и шага (TC-4) скрипт видит по глаголам; это подсказка, а не
-решение. Тест-кейс с TC-3 генерируется как один тест, если человек не попросил иначе.
+The script uses verbs to detect atomicity of the whole TC (TC-3) and of a step (TC-4).
+This is a suggestion, not a decision. Generate a TC with TC-3 as one test unless the user requests otherwise.
 
-## Формат ТК
+## TC format
 
-`tc_convert.py` читает:
-- Markdown: поля `**Название:**`, `**Ключ:**`, `**КЭ:**`, `**Приоритет:**`, раздел `### Цель`,
-  таблица `### Шаги выполнения` с колонками №, описание шага, тестовые данные, ожидаемый результат
-  (порядок колонок любой);
-- XML и JSON выгрузки Zephyr Scale и TestOps: `testCase` / `name` / `key` / `objective` /
+`tc_convert.py` reads:
+- Markdown: fields `**Название:**`, `**Ключ:**`, `**КЭ:**`, `**Приоритет:**`, section `### Цель`,
+  table `### Шаги выполнения` with columns for number, step description, test data, and expected result
+  (in any order);
+- XML and JSON exports from Zephyr Scale and TestOps: `testCase` / `name` / `key` / `objective` /
   `precondition` / `testScript.steps[]` (`description`, `testData`, `expectedResult`);
-- результат Allure: файл `*-result.json` или каталог `allure-results/` (тестов несколько - `--name` или
-  `--key`): `name`, `steps[].name`, `steps[].parameters` - тестовые данные, метка `layer` - тэг
-  `@TestLayer`, ключ - из `links`;
-- лог прогона `.log`, `.txt`: шаги - строки `Step:` / `@Step` / `Allure.step`, HTTP-запросы
-  (`POST /api/...`), SQL, отправка и чтение топика Kafka; ожидаемый результат - код ответа и
-  `expected: <x> but was: <y>`; название - из `Running <класс>`;
-- код автотеста `.java`, `.kt` на любом фреймворке (JUnit, TestNG, RestAssured, Selenide...): один
-  тест-метод (`--method`, если их несколько); шаги - `Allure.step("...")`, вызовы методов с
-  `@Step("...")`, `.post("/path")`, SQL в строках, `send("topic")`; ожидаемый результат -
-  `statusCode(200)`, `assert...`, `.should...`; `@BeforeEach` / `@BeforeAll` - предусловия,
-  `@AfterEach` / `@AfterAll` - шаги «Очистить после теста»; ключ - `@TmsLink` или `@DisplayName`;
-  импорты (`io.restassured`, `java.sql`, `kafka`, `selenide`...) - строка «Технологии источника».
-  Восстановленные шаги - подсказка скрипта: их сверяет человек (шаг 1 SKILL.md).
+- Allure result: file `*-result.json` or directory `allure-results/` (if there are multiple tests, use `--name` or
+  `--key`): `name`, `steps[].name`, `steps[].parameters` - test data, label `layer` - tag
+  `@TestLayer`, key - from `links`;
+- run log `.log`, `.txt`: steps - lines `Step:` / `@Step` / `Allure.step`, HTTP requests
+  (`POST /api/...`), SQL, sending and reading a Kafka topic; expected result - response code and
+  `expected: <x> but was: <y>`; title - from `Running <класс>`;
+- automated test code `.java`, `.kt` on any framework (JUnit, TestNG, RestAssured, Selenide...): one
+  test method (`--method`, if there are multiple methods); steps - `Allure.step("...")`, method calls with
+  `@Step("...")`, `.post("/path")`, SQL in strings, `send("topic")`; expected result -
+  `statusCode(200)`, `assert...`, `.should...`; `@BeforeEach` / `@BeforeAll` - preconditions,
+  `@AfterEach` / `@AfterAll` - steps «Очистить после теста»; key - `@TmsLink` or `@DisplayName`;
+  imports (`io.restassured`, `java.sql`, `kafka`, `selenide`...) - the row «Технологии источника».
+  Recovered steps are suggestions from the script. The user checks them (step 1 of SKILL.md).

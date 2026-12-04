@@ -1,13 +1,13 @@
-# Классификация шагов и констант (ручная проверка)
+# Classification of steps and constants (manual check)
 
-Часть скилла `autotest-plan`. Открывай, только когда шаг 5 или 6 SKILL.md направил сюда.
-Правишь только строки, которые назвал `ПРОВЕРИТЬ:` (уверенность LOW или UNKNOWN).
+This file is part of the skill `autotest-plan`. Open it only when step 5 or 6 of SKILL.md directs you here.
+Change only the rows identified by `ПРОВЕРИТЬ:` (confidence LOW or UNKNOWN).
 
-## Тип шага (колонка «Тип»)
+## Step type (column «Тип»)
 
-Первый подходящий сверху - по глаголу действия:
+Use the first match from the top, based on the action verb:
 
-| Тип | Признак | Пример |
+| Type | Indicator | Example |
 |-----|---------|--------|
 | `ASSERT` | проверить, убедиться, должен, содержит, совпадает | «Проверить код ответа 200» |
 | `TEARDOWN_CLEANUP` | удалить созданное, очистить, закрыть сессию | «Удалить созданный заказ» |
@@ -17,12 +17,12 @@
 | `SETUP` | подготовить, настроить, сгенерировать данные | «Подготовить пользователя фикстурой» |
 | `PRECONDITION` | состояние до теста из «Предусловий» | «Пользователь авторизован» |
 
-## Группа и технология (колонки «Группа», «Технология», «Метка»)
+## Group and technology (columns «Группа», «Технология», «Метка»)
 
-Ищи маркер в действии и данных шага; два маркера разных групп - побеждает объект проверки
+Find a marker in the step action and data. If two markers belong to different groups, use the object of the check
 («Проверить на странице, что запись появилась в БД» -> `db`).
 
-| Группа | Технология | Метка | Маркеры |
+| Group | Technology | Label | Markers |
 |--------|------------|-------|---------|
 | `integration` | Работа с Rest API / gRPC / GraphQL / WebSocket | `rest` / `grpc` / `graphql` / `websocket` | POST, GET, эндпоинт, `/api/`, код ответа, JSONPath; gRPC; GraphQL; ws:// |
 | `db` | Работа с Базами Данных / DataSource / OpenSearch/ElasticSearch | `db` / `db` / `opensearch` | SQL, SELECT, таблица, БД; DataSource; OpenSearch, Elastic |
@@ -33,26 +33,26 @@
 | `tools` | Fixtures / Таймауты / TestContainers / SberMock / OpenShift / DataConverter / Toggler / Launcher | `fixtures` / `timeouts` / `testcontainers` / `sbermock` / `openshift` / `dataconverter` / `toggler` / `launcher` | по названию сервиса |
 | `other` | ValueService / Работа с Сессиями / Работа с Invocation | `value` / `session` / `invocation` | сгенерировать значение; сессия, авторизован; Invocation |
 
-Маркеров нет - группа соседнего шага, который проверяет или готовит то же самое; в
-«Основание» - `как у шага <n>: <почему>`. Предусловие «пользователь авторизован» без
-маркеров - `other` / Работа с Сессиями / `session`.
+If there are no markers, use the group of the adjacent step that checks or prepares the same thing.
+In «Основание», write `как у шага <n>: <почему>`.
+For the precondition «пользователь авторизован» without markers, use `other` / Работа с Сессиями / `session`.
 
-## Шаги генерации (колонка «G» и раздел 3)
+## G steps (column «G» and section 3)
 
-Новая G начинается, когда меняется группа или технология, когда UI-шаг уходит на новый экран
-и после 4 шагов в одной G. Проверка результата запроса остаётся в G этого запроса. Сменил
-группу шага - перенеси его в подходящую G раздела 3 (колонка «Шаги») или добавь новую строку
-G со статусом `todo` и справкой `tech-<группа>.md` (`logs_metrics` -> `tech-logs-metrics.md`).
+Start a new G when the group or technology changes, when a UI step goes to a new screen, and after 4 steps in one G.
+Keep the check of a request result in the G of that request.
+If you change the group of a step, move it to a matching G in section 3 (column «Шаги»).
+Or add a new G row with status `todo` and reference `tech-<группа>.md` (`logs_metrics` -> `tech-logs-metrics.md`).
 
-## Константы (раздел 4, колонка «Источник»)
+## Constants (section 4, column «Источник»)
 
-| Значение | Источник | Форма |
+| Value | Source | Form |
 |----------|----------|-------|
-| адрес сервиса, хост, логин, пароль, токен, имя топика | `PROPERTIES_FILE` | `PROPERTIES_REF` |
-| путь запроса, код ответа, SQL, JSONPath, ожидаемое значение, паттерн | `TEST_CLASS_STATIC_FINAL` | `LOCAL_FIELD_REF` |
-| тело запроса, сообщения, файл данных | `TESTDATA_FILE_REF` | `FILE_NAME_REF` |
-| значение, которое уже есть в классе констант проекта | `GLOBAL_CONSTANTS_CLASS` | `CONSTANTS_FIELD_REF` |
-| значение из перечисления проекта | `ENUM` | `ENUM_VALUE_REF` |
+| service address, host, login, password, token, topic name | `PROPERTIES_FILE` | `PROPERTIES_REF` |
+| request path, response code, SQL, JSONPath, expected value, pattern | `TEST_CLASS_STATIC_FINAL` | `LOCAL_FIELD_REF` |
+| request body, messages, data file | `TESTDATA_FILE_REF` | `FILE_NAME_REF` |
+| value already in the project constants class | `GLOBAL_CONSTANTS_CLASS` | `CONSTANTS_FIELD_REF` |
+| value from a project enumeration | `ENUM` | `ENUM_VALUE_REF` |
 
-Сгенерированные значения (`__traceId__`, «сгенерировать UUID») - не константы, а переменные
-(раздел 5). Текст кнопок и полей UI - не константы: это аргументы локаторов в классе страницы.
+Generated values (`__traceId__`, «сгенерировать UUID») are variables, not constants (section 5).
+UI button and field text is not a constant. It is a locator argument in the page class.

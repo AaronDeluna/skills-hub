@@ -1,65 +1,45 @@
-# Справка: ui (Playwright, Selenide)
+# Reference: ui (Playwright, Selenide)
 
-Для агента `pvatf-generator`. Библиотека - из задания («библиотека UI»); `-` или обе ->
-Playwright, если в проекте нет классов страниц на Selenide. Имена фрейма - только из конспекта
-`D-ui-<n>` или кода проекта.
+For the agent `pvatf-generator`. Use the library from the task («библиотека UI»).
+If the task specifies `-` or both libraries, use Playwright if the project has no Selenide page classes.
+Use framework names only from the doc notes `D-ui-<n>` or the project code.
 
-## Где брать локаторы - строго по порядку
+## Where to get locators - use this order
 
-1. Класс страницы (PageObject) уже есть в проекте и в нём есть нужный элемент -> вызов его метода.
-2. В инструментах агента есть Frap MCP (`frap_snapshot_script`, `frap_build_element_map`,
-   `frap_generate_page_object`), браузерный MCP (chrome-devtools: `new_page`, `navigate_page`,
-   `evaluate_script`) и в ТК или настройках есть адрес страницы -> класс страницы строит Frap,
-   раздел «Класс страницы через Frap» ниже. Не вышло -> пункт 3.
-3. В инструментах агента есть браузерный MCP (например chrome-devtools) и в ТК или
-   настройках есть адрес страницы -> открой страницу и сними DOM (таймаут каждого вызова -
-   120 секунд; таймаут или ошибка -> повтори 1 раз, снова -> шаг `blocked`, причина «браузер
-   не открыл <адрес>»). Локатор по приоритету:
-   `data-testid` > `id` > `name` > `aria-label` / роль с именем > текст. XPath по позиции - нельзя.
-4. Ничего из этого -> шаг `blocked`, «Нужно из документации: -», причина «нет локатора
-   для <элемент>: нужен адрес страницы или PageObject».
+1. If the project has a page class (PageObject) with the necessary element, call its method.
+2. If the agent has Frap MCP (`frap_snapshot_script`, `frap_build_element_map`, `frap_generate_page_object`) and a browser MCP (chrome-devtools: `new_page`, `navigate_page`, `evaluate_script`), check the page address. If the test case (TC) or settings have the address, use Frap to build the page class. See “Page class with Frap” below. If this fails, use item 3.
+3. If the agent has a browser MCP (for example, chrome-devtools) and the TC or settings have a page address, open the page and capture the DOM. The timeout for each call is 120 seconds. If a timeout or error occurs, retry once. If it occurs again, set the step to `blocked` with the reason «браузер не открыл <адрес>». Use locators in this order: `data-testid` > `id` > `name` > `aria-label` / role with a name > text. Do not use XPath by position.
+4. If none of these options apply, set the step to `blocked`, «Нужно из документации: -», with the reason «нет локатора для <элемент>: нужен адрес страницы или PageObject».
 
-## Класс страницы через Frap
+## Page class with Frap
 
-Таймаут каждого вызова MCP - 120 секунд; таймаут или ошибка -> повтори 1 раз, снова -> пункт 3
-раздела «Где брать локаторы», в «Причина» фрагмента: «Frap: <вызов> - <ошибка>».
+The timeout for each MCP call is 120 seconds. If a timeout or error occurs, retry once.
+If it occurs again, use item 3 of “Where to get locators”.
+In «Причина» of the fragment, write «Frap: <вызов> - <ошибка>».
 
-1. Открой страницу: `new_page` с адресом (страница уже открыта - `navigate_page`).
-2. `frap_snapshot_script` -> скрипт снимка. В скрипте есть `async` или `await` -> оберни его в
-   синхронную функцию `() => { ... }` без `async/await`: `evaluate_script` ждёт синхронный код.
-3. `evaluate_script` со скриптом -> снимок DOM.
-4. В шагах этого G есть переходы на другой экран (клик, отправка формы) -> выполни действие в
-   браузере (`click` / `fill` по снимку `take_snapshot`), подожди 500 мс и сними DOM снова (пункты
-   2-3). Не больше 10 снимков на G. Снимок совпал с прошлым - не используй его.
-5. По каждому снимку: `frap_build_element_map` (снимок) -> путь к карте элементов;
-   `frap_generate_page_object` (путь к карте, язык `java_playwright` или `java_selenide` - по
-   библиотеке UI задания, имя `<Экран>Page`, пакет `<пакет теста без последней части>.pages`).
-6. Файлы из ответа перенеси в `src/test/java/<путь пакета pages>/`, не в `src/main`. Класс с
-   таким именем уже есть -> не перезаписывай, добавь в него только недостающие элементы.
-7. Для каждой проверки текста в ожидаемом результате шага («отображается заголовок "..."»,
-   «содержит текст "..."») в классе страницы есть метод `get<Элемент>Text()` с защитой от
-   пустого элемента (правило 3 раздела «Как писать»). Frap такого метода не дал -> допиши метод сам.
-8. Закрой страницу. В «Файлы шагов» фрагмента перечисли классы страниц.
+1. Open the page: use `new_page` with the address. If the page is open, use `navigate_page`.
+2. Use `frap_snapshot_script` to get a snapshot script. If the script has `async` or `await`, wrap it in a synchronous function `() => { ... }` without `async/await`. `evaluate_script` waits for synchronous code.
+3. Use `evaluate_script` with the script to capture the DOM.
+4. If the G steps include transitions to another screen (a click or form submission), do the action in the browser (`click` / `fill` from the `take_snapshot` snapshot). Wait 500 ms. Capture the DOM again (items 2-3). Do not take more than 10 snapshots per G. If a snapshot matches the previous one, do not use it.
+5. For each snapshot, use `frap_build_element_map` (snapshot) to get the element map path. Use `frap_generate_page_object` (map path, language `java_playwright` or `java_selenide` per the UI library in the task, name `<Экран>Page`, package `<пакет теста без последней части>.pages`).
+6. Move the files from the response to `src/test/java/<путь пакета pages>/`, not `src/main`. If a class with this name exists, do not overwrite it. Add only the missing elements to it.
+7. For each text check in the expected result of a step («отображается заголовок "..."», «содержит текст "..."»), the page class has a `get<Элемент>Text()` method with protection against an empty element (rule 3 of “How to write”). If Frap did not provide this method, add it.
+8. Close the page. List the page classes in «Файлы шагов» of the fragment.
 
-## Как писать
+## How to write
 
-1. Один экран - один класс страницы `<Экран>Page` в пакете `<пакет теста без последней части>.pages`.
-   Элементы - приватные поля, действия - публичные методы, возвращают страницу (цепочка).
-2. Текст на кнопках и полях из ТК («Восстановить доступ») - аргумент локатора внутри класса
-   страницы, а не константа теста.
-3. Метод чтения текста элемента защищён от пустого элемента: нет текста -> пустая строка, не
-   `NullPointerException`.
-4. Проверка видимости и текста - matchers/условия фрейма из конспекта (`should`-проверки
-   элемента или `assertIsDisplayed` элемента фрейма), не JUnit.
-5. Переход на новый экран - новый G (это делает план); первый шаг G - ожидание загрузки
-   страницы методом страницы.
+1. Use one page class `<Экран>Page` in the package `<пакет теста без последней части>.pages` for each screen. Elements are private fields. Actions are public methods that return the page (chain).
+2. Use button and field text from the TC («Восстановить доступ») as a locator argument inside the page class, not as a test constant.
+3. Protect the method that reads element text against an empty element. If there is no text, return an empty string, not `NullPointerException`.
+4. Use framework matchers/conditions from the doc notes to check visibility and text (`should` checks of the element or `assertIsDisplayed` of the framework element), not JUnit.
+5. A transition to a new screen is a new G (the plan does this). The first G step waits for the page to load with a page method.
 
-## Нельзя -> нужно
+## Do not -> do
 
-- Нельзя: `page.locator("//div[3]/button[2]").click()`. Нужно: `loginPage.clickSubmit()`, внутри - локатор по `data-testid`.
-- Нельзя: `assertEquals("Добро пожаловать", page.textContent("h1"))`. Нужно: проверка элемента matcher фрейма из конспекта.
+- do not: `page.locator("//div[3]/button[2]").click()` -> do: `loginPage.clickSubmit()`, with a locator by `data-testid` inside.
+- do not: `assertEquals("Добро пожаловать", page.textContent("h1"))` -> do: check the element with a framework matcher from the doc notes.
 
-## Пример фрагмента (имена - условные, проверь по конспекту и проекту)
+## Example fragment (names are examples; check the doc notes and project)
 
 ```java
 // Шаг 1: Открыть страницу входа
