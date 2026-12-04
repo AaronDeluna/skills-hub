@@ -1,8 +1,10 @@
-# Шаблон ENV-UPDATE.md
+# ENV-UPDATE.md template
 
-Часть скилла `env-update`. Путь: `.gigacode/data/autotest/ENV-UPDATE.md`. Шаблон - дословно,
-заполняются только `<...>`. Повторное обновление - файл переписывается заново (старый
-переименуй в `ENV-UPDATE-<from>-<to>.md`, потом `env_update.py reset` - SKILL.md, шаг 1).
+This file is part of the `env-update` skill. The path is `.gigacode/data/autotest/ENV-UPDATE.md`.
+Use the template verbatim. Fill only `<...>`.
+For a subsequent update, rewrite the file.
+Rename the old file to `ENV-UPDATE-<from>-<to>.md`.
+Then run `env_update.py reset` - SKILL.md, step 1.
 
 ```markdown
 ---

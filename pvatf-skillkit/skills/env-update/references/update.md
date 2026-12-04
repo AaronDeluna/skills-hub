@@ -1,111 +1,113 @@
-# Этапы обновления фрейма
+# Framework update stages
 
-Часть скилла `env-update`. Открывай, только когда SKILL.md направил сюда.
+This file is part of the `env-update` skill. Open it only when SKILL.md directs you here.
 
-Пути: `E=.gigacode/skills/env-update/scripts/env_update.py`,
-`C=.gigacode/skills/env-check/scripts/env_check.py`, рабочая папка
-`W=.gigacode/data/autotest/env-update`. Ниже команды даны полностью - копируй их.
+Paths: `E=.gigacode/skills/env-update/scripts/env_update.py`,
+`C=.gigacode/skills/env-check/scripts/env_check.py`, work directory
+`W=.gigacode/data/autotest/env-update`. The commands below are complete. Copy them.
 
-## Этап 1 - проверка до обновления
+## Stage 1 - check before the update
 
 ```
 python3 .gigacode/skills/env-check/scripts/env_check.py
 ```
-Таймаут команды 600 секунд. В шапку `ENV-UPDATE.md`: `before_status` - значение `СТАТУС`.
-Строка `E6 · компиляция тестов` не `ok` -> обработка ошибок, «компиляция failed до обновления».
+The command timeout is 600 seconds. Write the `СТАТУС` value as `before_status` in the `ENV-UPDATE.md` header.
+If the `E6 · компиляция тестов` line is not `ok`, go to error handling, «компиляция failed до обновления».
 
-## Этап 2 - текущая версия
+## Stage 2 - current version
 
 ```
 python3 .gigacode/skills/env-update/scripts/env_update.py versions
 ```
-В шапку: `from` - значение `ТЕКУЩАЯ`. Таблицу объявлений перепиши в раздел «Объявления версии»
-дословно. `ВЕРСИЯ: не найдена` -> `update_status: failed`, причина «в сборке нет фрейма».
+Write the `ТЕКУЩАЯ` value as `from` in the header. Copy the declarations table verbatim to section «Объявления версии».
+If `ВЕРСИЯ: не найдена`, set `update_status: failed` with reason «в сборке нет фрейма».
 
-## Этап 3 - release notes
+## Stage 3 - release notes
 
-1. Прочитай описание MCP-инструмента `get_pvat_release_notes` и его параметры.
-2. Вызови его (таймаут 120 секунд; таймаут или ошибка -> повтори 1 раз, снова -> строка «MCP-инструмент не
-   найден или ошибка» раздела «Обработка ошибок» SKILL.md). Параметр «версия» или «с какой версии» есть ->
-   передай `from` из шапки.
-3. В файл `.gigacode/data/autotest/env-update/release-notes.md` запиши только строки-заголовки релизов - строки, где стоит номер версии
-   (`## <версия>`, «Версия <версия> от <дата>»), дословно, по строке на релиз, не больше 30 строк.
-   Описания изменений не переписывай: из файла скрипт берёт только номера версий. Нельзя:
-   переписать ответ целиком. Нельзя: написать номер версии от себя - только строки из ответа.
-   Что изменилось между версиями, даёт `get_pvat_changelog` на этапе 5 - только на диапазон
-   `from` -> `to`, не всю историю.
+1. Read the description and parameters of the MCP tool `get_pvat_release_notes`.
+2. Call the tool with a timeout of 120 seconds. If a timeout or error occurs, retry once.
+   If it occurs again, go to the «MCP-инструмент не найден или ошибка» line in the «Обработка ошибок» section of SKILL.md.
+   If parameter «версия» or «с какой версии» exists, pass `from` from the header.
+3. Write only release heading lines to `.gigacode/data/autotest/env-update/release-notes.md`.
+   These lines contain a version number (`## <версия>`, «Версия <версия> от <дата>»).
+   Copy them verbatim, one line per release, with a maximum of 30 lines.
+   Do not copy the change descriptions. The script takes only version numbers from the file.
+   Do not copy the whole response. Do not make up a version number. Use only lines from the response.
+   In stage 5, `get_pvat_changelog` gives the changes between versions for the range `from` -> `to` only, not the whole history.
 
-## Этап 4 - целевая версия
+## Stage 4 - target version
 
-Человек назвал версию -> бери её. Иначе:
+If the user specified a version, use it. Otherwise, run:
 ```
 python3 .gigacode/skills/env-update/scripts/env_update.py latest .gigacode/data/autotest/env-update/release-notes.md
 ```
-В шапку: `to` - значение `САМАЯ НОВАЯ`. `to` равна `from` или старше -> `update_status: done`,
-«уже последняя версия», этапы 5-9 не нужны.
+Write the `САМАЯ НОВАЯ` value as `to` in the header.
+If `to` equals `from` or is older, set `update_status: done` with «уже последняя версия». Skip stages 5-9.
 
-## Этап 5 - что изменилось между версиями
+## Stage 5 - changes between versions
 
-1. Прочитай описание MCP-инструмента `get_pvat_changelog` и его параметры. Вызови его на
-   диапазон `from` -> `to` (параметров диапазона нет - на версию `to`). Ответ сохрани
-   дословно в `.gigacode/data/autotest/env-update/changelog.md`.
-2. Выпиши из changelog в раздел «Изменения» отчёта только то, что может сломать код или
-   настройки проекта: удалено, переименовано, изменена сигнатура, deprecated, новый
-   обязательный ключ настроек, новая обязательная зависимость. Строка:
+1. Read the description and parameters of the MCP tool `get_pvat_changelog`.
+   Call it for the range `from` -> `to`. If it has no range parameters, call it for version `to`.
+   Save the response verbatim in `.gigacode/data/autotest/env-update/changelog.md`.
+2. From the changelog, write only changes that can break project code or settings to section «Изменения» of the report.
+   These are: removal, rename, signature change, deprecated, a new required settings key, or a new required dependency. Line:
    `| <имя как в changelog> | <удалено / переименовано в X / сигнатура / deprecated / ключ / зависимость> | <версия> |`.
-   Нельзя: «улучшена работа Kafka». Нужно: «`KafkaService.consumerClient()` | переименовано в
+   Do not: «улучшена работа Kafka». Do: «`KafkaService.consumerClient()` | переименовано в
    `kafkaConsumerClient()` | <версия из changelog>».
-3. Имена из первой колонки - по одному на строку - в `.gigacode/data/autotest/env-update/names.txt`.
-4. Где они в проекте:
+3. Write the names from the first column to `.gigacode/data/autotest/env-update/names.txt`, one per line.
+4. Find their locations in the project:
    ```
    python3 .gigacode/skills/env-update/scripts/env_update.py usages .gigacode/data/autotest/env-update/names.txt
    ```
-   Число мест по каждому имени допиши в таблицу «Изменения» (колонка «Мест в проекте»).
+   Add the number of locations for each name to the «Изменения» table, column «Мест в проекте».
 
-## Этап 6 - замена версии
+## Stage 6 - replace the version
 
 ```
 python3 .gigacode/skills/env-update/scripts/env_update.py bump <to>
 ```
-Строки `ИЗМЕНЕНО` перепиши в раздел «Файлы сборки». Объявление с пометкой «другая версия»
-(вторая линейка, например perfeccionista) меняешь, только если changelog прямо называет
-её новую версию: `bump <версия> --only <номер строки из этапа 2>`.
+Copy the `ИЗМЕНЕНО` lines to section «Файлы сборки».
+Change a declaration marked «другая версия» (a second version line, for example perfeccionista) only if the changelog specifies its new version:
+`bump <версия> --only <номер строки из этапа 2>`.
 
-## Этап 7 - компиляция после обновления
+## Stage 7 - compile after the update
 
 ```
 python3 .gigacode/skills/env-check/scripts/env_check.py
 ```
-Таймаут команды 600 секунд. `E6` ok и мест из этапа 5 нет -> этап 9. Иначе - этап 8.
+The command timeout is 600 seconds. If `E6` is ok and there are no locations from stage 5, go to stage 9.
+Otherwise, go to stage 8.
 
-## Этап 8 - исправления (не больше 3 кругов)
+## Stage 8 - fixes (maximum 3 rounds)
 
-Один круг:
-1. Ошибки компиляции по файлам:
+One round:
+1. Find compile errors by file:
    ```
    python3 .gigacode/skills/env-update/scripts/env_update.py errors
    ```
-2. На каждый `СИМВОЛ` и на каждое место из этапа 5 найди замену - строго в таком порядке:
-   - таблица «Изменения» (changelog назвал новое имя) -> бери оттуда;
-   - конспект: `python3 .gigacode/skills/env-check/scripts/notes.py find <tech> <имя>`;
-   - агент `pvatf-docs`, задание по шаблону `references/autotest-rules.md`, правило 3 (не
-     больше 5 вопросов), вопрос: «Чем заменить `<имя>` в версии <to>: класс, метод, пример
-     вызова». Ответ в конспект `.gigacode/data/doc-notes/<tech>.md` переносит `notes.py merge
-     <tech> doc-notes` (порядок - `references/autotest-rules.md`, правило 2).
-3. Замены нет ни в одном источнике -> место не трогай, строка в «Осталось человеку».
-4. Правь только файлы из вывода `errors` и `usages`. Меняй только то, что назвал источник:
-   имя, импорт, порядок аргументов. Логику теста не меняй.
-5. Каждую правку - строкой в раздел «Исправления»: `| <файл:строка> | <было> | <стало> | <основание> |`.
-6. Запусти этап 7. `E6` ok -> этап 9. Нет и круг третий -> этап 9, ветка «откат».
+2. Find a replacement for each `СИМВОЛ` and each location from stage 5. Use this exact order:
+   - table «Изменения»: if the changelog specifies the new name, take it from the table;
+   - doc notes: `python3 .gigacode/skills/env-check/scripts/notes.py find <tech> <имя>`;
+   - agent `pvatf-docs`: use the task template in `references/autotest-rules.md`, rule 3 (maximum 5 questions).
+     Ask: «Чем заменить `<имя>` в версии <to>: класс, метод, пример
+     вызова».
+     `notes.py merge
+     <tech> doc-notes` transfers the answer to doc notes `.gigacode/data/doc-notes/<tech>.md`.
+     For the order, see `references/autotest-rules.md`, rule 2.
+3. If no source has a replacement, do not change the location. Add a line to «Осталось человеку».
+4. Edit only files from the `errors` and `usages` output.
+   Change only what the source specifies: name, import, argument order. Do not change the test logic.
+5. Add each edit as a line to section «Исправления»: `| <файл:строка> | <было> | <стало> | <основание> |`.
+6. Run stage 7. If `E6` is ok, go to stage 9. Otherwise, if this is the third round, go to stage 9, «откат» branch.
 
-## Этап 9 - итог
+## Stage 9 - result
 
-**Успех** (`E6` ok): `update_status: done`. Запусти ещё раз
-`python3 .gigacode/skills/env-update/scripts/env_update.py versions` - все строки бывшей
-текущей версии теперь `to`. Покажи итог по шаблону SKILL.md.
+**Success** (`E6` ok): set `update_status: done`. Run
+`python3 .gigacode/skills/env-update/scripts/env_update.py versions` again.
+All lines of the former current version are now `to`. Show the result using the SKILL.md template.
 
-**Откат** (не сошлось за 3 круга или человек попросил):
+**Rollback** (the update did not converge in 3 rounds or the user asked):
 1. `python3 .gigacode/skills/env-update/scripts/env_update.py rollback`
-2. Правки кода из раздела «Исправления» верни: `git checkout -- <файл>` по каждому файлу.
-3. `python3 .gigacode/skills/env-check/scripts/env_check.py` - компиляция снова `ok`.
-4. `update_status: rolled-back`; в «Осталось человеку» - ошибки, которые не удалось исправить.
+2. Revert code edits from section «Исправления»: run `git checkout -- <файл>` for each file.
+3. Run `python3 .gigacode/skills/env-check/scripts/env_check.py`. Compilation is `ok` again.
+4. Set `update_status: rolled-back`. Add errors that could not be fixed to «Осталось человеку».

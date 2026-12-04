@@ -1,10 +1,9 @@
-# Сабагенты Этапа 5: разбор технологии, составитель карточки, проверяющий карточки
+# Stage 5 agents: technology analysis, card author, card reviewer
 
-Часть скилла `migration-map`. Открывай на Этапе 5, когда строишь карточку юнита `tech`.
+This file is part of the `migration-map` skill. Open it in Stage 5 when you build a `tech` migration unit card.
 
-Зачем: к Этапу 5 твой контекст забит инвентаризацией, конспектом и матрицей. Карточку,
-написанную «по памяти» из такого контекста, легко написать с пропусками. Поэтому карточка
-строится из ФАЙЛОВ, а не из памяти, и каждый кусок делает сабагент с чистым контекстом:
+By Stage 5, your context contains inventory, doc notes, and the matrix. A card written from memory can omit information.
+Build the card from FILES. An agent with a clean context does each part:
 
 ```
 5.1 разбор технологии   -> inventory/analysis-<tech>.md   (скрипт analyze.py)
@@ -14,10 +13,10 @@
 5.5 исправление         -> составитель правит по находкам   (не больше 2 кругов)
 ```
 
-Технологии идут по одной, в порядке паспорта. Для каждой - весь цикл 5.1-5.5, потом
-следующая. 5.1 и 5.3 - скрипты, 5.2 (составитель) и 5.4 (проверяющий) - ОБЯЗАТЕЛЬНО через
-своего сабагента. Только
-если вызов сабагента вернул ошибку (не «долго» и не «проще самому») -> покажи ошибку в чате, запиши в журнал карты `сабагент не запустился: <ошибка>` - делаешь этот шаг сам, по тем же промптам и шаблонам.
+Process technologies one at a time, in passport order. Complete the full cycle 5.1-5.5 for each technology before the next one.
+Steps 5.1 and 5.3 use scripts. Steps 5.2 (author) and 5.4 (reviewer) MUST each use a separate agent.
+Only if the agent call returns an error, show the error in chat. Do not use this fallback because the call is slow or doing it yourself is easier.
+Write `сабагент не запустился: <ошибка>` in the migration map log. Do this step yourself with the same prompts and templates.
 
 ---
 
