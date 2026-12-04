@@ -185,10 +185,8 @@ Conflict priority: framework documentation > project code style (checkstyle, map
      If the test calculated it (sum, custom list length, flag), there is no framework check for it.
      Keep `Assertions` (`MR-29`).
   2. What is between the call and assert?
-     Обычно это: метод делает запрос -> превращает
-     ответ в DTO -> возвращает DTO -> геттер достаёт поле -> check-метод или ассерт
-     сравнивает.
-     <!-- STE: not translated, reason: the frequency is not specified more precisely. -->
+     A typical chain: the method sends a request -> converts the response to a DTO ->
+     returns the DTO -> a getter gets the field -> a check method or an assert compares it.
      Everything between «сделал запрос» and «проверил» is unnecessary.
   3. Does another item need the value besides the check (id for the next request)?
      If yes, extract only that value from the validatable object with the documented method, without a DTO.

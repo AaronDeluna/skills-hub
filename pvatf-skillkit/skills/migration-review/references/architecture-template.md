@@ -130,8 +130,7 @@ To determine the necessary flows:
 1. List the test scenarios: their steps and step order in test classes.
    Use 2-3 examples per test package. Do not read all tests.
 2. **One flow - one group of scenarios from one domain** (orders, customers, payments).
-   Тесты одного тест-класса обычно идут в один флоу.
-   <!-- STE: not translated, reason: the frequency is not specified more precisely. -->
+   As a rule, put the tests of one test class into one flow.
 3. Do NOT create one flow for the whole project, a separate flow per test, or two flows with identical methods.
    Do NOT create a custom class that repeats ready framework steps.
    If two flows need the same action, move it to one attachable part (a custom interface or steps class).
