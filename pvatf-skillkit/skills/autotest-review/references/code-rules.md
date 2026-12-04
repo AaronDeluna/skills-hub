@@ -79,10 +79,10 @@ Conflict priority: framework documentation > project code style (checkstyle, map
 - **MR-15 · No hardcoded values.** Do not put addresses, logins, passwords, timeouts or test stand names in code.
   Use the framework documentation configuration section to decide where they go.
   If existing hardcoded values have no card step, do not change them. Record them in «Входящие».
-- **MR-15а · Константа - только там, где она нужна.** Константа `static final` заводится для:
-  тестовых данных ТК (ожидаемые значения, id, тела, пути эндпоинтов - раздел «Константы» плана)
-  и значения, которое в файле используется 2 и более раз. Имя заголовка, его значение, путь JSON,
-  выражение проверки, которые встречаются один раз, пишутся на месте вызова.
+- **MR-15а · Use a constant only where it is needed.** Create a `static final` constant for:
+  test case (TC) data (expected values, ids, bodies, endpoint paths - plan section «Константы»)
+  and values used 2 or more times in the file.
+  Write a header name or value, JSON path or check expression at the call if it occurs once.
   ```java
   // нельзя
   private static final String RESPONSE_FORMAT_HEADER = "Accept";
@@ -91,63 +91,59 @@ Conflict priority: framework documentation > project code style (checkstyle, map
   // нужно
   spec.header("Accept", "*/*") ... haveBodyJsonValueEqualTo("code", expectedResultCode)
   ```
-  Ожидаемое значение ТК объявляется в тест-классе и передаётся в метод шага параметром; в
-  классе шагов констант `EXPECTED_*` нет. Имя константы - по смыслу (`EXPECTED_STATUS_CODE`),
-  не по значению (`EXPECTED_STATUS_200`).
-- **MR-16 · Зависимости - только из документации.** Не добавляй библиотеку или плагин,
-  которых нет в документации фрейма или в шагах карточки. Версии - там, где их держит проект
-  (BOM, `dependencyManagement`, каталог версий), а не в модуле. Сами номера версий фрейма и
-  perfeccionista - из строки «Версии фрейма» паспорта карты (инструмент
-  `get_pvat_release_notes`), не из головы и не из старого кода.
+  Declare the expected test case (TC) value in the test class. Pass it to the step method as a parameter.
+  The steps class has no `EXPECTED_*` constants.
+  Name the constant for its meaning (`EXPECTED_STATUS_CODE`), not its value (`EXPECTED_STATUS_200`).
+- **MR-16 · Dependencies come only from documentation.** Do not add a library or plugin absent from the framework documentation or card steps.
+  Keep versions where the project keeps them (BOM, `dependencyManagement`, version catalog), not in the module.
+  Get framework and perfeccionista version numbers from «Версии фрейма» in the map passport (tool `get_pvat_release_notes`).
+  Do not use memory or old code.
 
-- **MR-29 · Проверки - на matchers фрейма, `Assertions` уходят.** Как устроены проверки во
-  фрейме и какими словами спрашивать документацию про нужный matcher - в
-  `references/matchers.md`, прочитай его перед тем, как менять проверки. Имена matchers
-  берутся из ответа документации (конспект), а не из головы. В `usage`-юните КАЖДУЮ проверку в файлах юнита переводи на matchers и conditions
-  фрейма: `Assertions.*`, `assertEquals`/`assertTrue`/`assertThat`, AssertJ, Hamcrest,
-  `SoftAssertions`/`assertAll` (-> `.shouldSoft(...)`), свои `assertXxx`/`checkXxx`, ручной
-  разбор JSON ради сравнения. Проверяется при этом то же, что раньше (`MR-9`, `MR-11`);
-  сообщение старого ассерта переноси в параметр `errorMessage` matcher.
-  Единственное исключение: matcher, который покрывает эту проверку, не нашёлся в
-  документации (8 формулировок запроса, см. `references/matchers.md`) - тогда СТАНДАРТНЫЙ ассерт (`Assertions` из
-  JUnit/TestNG, AssertJ, Hamcrest) остаётся, а ты пишешь во «Входящие» карты: файл, строка,
-  что не удалось перевести, и в «Сделано» подшага строку `исключение MR-29: <файл>:<строка>`
-  (по ней `unit.py check` не считает этот ассерт находкой). Самописные assert-классы не
-  остаются никогда.
-- **MR-48 · Проверка пишется готовым matcher фрейма - по шагам, без своих конструкций.**
-  Это самая частая ошибка миграции, поэтому правило длинное. Порядок - в
-  `references/matchers.md`, раздел «Как писать проверку»: (1) запиши проверку словами;
-  (2) определи тип ожидаемого значения и выбери по таблице, ЧЕМ проверять - число, дата,
-  boolean, null, размер, текст проверяются разными условиями; (3) имя matcher - из конспекта
-  или от сабагента документации; (4) один вызов `.should(...)` / `.shouldSoft(...)` у
-  валидируемого объекта, matchers перечислены прямо внутри вызова; (5) ожидаемое - данные
-  (константа, параметр, ячейка БД), фактическое никогда не достаётся руками.
-  ЗАПРЕЩЕНО (каждый приём разобран с примером в `references/matchers.md`, раздел
-  «Запрещённые приёмы»):
-  1. свои методы-обёртки, которые возвращают matcher фрейма (`jsonTextMatcher(...)`,
-     `jsonNumberMatcher(...)`);
-  2. свои классы, которые реализуют интерфейсы matcher или condition фрейма;
-  3. список matchers (`List<...Matcher>`), `matchers.add(...)` в цикле,
-     `shouldSoft(matchers.toArray(...))`, методы, возвращающие список matchers;
-  4. одно условие на всё: число, дата или boolean через текстовое условие или через
-     строку-выражение;
-  5. перечитывание ответа из истории запросов (`getRestHistory().getLast()`), разбор в
-     `JsonNode` (`JacksonHelper`, `.path(...)`), хелперы `textOrNull` / `intOrNull`;
-  6. `assertAll` / `assertEquals` / `assertTrue` и свои `compareNumbers` /
-     `assertDatesEqual` рядом с ответом или строкой БД;
-  7. хелперы, которые достают значение из ответа, чтобы потом его сравнить;
-  8. `assertAll` - вообще, в том числе с лямбдами `() -> response.should(...)` внутри.
-     Группа проверок - `.shouldSoft(...)`; нужен именованный шаг в отчёте -
-     `Allure.step("<описание>", () -> ...)` или метод шага с `@Step`. Оставшиеся по `MR-29`
-     стандартные ассерты - тоже без `assertAll`, подряд.
-  Нужного matcher нет (конспект, сабагент, папка `docs` исходников фрейма) -> стандартный
-  ассерт JUnit остаётся (`MR-29`), строка во «Входящие»; подшаг не блокируется, вопрос не
-  задаётся. Обходить своим кодом (обёртка, свой matcher) нельзя. Элементы массива против
-  строк БД без matcher массива: цикл по строкам, в теле - один вызов `.shouldSoft(...)` с
-  matchers для `[i]` прямо внутри, без списка. Самопроверка - команда `MR-48` в конце этого
-  файла.
-- **MR-41 · Ответ не превращается в DTO ради проверки.** Во фрейме запрос возвращает
-  валидируемый объект, и проверяется он через `.should(...)`:
+- **MR-29 · Use framework matchers for checks; remove `Assertions`.**
+  `references/matchers.md` describes the framework checks and words to ask the documentation about a matcher.
+  Read it before changing checks. Get matcher names from the documentation answer (doc notes), not memory.
+  In a `usage` migration unit, convert EVERY check in its files to framework matchers and conditions:
+  `Assertions.*`, `assertEquals`/`assertTrue`/`assertThat`, AssertJ, Hamcrest,
+  `SoftAssertions`/`assertAll` (-> `.shouldSoft(...)`), custom `assertXxx`/`checkXxx`, and manual JSON parsing for comparison.
+  Check the same items as before (`MR-9`, `MR-11`). Transfer the old assert message to matcher parameter `errorMessage`.
+  There is one exception: no matcher for the check is found in the documentation after 8 request wordings (see `references/matchers.md`).
+  Keep the STANDARD assert (`Assertions` from JUnit/TestNG, AssertJ, Hamcrest).
+  In map «Входящие», write the file, line and what you could not convert.
+  In the substep «Сделано», write `исключение MR-29: <файл>:<строка>`.
+  `unit.py check` uses that line to exclude the assert from findings. Never keep custom assert classes.
+- **MR-48 · Use a ready framework matcher for a check, in steps, without custom constructs.**
+  This is the most frequent migration error, so this rule is long.
+  The order is in `references/matchers.md`, section «Как писать проверку»:
+  (1) Write the check in words.
+  (2) Determine the expected value type. Use the table to select the check.
+  Numbers, dates, booleans, null, sizes and text use different conditions.
+  (3) Get the matcher name from doc notes or the documentation agent.
+  (4) Make one `.should(...)` / `.shouldSoft(...)` call on the validatable object.
+  List matchers directly inside the call.
+  (5) The expected value is data (constant, parameter, DB cell). Never extract the actual value manually.
+  ЗАПРЕЩЕНО (each technique has an example in `references/matchers.md`, section «Запрещённые приёмы»):
+  1. Custom wrapper methods that return a framework matcher (`jsonTextMatcher(...)`, `jsonNumberMatcher(...)`).
+  2. Custom classes that implement framework matcher or condition interfaces.
+  3. Matcher lists (`List<...Matcher>`), `matchers.add(...)` in a loop,
+     `shouldSoft(matchers.toArray(...))`, or methods that return matcher lists.
+  4. One condition for everything: a number, date or boolean with a text condition or expression string.
+  5. Read the response again from request history (`getRestHistory().getLast()`), parse it into
+     `JsonNode` (`JacksonHelper`, `.path(...)`), or use helpers `textOrNull` / `intOrNull`.
+  6. `assertAll` / `assertEquals` / `assertTrue` or custom `compareNumbers` /
+     `assertDatesEqual` next to a response or DB row.
+  7. Helpers that extract a response value for later comparison.
+  8. `assertAll` anywhere, including with lambdas `() -> response.should(...)` inside.
+     Use `.shouldSoft(...)` for a group of checks.
+     For a named report step, use `Allure.step("<описание>", () -> ...)` or a step method with `@Step`.
+     Also write standard asserts retained under `MR-29` without `assertAll`, one after another.
+  If the required matcher is absent from doc notes, the agent and framework source `docs` folder, keep the standard JUnit assert (`MR-29`).
+  Add a line to «Входящие». Do not block the substep or ask a question.
+  Do not work around this with custom code (wrapper, custom matcher).
+  If no array matcher exists for array elements against DB rows, loop through the rows.
+  In the loop, make one `.shouldSoft(...)` call with matchers for `[i]` directly inside it, without a list.
+  The self-check is the `MR-48` command at the end of this file.
+- **MR-41 · Do not convert a response to a DTO for checks.**
+  A framework request returns a validatable object. Check it with `.should(...)`:
   ```java
   // нельзя: ответ -> свой объект -> ассерты по полям
   OrderDto order = response.as(OrderDto.class);
@@ -160,57 +156,56 @@ Conflict priority: framework documentation > project code style (checkstyle, map
           .toValidatableJson()
           .should(<matcher поля status>, <matcher поля code>);
   ```
-  Что из этого следует:
-  - метод нижнего уровня (тот, что делает запрос к REST, БД, Kafka) возвращает валидируемый
-    объект фрейма, а не DTO, `String`, `Map` или `Response` старой библиотеки;
-  - новые DTO ответа не создаются; ответ не оборачивается в свои классы-результаты;
-  - старый DTO ответа, который нужен был только для ассертов, после перевода проверок на
-    matchers больше никто не использует - он удаляется (в этом юните, если ссылок 0, иначе
-    в `cleanup`);
-  - значение из ответа, которое нужно ДАЛЬШЕ по сценарию (id созданной сущности для
-    следующего запроса), доставай тем способом, который показывает документация для
-    валидируемого объекта, а не через DTO.
-  Что делать с DTO, моделями, Jackson и JAXB - только так, это не вопрос:
+  This means:
+  - A lower-level method (a REST, DB or Kafka request method) returns a framework validatable object, not a DTO, `String`, `Map` or old-library `Response`.
+  - Do not create new response DTOs. Do not wrap the response in custom result classes.
+  - After check conversion to matchers, delete an old response DTO used only for asserts if no caller uses it.
+    Delete it in this migration unit if 0 references remain; otherwise delete it in `cleanup`.
+  - If a response value is needed LATER in the scenario, extract it from the validatable object.
+    An example is the created entity id for the next request.
+    Use the documented method, not a DTO.
+  Apply these decisions for DTOs, models, Jackson and JAXB. Do not ask a question:
 
-  | Что в проекте | Решение (всегда такое, не вопрос) |
+  | Project item | Decision (always; do not ask) |
   |---------------|-----------------------------------|
-  | DTO или модель ответа: ответ разбирают в объект (`.as(X.class)`, `readValue`, `fromJson`, `unmarshal`, `JacksonHelper.parse...`), чтобы потом проверять поля | Удаляется. Ответ запроса уже лежит в валидируемом объекте фрейма - от него вызывается `.should(...)` с matchers по пути к полю. Десериализация для проверок не нужна |
-  | Одно значение из ответа нужно дальше по сценарию (id для следующего запроса, токен) | Достаётся одним вызовом у валидируемого объекта, способом из конспекта. DTO для этого не нужен |
-  | DTO или модель, из которой собирают ТЕЛО запроса или сообщения (в том числе XML-модели JAXB) | Остаётся как данные проекта вместе с аннотациями Jackson и JAXB. Тело передаётся в запрос фрейма так, как показывает конспект |
-  | Одна и та же модель и для тела запроса, и для разбора ответа | Остаётся как модель тела запроса; разбор ответа в неё убирается, проверки - `.should(...)` |
-  | Своя обёртка над Jackson или JAXB (`JacksonHelper`, `XmlUtils`, `JsonUtils`) | Методы разбора ответа удаляются вместе с их вызовами. Методы, которые собирают тела запросов или читают файлы с тестовыми данными, остаются, пока ими пользуются. Класс опустел - удаляется |
-  | В документации нет десериализации JSON/XML в объект, нет получения тела ответа строкой, не упомянуты Jackson или JAXB | Это не пробел документации: во фрейме это не нужно, ответ проверяется через `.should(...)`. Вопрос не задаётся |
-  | Matcher для нужного поля не нашёлся | Стандартный ассерт (`MR-29`) над значением, которое достали у валидируемого объекта (не через DTO), и строка во «Входящие» |
+  | Response DTO or model: parse a response into an object (`.as(X.class)`, `readValue`, `fromJson`, `unmarshal`, `JacksonHelper.parse...`) to check fields | Delete it. The response is already in a framework validatable object. Call `.should(...)` on it with matchers for field paths. Deserialization is not needed for checks. |
+  | One response value is needed later in the scenario (id for the next request, token) | Extract it with one call on the validatable object, using the doc notes method. No DTO is needed. |
+  | DTO or model used to build a request or message BODY (including JAXB XML models) | Keep it as project data with its Jackson and JAXB annotations. Pass the body to the framework request as shown in doc notes. |
+  | The same model is used for the request body and response parsing | Keep it as a request body model. Remove response parsing into it. Use `.should(...)` for checks. |
+  | Custom wrapper for Jackson or JAXB (`JacksonHelper`, `XmlUtils`, `JsonUtils`) | Delete response parsing methods and their calls. Keep methods that build request bodies or read test data files while they are used. Delete an empty class. |
+  | Documentation has no JSON/XML object deserialization, response body as a string, or mention of Jackson or JAXB | This is not a documentation gap. The framework does not need these; check the response with `.should(...)`. Do not ask a question. |
+  | Matcher для нужного поля не нашёлся | Use a standard assert (`MR-29`) on the value extracted from the validatable object, not a DTO. Add a line to «Входящие». |
 
-  **Не заменяй ассерт механически - разбери всю цепочку.** Увидел ассерт или проверку
-  значения, которое достали руками (`dto.getStatus()`, `response.jsonPath().get(...)`,
-  `row.getString(...)`, `record.value()`, свой `checkXxx(dto)`), - не меняй одну строку
-  `assertEquals` на что-то похожее. Пройди от ассерта НАЗАД и ответь на три вопроса:
-  1. Откуда значение? Из ответа REST, строки БД, сообщения Kafka -> это проверка
-     результата обращения, её место - `.should(...)` на валидируемом объекте. Значение
-     посчитано самим тестом (сумма, длина своего списка, флаг) -> проверки фрейма для
-     этого нет, `Assertions` остаётся (`MR-29`).
-  2. Что стоит между обращением и ассертом? Обычно это: метод делает запрос -> превращает
+  **Do not replace an assert mechanically. Examine the whole chain.**
+  If an assert or check uses a manually extracted value (`dto.getStatus()`, `response.jsonPath().get(...)`,
+  `row.getString(...)`, `record.value()`, custom `checkXxx(dto)`), do not replace only the `assertEquals` line with a similar one.
+  Trace BACK from the assert. Answer three questions:
+  1. Where does the value come from? If from a REST response, DB row or Kafka message, it checks the call result.
+     The check belongs on the validatable object with `.should(...)`.
+     If the test calculated it (sum, custom list length, flag), there is no framework check for it.
+     Keep `Assertions` (`MR-29`).
+  2. What is between the call and assert?
+     Обычно это: метод делает запрос -> превращает
      ответ в DTO -> возвращает DTO -> геттер достаёт поле -> check-метод или ассерт
-     сравнивает. Всё, что между «сделал запрос» и «проверил», - лишнее.
-  3. Нужно ли значение ещё кому-то, кроме проверки (id для следующего запроса)? Если да -
-     оно достаётся способом из документации у валидируемого объекта, только это одно
-     значение, без DTO.
-  Потом перепиши цепочку целиком, а не её конец: метод, который делает запрос, возвращает
-  валидируемый объект фрейма; извлечение, маппинг в DTO и check-метод удаляются; проверка
-  пишется через `.should(...)` с matcher на это поле (matcher - из конспекта). После этого
-  проверь `grep -rn "<ИмяDto>" <src>`: ссылок не осталось - удали класс DTO (файл вне
-  юнита - пункт во «Входящие»). Метод, возвращавший DTO, вызывают файлы вне юнита и его
-  нельзя поменять, не сломав их, -> не оставляй половину: запиши во «Входящие», какие
-  файлы держат старую цепочку.
-  Нельзя: оставить DTO и геттер, а `assertEquals(a, dto.getX())` заменить на проверку
-  строки; достать поле в переменную и проверять переменную; завернуть старый check-метод
-  в новый.
-  **DTO ответа не остаётся никогда.** Фрейм на любой запрос возвращает валидируемый объект
-  (REST - `ValidatableResponseWrapper`, тело - `ValidatableJson` или `ValidatableXml`, БД -
-  `ValidatableTable`/`ValidatableRow`, Kafka - запись), и у него всегда есть `.should(...)`.
-  Значит, способ проверить без DTO есть всегда - это не вопрос и не исключение. Типичная
-  старая цепочка и что с ней делать:
+     сравнивает.
+     <!-- STE: not translated, reason: the frequency is not specified more precisely. -->
+     Everything between «сделал запрос» and «проверил» is unnecessary.
+  3. Does another item need the value besides the check (id for the next request)?
+     If yes, extract only that value from the validatable object with the documented method, without a DTO.
+  Then rewrite the whole chain, not only its end.
+  The request method returns the framework validatable object. Delete extraction, DTO mapping and the check method.
+  Write the check with `.should(...)` and a matcher for the field (matcher from doc notes).
+  Then check `grep -rn "<ИмяDto>" <src>`. If no references remain, delete the DTO class.
+  If the file is outside the migration unit, add an item to «Входящие».
+  If outside files call the DTO method and a change would break them, do not leave half the chain.
+  Record the files that retain the old chain in «Входящие».
+  Do not keep the DTO and getter while replacing `assertEquals(a, dto.getX())` with a string check.
+  Do not extract a field into a variable and check that variable. Do not wrap the old check method in a new one.
+  **Never keep a response DTO.** Each framework request returns a validatable object
+  (REST - `ValidatableResponseWrapper`, body - `ValidatableJson` or `ValidatableXml`, DB -
+  `ValidatableTable`/`ValidatableRow`, Kafka - record), and it always has `.should(...)`.
+  A check without a DTO is always possible. This is not a question or exception.
+  A typical old chain and its replacement:
   ```java
   // БЫЛО: запрос -> разбор в DTO -> DTO передаётся дальше -> геттеры -> ассерты
   SdcRequest sdcRequest = mapper.readValue(response.body(), SdcRequest.class);
@@ -219,17 +214,16 @@ Conflict priority: framework documentation > project code style (checkstyle, map
   ValidatableJson sdcRequest = SdcSteps.getSdcRequest(...);  // без DTO
   verifyDebitingRequisites(sdcRequest, idocDebtor);          // внутри sdcRequest.shouldSoft(<matchers по путям debiting.requisites.*>)
   ```
-  - метод, который возвращал DTO ответа, теперь возвращает валидируемый объект;
-  - методы, которые принимали DTO ответа параметром, теперь принимают валидируемый объект
-    (или одно нужное значение - для следующего запроса);
-  - каждое «геттер DTO -> ассерт» становится matcher по пути поля (`debiting.requisites.inn`);
-  - все вызывающие файлы, которые ломаются от смены типа, переводятся в этом же подшаге
-    (механически - добавь в подшаг; много - новый подшаг `usage` сразу следующим);
-  - класс DTO ответа удаляется, когда на него не осталось ссылок.
-  DTO, которым СОБИРАЕТСЯ ТЕЛО ЗАПРОСА, - это данные, он остаётся.
-- **MR-44 · Стиль шагов `flow`: тест - цепочка шагов FlowRunner, логика - в классе-флоу.**
-  Действует, только если в паспорте карты «Стиль шагов: flow». Точные имена классов и
-  методов - из записи `D-common-7` конспекта; схема такая:
+  - The method that returned the response DTO now returns a validatable object.
+  - Methods that accepted a response DTO now accept a validatable object (or one value for the next request).
+  - Each «геттер DTO -> ассерт» becomes a matcher for the field path (`debiting.requisites.inn`).
+  - Convert all caller files that break when the type changes in the same substep.
+    Add mechanical changes to the substep. For many changes, add a new `usage` substep immediately after it.
+  - Delete the response DTO class when no references remain.
+  A DTO that BUILDS THE REQUEST BODY is data. Keep it.
+- **MR-44 · Step style `flow`: a test is a FlowRunner step chain; logic is in the flow class.**
+  This applies only if the map passport says «Стиль шагов: flow».
+  Get exact class and method names from doc notes record `D-common-7`. The structure is:
   ```java
   // тест: только названия шагов и вызовы методов флоу
   FlowRunner.flowRunnerFor(OrderFlow.class)
@@ -247,43 +241,36 @@ Conflict priority: framework documentation > project code style (checkstyle, map
       public void validateResponse() { response.should(<matchers>); }
   }
   ```
-  - старый тест с шагами (`@Step`, `Allure.step`, комментарии «Шаг 1») переписывается в
-    цепочку: один старый шаг - один `.step(...)`, название шага и порядок сохраняются;
-  - в шаге - вызов ОДНОГО метода флоу (ссылка на метод или короткая лямбда с параметрами).
-    Лямбда длиннее 3 строк, условие или цикл в ней - это логика: вынеси в метод флоу;
-  - в стиле `flow` метод-действие флоу может ничего не возвращать и сохранять валидируемый
-    объект в поле, а проверка через `.should(...)` лежит в методе-проверке флоу - это не
-    нарушение `MR-41` и `MR-42`. DTO ответа по-прежнему не создаются;
-  - **флоу собирается из готового.** Сначала смотри, что дают готовые интерфейсы технологий
-    фрейма, подключённые через `implements` (запись `D-common-8`: готовые шаги для БД,
-    REST, запрос из шаблона SQL и так далее), и вызывай их. Свой метод или класс, который
-    делает то же самое (свой «выполнить select», своя загрузка SQL из файла и подстановка
-    параметров), не пиши;
-  - логика, которая нужна нескольким флоу, пишется один раз - в своей подключаемой части
-    (интерфейс или класс шагов из архитектурного плана), и флоу её подключают. Копировать
-    методы из флоу во флоу нельзя;
-  - класс-флоу ведёт один сценарий и может работать с несколькими технологиями - это не
-    нарушение `MR-38`. Один флоу на всё и флоу на каждый тест - нарушение;
-  - какой флоу за что отвечает - в архитектурном плане; новый флоу «по ходу» не заводи,
-    если подходящий есть в плане.
-  Стиль в паспорте `steps` - FlowRunner не вводи, пиши обычные классы шагов.
-- **MR-43 · Запросы и ответы руками не логируются - это делает фрейм.** Фрейм сам пишет в
-  лог каждое обращение и ответ на него: запрос и ответ REST, запрос в БД и результат,
-  отправку и чтение сообщений Kafka и так далее. Поэтому при миграции старое ручное
-  логирование этих вещей НЕ переносится, а удаляется:
-  - вызовы логгера и `System.out.println`, которые печатают URL, метод, заголовки, тело
-    запроса или ответа, код статуса, текст SQL и его результат, сообщение Kafka;
-  - фильтры и настройки логирования старых библиотек (`.log().all()`,
-    `RequestLoggingFilter`, `ResponseLoggingFilter`, `.prettyPrint()`, `.peek()`), свои
-    фильтры и перехватчики, написанные ради логирования;
-  - строки вида «Отправляем запрос...», «Получен ответ...», «Выполняем SQL...» вокруг
-    вызова фрейма.
-  Поле логгера (`Logger log`, `@Slf4j`), которым после этого никто не пользуется, и его
-  импорты - удали. В новом коде такое логирование не добавляй.
-  **Логирование настраивается в одном месте - файл `simplelogger.properties`** в ресурсах
-  тестов (`src/test/resources/`). Фрейм пишет лог через простой логгер SLF4J
-  (`SimpleLogger`), и больше проекту ничего не нужно. Нужно больше или меньше подробностей -
-  меняется уровень в этом файле, а не код. Обычное содержимое файла:
+  - Rewrite an old test with steps (`@Step`, `Allure.step`, comments «Шаг 1») as a chain.
+    Use one `.step(...)` per old step. Keep the step name and order.
+  - Each step calls ONE flow method (method reference or short lambda with parameters).
+    A lambda longer than 3 lines, or a condition or loop in it, is logic. Move it to a flow method.
+  - In `flow` style, a flow action method can return nothing and store the validatable object in a field.
+    A flow check method can contain the `.should(...)` check. This does not violate `MR-41` or `MR-42`.
+    Do not create response DTOs.
+  - **Compose the flow from ready parts.** First examine and call the framework technology interfaces connected with `implements`.
+    Record `D-common-8` describes ready steps for DB, REST, requests from SQL templates and others.
+    Do not write a custom method or class with the same function (custom «выполнить select», SQL file loading and parameter substitution).
+  - Write logic needed by more than one flow once, in a custom attachable part.
+    Use an interface or steps class from the architecture plan.
+    The flows connect that part. Do not copy methods between flows.
+  - A flow class runs one scenario and can use more than one technology. This does not violate `MR-38`.
+    One flow for everything and one flow per test are violations.
+  - The architecture plan defines each flow's responsibility. Do not create a flow «по ходу» if the plan has a suitable flow.
+  If the passport style is `steps`, do not introduce FlowRunner. Write ordinary steps classes.
+- **MR-43 · Do not log requests and responses manually; the framework logs them.**
+  The framework logs each call and its response.
+  These include REST requests and responses, DB queries and results, and Kafka message sends and reads.
+  During migration, delete the old manual logs for these items. Do NOT migrate them:
+  - Logger calls and `System.out.println` that print URL, method, headers, request or response body, or status code.
+    This also applies to calls that print SQL text and result or a Kafka message.
+  - Old-library logging filters and settings (`.log().all()`, `RequestLoggingFilter`, `ResponseLoggingFilter`, `.prettyPrint()`, `.peek()`), custom logging filters and interceptors.
+  - Lines such as «Отправляем запрос...», «Получен ответ...», «Выполняем SQL...» around a framework call.
+  If the logger field (`Logger log`, `@Slf4j`) is unused afterward, delete it and its imports.
+  Do not add such logging in new code.
+  **Configure logging in one place - file `simplelogger.properties`** in test resources (`src/test/resources/`).
+  The framework logs through the SLF4J simple logger (`SimpleLogger`). The project needs no other logger.
+  To change the level of detail, change the level in this file, not code. Typical file content:
   ```
   org.slf4j.simpleLogger.defaultLogLevel=INFO
   org.slf4j.simpleLogger.showShortLogName=true
@@ -293,26 +280,25 @@ Conflict priority: framework documentation > project code style (checkstyle, map
 
   #org.slf4j.simpleLogger.log.ru.sber.at=INFO
   ```
-  Файл обязателен в каждом мигрированном проекте: нет его - создай с этим содержимым (в
-  юните, где это записано в карточке). Последняя строка - закомментированный пример уровня
-  для отдельного пакета. Если в конспекте `doc-notes/common.md` или в проекте-примере файл
-  выглядит иначе - бери оттуда. Уровень для отдельного пакета - строкой `org.slf4j.simpleLogger.log.<пакет>=<уровень>`.
-  Файл читает простой логгер SLF4J, поэтому в сборке обязательны две зависимости с одной
-  версией: `org.slf4j:slf4j-simple` и `org.slf4j:slf4j-api`, версия - `${log.version}`
-  (свойство `<log.version>2.0.16</log.version>` в `<properties>`, если в карточке не сказано
-  другое). Нет их - добавь в том же юните, что и файл.
-  Всё остальное логирование проекта - старое и удаляется (в юнитах, где это записано в
-  карточке): конфигурации `logback.xml`, `logback-test.xml`, `log4j.xml`, `log4j2.xml`,
-  `log4j.properties`, `log4j2.properties`, `logging.properties`; зависимости логгеров и их
-  связок с SLF4J (`logback-classic`, `logback-core`, `log4j-core`, `log4j-api`,
-  `log4j-slf4j-impl`, `log4j-slf4j2-impl`, `slf4j-log4j12`, `slf4j-reload4j`, `jul-to-slf4j`
-  и подобные); свои аппендеры, фильтры и форматтеры логов. Не добавляй в проект ни
-  конфигурацию другого логгера, ни зависимость на него.
-  Если сообщение о ходе сценария осталось - логгер только `org.slf4j.Logger` (или
-  `@Slf4j`), не `org.apache.logging.log4j`, не `java.util.logging`, не `ch.qos.logback`.
-  Что можно оставить: сообщение о том, чего фрейм знать не может, - ход сценария и
-  предметные значения («создан заказ <id>», «ждём смены статуса»). Сомневаешься,
-  дублирует ли строка лог фрейма, - удаляй.
+  The file is required in every migrated project. If absent, create it with this content in the migration unit specified by the card.
+  The last line is a commented example of a level for one package.
+  If the file in `doc-notes/common.md` or the example project differs, use that version.
+  Set a package level with `org.slf4j.simpleLogger.log.<пакет>=<уровень>`.
+  The SLF4J simple logger reads this file. The build requires two dependencies with the same version:
+  `org.slf4j:slf4j-simple` and `org.slf4j:slf4j-api`, version `${log.version}`
+  (property `<log.version>2.0.16</log.version>` in `<properties>`, unless the card specifies otherwise).
+  If absent, add them in the same migration unit as the file.
+  All other project logging is old and must be deleted in the migration units specified by the card:
+  configurations `logback.xml`, `logback-test.xml`, `log4j.xml`, `log4j2.xml`,
+  `log4j.properties`, `log4j2.properties`, `logging.properties`; logger dependencies and SLF4J bridges including
+  (`logback-classic`, `logback-core`, `log4j-core`, `log4j-api`,
+  `log4j-slf4j-impl`, `log4j-slf4j2-impl`, `slf4j-log4j12`, `slf4j-reload4j`, `jul-to-slf4j`);
+  custom appenders, filters and log formatters.
+  Do not add another logger's configuration or dependency to the project.
+  If a scenario progress message remains, use only logger `org.slf4j.Logger` (or `@Slf4j`),
+  not `org.apache.logging.log4j`, `java.util.logging` or `ch.qos.logback`.
+  You can keep messages about items the framework cannot know: scenario progress and domain values («создан заказ <id>», «ждём смены статуса»).
+  If unsure whether a line duplicates the framework log, delete it.
 - **MR-42 · Тест-класс чистый: логика не лежит в тесте «снаружи».** В классе с `@Test` -
   тестовые методы, аннотации, константы тестовых данных и методы подготовки и
   очистки (`@BeforeEach`/`@AfterEach`). Тело теста читается как сценарий: подготовил данные
