@@ -1,77 +1,76 @@
-# Цикл генерации одного G, исправление находок и ревью
+# Cycle for one G, finding fixes and review
 
-Часть скилла `autotest-gen`. Открывай, только когда SKILL.md направил сюда.
+This file is part of the `autotest-gen` skill. Open it only when SKILL.md directs you here.
 
-Скрипт: `python3 .gigacode/skills/autotest-gen/scripts/at_tools.py` (ниже - `at_tools.py`).
+Script: `python3 .gigacode/skills/autotest-gen/scripts/at_tools.py` (called `at_tools.py` below).
 
-## Один G
+## One G
 
-1. Вывод `at_tools.py next <ключ>` после строки «ЗАДАНИЕ для агента pvatf-generator» -
-   это задание. Передай его агенту `pvatf-generator` дословно, ничего не добавляя.
-2. Ответ агента - строка `Статус:`:
+1. The output of `at_tools.py next <ключ>` after «ЗАДАНИЕ для агента pvatf-generator» is the assignment.
+   Pass it to the agent `pvatf-generator` word for word. Do not add anything.
+2. The agent's answer has the line `Статус:`:
 
-| Статус | Что делаешь |
-|--------|-------------|
-| `ok` | `at_tools.py mark <ключ> <G-n> ok`, дальше `next` |
-| `stub` | `at_tools.py mark <ключ> <G-n> stub`; причину из ответа - строкой в раздел 7 плана «Решения и блокеры»: `<G-n>: stub - <причина>`; дальше `next` |
-| `blocked` | раздел «Вопросы документации» ниже, потом то же задание агенту ещё раз |
+| Status | Action |
+|--------|--------|
+| `ok` | Run `at_tools.py mark <ключ> <G-n> ok`, then `next` |
+| `stub` | Run `at_tools.py mark <ключ> <G-n> stub`. Write the reason from the answer in section 7 of the plan «Решения и блокеры»: `<G-n>: stub - <причина>`. Then run `next` |
+| `blocked` | Go to the Documentation questions section below. Then give the agent the same assignment again |
 
-3. Третий `blocked` на тот же G (2 круга документации не помогли) -> `mark <ключ> <G-n> stub`,
-   строка в раздел 7 плана `<G-n>: stub - нет в документации: <вопросы>`.
+3. If the same G has a third `blocked` result, the 2 documentation rounds did not help.
+   Run `mark <ключ> <G-n> stub`. Write `<G-n>: stub - нет в документации: <вопросы>` as a line in section 7 of the plan.
 
-## Вопросы документации (статус blocked)
+## Documentation questions (status blocked)
 
-1. Вопросы - из строки «Нужно из документации» ответа агента, не больше 5.
-2. По каждому сначала конспект:
+1. Take no more than 5 questions from the line «Нужно из документации» in the agent's answer.
+2. For each question, first search the doc notes:
    `python3 .gigacode/skills/autotest-gen/scripts/notes.py find <метка G> <2-4 слова>`.
-   Нашлась запись `найден`, а агент её не увидел -> переходи к п.5.
-3. Остальные - агенту `pvatf-docs` по шаблону `references/autotest-rules.md`, правило 3;
-   метка и раздел - из таблицы того же правила.
-4. Ответ агент пишет в файл сам, в конспект `.gigacode/data/doc-notes/<метка>.md` его
-   переносит `notes.py merge <метка> doc-notes` (порядок - `references/autotest-rules.md`,
-   правило 2). Сам конспект не правишь.
-5. `at_tools.py rules <ключ>` - обновляет `docs-now.md` для агента.
+   If an entry `найден` is found and the agent did not see it, go to point 5.
+3. Pass the other questions to the agent `pvatf-docs` with the template in `references/autotest-rules.md`, rule 3.
+   Take the tag and section from the table in that rule.
+4. The agent writes the answer to a file. `notes.py merge <метка> doc-notes` moves it to the doc notes `.gigacode/data/doc-notes/<метка>.md`.
+   For the order, see `references/autotest-rules.md`, rule 2. Do not edit the doc notes yourself.
+5. Run `at_tools.py rules <ключ>`. It updates `docs-now.md` for the agent.
 
-## Исправление находок check
+## Fix check findings
 
-Строка вывода `check` - одна находка. Правь только файл из строки и только это место.
+One `check` output line is one finding. Edit only the file and the location in that line.
 
-| Находка | Как исправить |
-|---------|---------------|
-| `MR-33` var | явный тип из объявления метода, который вернул значение |
-| `MR-29` assert | matcher из конспекта (`docs-now.md`); matcher нет -> вопрос документации «каким matcher проверить <что>», ответа нет - строка оставляется и уходит в итог |
-| `MR-4` полное имя | `import` в начало файла, в коде - простое имя |
-| `MR-15` адрес или секрет | ключ настроек из конспекта вместо строки |
-| `MR-14` sleep | ожидание фрейма из конспекта |
-| `MR-42` метод в тест-классе | перенеси метод в класс шагов этой технологии, в тесте - вызов |
-| `MR-21` TODO | доделай место по фрагменту или замени на `// STUB <G-n>: <причина>` и строку в раздел 7 плана |
-| `ПОКРЫТИЕ шаг <n>` | шага нет в теле: `at_tools.py mark <ключ> <G шага> todo`, `next`, агент заново (п. «Один G») |
-| `КОМПИЛЯЦИЯ ...` | файл и строка из ошибки: правь, если файл есть во «Файлах шагов» фрагментов или это тест-класс; тест-класс правишь через фрагмент `fragments/G-<n>.md` (блоки imports / fields / body) и `assemble`, сам файл теста не правишь |
+| Finding | Fix |
+|---------|-----|
+| `MR-33` var | Use the explicit type from the declaration of the method that returned the value |
+| `MR-29` assert | Use the matcher from the doc notes (`docs-now.md`). If there is no matcher, ask the documentation question «каким matcher проверить <что>». If there is no answer, keep the line and include it in the final result |
+| `MR-4` full name | Add an `import` at the start of the file. Use the simple name in the code |
+| `MR-15` address or secret | Use the settings key from the doc notes in place of the string |
+| `MR-14` sleep | Use the framework wait from the doc notes |
+| `MR-42` method in test class | Move the method to the step class for this technology. Call it in the test |
+| `MR-21` TODO | Complete the location from the fragment or replace it with `// STUB <G-n>: <причина>`. Write a line in section 7 of the plan |
+| `ПОКРЫТИЕ шаг <n>` | If the step is absent from the body, run `at_tools.py mark <ключ> <G шага> todo`, then `next`. Run the agent again (see «One G») |
+| `КОМПИЛЯЦИЯ ...` | Use the file and line from the error. Edit the file if it is in «Файлах шагов» of the fragments or is the test class. Edit the test class through the fragment `fragments/G-<n>.md` (imports / fields / body blocks) and `assemble`. Do not edit the test file itself |
 
-После правок фрагментов - `at_tools.py assemble <ключ>`, потом `check`.
+After edits to fragments, run `at_tools.py assemble <ключ>`, then `check`.
 
-## Ревью
+## Review
 
-Ревью делает агент `pvatf-reviewer`. Он сверяет код всего теста с тест-кейсом, планом и
-правилами кода. Ревью идёт после чистого `check` (`plan_status: checked`).
+The agent `pvatf-reviewer` does the review. The agent compares the code of the whole test with the test case (TC), plan and code rules.
+The review follows a clean `check` (`plan_status: checked`).
 
-1. Запусти `at_tools.py review <ключ>`.
-   Команда напечатала `РЕВЬЮ: ok` или `РЕВЬЮ НЕ НУЖНО` -> агента не запускай, иди к шагу 7 скилла.
-2. Передай агенту `pvatf-reviewer` текст строки `ПРОМПТ` после двоеточия дословно.
-3. Запусти `at_tools.py review-merge <ключ>`.
+1. Run `at_tools.py review <ключ>`.
+   If the command prints `РЕВЬЮ: ok` or `РЕВЬЮ НЕ НУЖНО`, do not run the agent. Go to step 7 of the skill.
+2. Pass the text after the colon in the `ПРОМПТ` line to the agent `pvatf-reviewer` word for word.
+3. Run `at_tools.py review-merge <ключ>`.
 
-| Результат | Что делаешь |
-|-----------|-------------|
-| `РЕВЬЮ: ok` | Иди к шагу 7 скилла |
-| `НАХОДКИ РЕВЬЮ` | Скрипт вернул в `todo` G, в коде которых находки, и записал находки в их задание (раздел ИСПРАВЬ). Человека не спрашивай. Сделай эти G по шагам 2-3 скилла, потом `assemble`, `check` и снова ревью |
-| `ОТВЕТ НЕ ПРИНЯТ` и `НУЖНО` | Передай агенту ту же строку `ПРОМПТ` ещё 1 раз. Потом повтори пункт 3 |
-| `СТОП:` | Задай вопрос из строки дословно и остановись. Свой ответ не придумывай |
+| Result | Action |
+|--------|--------|
+| `РЕВЬЮ: ok` | Go to step 7 of the skill |
+| `НАХОДКИ РЕВЬЮ` | The script returned each G with code findings to `todo`. It wrote the findings in their assignments (section ИСПРАВЬ). Do not ask the user. Do these G steps by steps 2-3 of the skill. Then run `assemble`, `check` and the review again |
+| `ОТВЕТ НЕ ПРИНЯТ` and `НУЖНО` | Pass the same `ПРОМПТ` line to the agent 1 more time. Then repeat point 3 |
+| `СТОП:` | Ask the question from the line word for word and stop. Do not invent an answer |
 
-Ответ человека на `СТОП`: «принять» -> `at_tools.py review-accept <ключ>`; «исправил сам» ->
-`check`, потом снова пункт 1. Круги ревью считает скрипт: третье ревью подряд с находками -
-`СТОП`.
+If the user's answer to `СТОП` is «принять», run `at_tools.py review-accept <ключ>`.
+If it is «исправил сам», run `check`, then repeat point 1. The script counts review rounds.
+If a third review in a row has findings, the script prints `СТОП`.
 
-- нельзя: исправить находку ревью самому или спросить человека «Исправить находки?» ->
-  нужно: `next <ключ>`, находки уже в задании агента `pvatf-generator`.
-- нельзя: запустить тест (`run`) после `НАХОДКИ РЕВЬЮ` ->
-  нужно: исправить G, `assemble`, `check`, снова ревью; `run` без ревью скрипт не запустит.
+- do not: fix a review finding yourself or ask the user «Исправить находки?» ->
+  do: run `next <ключ>`. The findings are already in the assignment for the agent `pvatf-generator`.
+- do not: run the test (`run`) after `НАХОДКИ РЕВЬЮ` ->
+  do: fix the G steps, run `assemble`, `check`, and review again. The script will not run `run` without a review.

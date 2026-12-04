@@ -1,28 +1,26 @@
-# Общие правила справок технологий
+# Common rules for technology guides
 
-Часть скилла `autotest-gen`. Справку `tech-<группа>.md` читает агент `pvatf-generator`; этот
-файл - для основного чата: что общее у всех справок и как они устроены.
+This file is part of the `autotest-gen` skill. The agent `pvatf-generator` reads the guide `tech-<группа>.md`.
+This file is for the main chat. It describes what the guides have in common and their structure.
 
-1. **Справка - подсказка, а не основание.** Имена классов и методов в справках взяты из
-   примеров набора. В код они попадают, только если есть в конспекте (`D-<tech>-<n>`) или в
-   коде проекта. Нет - агент возвращает `blocked` с вопросами документации.
-2. **Статусы фрагмента** - только `ok`, `stub`, `blocked` (других нет: не `DECLARED_ONLY`,
-   не `PARTIAL`, не `SUCCESS`).
-3. **Проверки** - matchers фрейма в `.should(...)` у объекта, который вернул фрейм.
-   `assertEquals`, `assertThat`, `assertTrue`, `assertNotNull` и AssertJ - запрещены во всех
-   технологиях (правило MR-29). Нет matcher в конспекте - `blocked`, вопрос «каким matcher
-   проверить <что>».
-4. **Константы** - по колонке «Источник» плана, одинаково во всех технологиях: значение
-   `TEST_CLASS_STATIC_FINAL` - поле `private static final`; `PROPERTIES_FILE` - ключ
-   настроек, значение в коде не пишется; `TESTDATA_FILE_REF` - файл в `src/test/resources/`.
-5. **Сервис фрейма** получается один раз в классе шагов (поле или один приватный метод), не
-   в каждом методе (MR-35).
-6. **Нет DTO ответа.** Значение для следующего шага - одна переменная с явным типом,
-   способом из конспекта (MR-41, MR-48).
-7. **Каждый шаг тест-кейса** - комментарий `// Шаг <номер>: <действие>` в теле фрагмента;
-   без него `at_tools.py check` считает шаг не сгенерированным.
+1. **A guide is a hint, not a source.** The class and method names in the guides come from kit examples.
+   Use them in code only if they are in the doc notes (`D-<tech>-<n>`) or the project code.
+   If they are absent, the agent returns `blocked` with documentation questions.
+2. **Fragment statuses** are only `ok`, `stub`, `blocked`. There are no others: not `DECLARED_ONLY`, `PARTIAL`, or `SUCCESS`.
+3. **Checks** use framework matchers in `.should(...)` on the object that the framework returned.
+   `assertEquals`, `assertThat`, `assertTrue`, `assertNotNull` and AssertJ are forbidden for all technologies (rule MR-29).
+   If the doc notes have no matcher, return `blocked`. Ask «каким matcher проверить <что>».
+4. **Constants** follow the «Источник» column of the plan for all technologies:
+   `TEST_CLASS_STATIC_FINAL` is a `private static final` field; `PROPERTIES_FILE` is a settings key, with no value in code;
+   `TESTDATA_FILE_REF` is a file in `src/test/resources/`.
+5. Get the **framework service** once in the step class (a field or one private method).
+   Do not get it in each method (MR-35).
+6. **No response DTO.** Use one variable with an explicit type for the next step's value.
+   Use the method from the doc notes (MR-41, MR-48).
+7. **Each test case (TC) step** has a `// Шаг <номер>: <действие>` comment in the fragment body.
+   Without it, `at_tools.py check` treats the step as not generated.
 
-| Группа плана | Справка | Метки конспекта |
+| Plan group | Guide | Doc notes tags |
 |--------------|---------|-----------------|
 | `integration` | `tech-integration.md` | `rest`, `grpc`, `graphql`, `websocket` |
 | `db` | `tech-db.md` | `db`, `opensearch` |

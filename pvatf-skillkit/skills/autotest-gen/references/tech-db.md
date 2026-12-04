@@ -1,45 +1,46 @@
-# Справка: db (базы данных, DataSource, OpenSearch)
+# Guide: db (databases, DataSource, OpenSearch)
 
-Для агента `pvatf-generator`. Имена ниже - что искать в конспекте; в код - только то, что
-подтверждено записью `D-<tech>-<n>` или кодом проекта.
+For the agent `pvatf-generator`. Search for the names below in the doc notes.
+Use a name in code only if an entry `D-<tech>-<n>` or the project code confirms it.
 
-## Что искать в конспекте
+## What to find in the doc notes
 
-| Что нужно | Имена из примеров набора |
-|-----------|--------------------------|
-| сервис | `DatabaseService`, `getService(DatabaseService.class)` |
-| клиент базы | `databaseService.dataBaseClient("<имя базы из настроек>")` |
-| запрос | `.executeSelect("""<SQL>""")`, `.executeUpdate("""<SQL>""")` |
-| проверки | `.should(tableHaveSize(<n>))`, `.firstRow().should(haveCellValue("<колонка>", TextConditions.equalToText("<значение>")))`, `haveNonNullCellValue`, `haveColumn` |
-| условия | `TextConditions`, `NumberConditions`, `BooleanConditions` |
+| Item | Names from kit examples |
+|------|-------------------------|
+| service | `DatabaseService`, `getService(DatabaseService.class)` |
+| database client | `databaseService.dataBaseClient("<имя базы из настроек>")` |
+| query | `.executeSelect("""<SQL>""")`, `.executeUpdate("""<SQL>""")` |
+| checks | `.should(tableHaveSize(<n>))`, `.firstRow().should(haveCellValue("<колонка>", TextConditions.equalToText("<значение>")))`, `haveNonNullCellValue`, `haveColumn` |
+| conditions | `TextConditions`, `NumberConditions`, `BooleanConditions` |
 | OpenSearch | `OpenSearchService`, `getOpenSearchClient("<кластер>")`, `JsonMatchers` |
 
-## Как писать
+## How to write
 
-1. SQL - текстовый блок `"""..."""`, константа `QUERY_*` из плана. Колонки перечислены явно:
-   `SELECT id, status, price FROM orders WHERE id = ?`. `SELECT *` - нельзя.
-2. Значения в запрос - только параметрами `?` способом из конспекта. Конкатенация,
-   `String.format`, `formatted` - нельзя.
-3. Несколько проверок одной таблицы - один запрос и цепочка `.should(...).firstRow().should(...)`,
-   а не несколько одинаковых SELECT.
-4. Выбор matcher по ожидаемому результату:
-   | В ожидаемом результате | Matcher |
-   |------------------------|---------|
-   | «поле X = Y», «сохраняется значение» | значение колонки (`haveCellValue` + условие) |
+1. Use a text block `"""..."""` for SQL and the `QUERY_*` constant from the plan. List columns explicitly:
+   `SELECT id, status, price FROM orders WHERE id = ?`. Do not use `SELECT *`.
+2. Use only `?` parameters for query values. Use the method from the doc notes.
+   Do not use concatenation, `String.format` or `formatted`.
+3. For multiple checks of one table, use one query and a `.should(...).firstRow().should(...)` chain.
+   Do not use multiple identical SELECT queries.
+4. Select a matcher for the expected result:
+   | Expected result | Matcher |
+   |-----------------|---------|
+   | «поле X = Y», «сохраняется значение» | column value (`haveCellValue` + condition) |
    | «поле не пустое», «заполнено» | `haveNonNullCellValue` |
-   | «есть колонка X» дословно | `haveColumn` |
+   | «есть колонка X» word for word | `haveColumn` |
    | «найдено N записей», «обновлена 1 строка» | `tableHaveSize(N)` |
-5. Имя базы (`dataBaseClient("...")`) - имя подключения из настроек проекта; адрес и логин в
-   код не пишутся.
-6. Ожидание появления записи (асинхронно) - механизм ожидания из конспекта, не `Thread.sleep`.
+5. The database name (`dataBaseClient("...")`) is the connection name from the project settings.
+   Do not write the address or login in code.
+6. To wait for an asynchronous record, use the wait mechanism from the doc notes. Do not use `Thread.sleep`.
 
-## Нельзя -> нужно
+## Do not -> do
 
-- Нельзя: `List<Map<String,Object>> rows = ...getResult(); assertEquals(1, rows.size());`.
-  Нужно: `.executeSelect(QUERY_SELECT).should(tableHaveSize(1))`.
-- Нельзя: класс `OrderDto` для строки результата. Нужно: matchers по колонкам.
+- do not: `List<Map<String,Object>> rows = ...getResult(); assertEquals(1, rows.size());` ->
+  do: `.executeSelect(QUERY_SELECT).should(tableHaveSize(1))`.
+- do not: use the `OrderDto` class for a result row ->
+  do: use matchers for columns.
 
-## Пример фрагмента (имена - условные, проверь по конспекту)
+## Fragment example (names are illustrative, check the doc notes)
 
 ```java
 // Шаг 4: Проверить запись в таблице orders
