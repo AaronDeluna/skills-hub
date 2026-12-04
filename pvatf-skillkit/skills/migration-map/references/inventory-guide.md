@@ -1,17 +1,17 @@
-# Как провести инвентаризацию проекта (и не съесть контекст)
+# How to inventory a project (and preserve context)
 
-Прочитай перед Этапом 2. Главная идея: **считать и искать командами, а не читать файлы**.
-Вывод каждой команды сразу сворачивай в короткую запись в `inventory/<модуль>.md`. Длинный
-вывод ограничивай через `| head -<n>`.
+Read this before Stage 2. **Count and search with commands. Do not read files.**
+Summarize each command output immediately in a short entry in `inventory/<модуль>.md`.
+Limit long output with `| head -<n>`.
 
-Чего НЕ делать:
-- не открывай подряд все классы «чтобы понять проект»;
-- не читай `target/`, `build/`, `.gradle/`, `.idea/`, `node_modules/`, `*.jar`, `*.class`;
-- не смотри в `~/.m2` и кэши - API фрейма берётся только из документации MCP.
+Do NOT do these actions:
+- do not open all classes in sequence to understand the project;
+- do not read `target/`, `build/`, `.gradle/`, `.idea/`, `node_modules/`, `*.jar`, `*.class`;
+- do not look in `~/.m2` or caches. Use only MCP documentation for the framework API.
 
-Во всех командах `<SRC>` - корень исходников модуля (например `module-a/src`).
+In all commands, `<SRC>` is the module source root (for example, `module-a/src`).
 
-## 1. Паспорт
+## 1. Passport
 
 ```
 ls                                                  # что в корне
@@ -22,85 +22,84 @@ git log --oneline -15                               # конвенция ком�
 ls checkstyle.xml config/checkstyle .editorconfig 2>/dev/null
 ```
 
-Модули: Maven - `grep -n "<module>" pom.xml`; Gradle - `grep -n "include" settings.gradle*`.
+Modules: Maven - `grep -n "<module>" pom.xml`; Gradle - `grep -n "include" settings.gradle*`.
 
-Тест-фреймворк - по импортам, а не по зависимостям:
+Identify the test framework from imports, not dependencies:
 ```
 grep -rhoE "import org\.(junit\.jupiter\.api|junit|testng\.annotations)\.Test" --include=*.java --include=*.kt . | sort | uniq -c
 ```
 
-Раннер: предпочитай wrapper (`./mvnw` / `./gradlew`). Проверь, что он запускается
-(`<RUN> -v` / `<RUN> --version`). Команды для паспорта:
+Runner: prefer the wrapper (`./mvnw` / `./gradlew`). Check that it starts (`<RUN> -v` / `<RUN> --version`).
+Commands for the passport:
 ```
 <RUN> -q -DskipTests compile test-compile      # Maven
 <RUN> compileJava compileTestJava              # Gradle
 ```
-Можно ли запускать тесты локально - не выясняй запуском всего проекта. Посмотри README/CI
-(`Jenkinsfile`, `.gitlab-ci.yml`) и спроси пользователя, если неясно. Запиши в паспорт как есть.
+Do not run the whole project to find out whether tests can run locally. Read README/CI (`Jenkinsfile`, `.gitlab-ci.yml`).
+If this is unclear, ask the user. Write the result in the passport as it is.
 
-## 2. Инвентаризация одного модуля
+## 2. Inventory one module
 
-Делай по одному модулю. После каждого - сразу пиши `inventory/<модуль>.md`.
+Do one module at a time. After each module, immediately write `inventory/<модуль>.md`.
 
-Размер:
+Size:
 ```
 find <SRC> -name "*.java" -o -name "*.kt" | wc -l
 find <SRC> \( -name "*.java" -o -name "*.kt" \) -exec cat {} + | wc -l
 ```
 
-Топ импортов по пакетам (первые 3 сегмента) - главный вход для матрицы `G`:
+Top imports by package (first 3 segments) - the primary input for the `G` matrix:
 ```
 grep -rhoE "^import (static )?[a-zA-Z0-9_]+\.[a-zA-Z0-9_]+\.[a-zA-Z0-9_]+" --include=*.java --include=*.kt <SRC> | sed -E "s/^import (static )?//" | sort | uniq -c | sort -rn | head -60
 ```
 
-Для каждого не-JDK пакета из топа - сколько файлов его используют:
+For each non-JDK package in the top list, count the files that use it:
 ```
 grep -rlE "^import (static )?<пакет>\." --include=*.java --include=*.kt <SRC> | wc -l
 ```
 
-Базовые классы и интерфейсы (от чего наследуются):
+Base classes and interfaces (inheritance):
 ```
 grep -rhoE "(extends|implements) [A-Z][A-Za-z0-9_<>, ]+" --include=*.java <SRC> | sort | uniq -c | sort -rn | head -40
 ```
 
-Аннотации (какие и сколько):
+Annotations (names and counts):
 ```
 grep -rhoE "^\s*@[A-Z][A-Za-z0-9_]+" --include=*.java --include=*.kt <SRC> | sed -E "s/^\s+//" | sort | uniq -c | sort -rn | head -40
 ```
 
-Сколько тестов:
+Test count:
 ```
 grep -rE "^\s*@Test\b" --include=*.java --include=*.kt <SRC> | wc -l
 ```
 
-Большие файлы (кандидаты в отдельные юниты и в проблемы архитектуры):
+Large files (candidates for separate units and architecture problems):
 ```
 find <SRC> \( -name "*.java" -o -name "*.kt" \) -exec wc -l {} + | sort -rn | head -20
 ```
 
-Структура пакетов (только каталоги, 4 уровня):
+Package structure (directories only, 4 levels):
 ```
 find <SRC> -type d -maxdepth 8 | head -80
 ```
 
-Конфиги и ресурсы:
+Configs and resources:
 ```
 find <SRC> -path "*resources*" -type f | head -60
 ```
 
-Что уже на PVATF (пакет фрейма - `ru.sber.qa`, под ним `io.perfeccionista.framework`):
+What already uses the framework (PVATF) (framework package `ru.sber.qa`, with `io.perfeccionista.framework` under it):
 ```
 grep -rlE "^import (static )?(ru\.sber\.qa|io\.perfeccionista)\." --include=*.java --include=*.kt <SRC> | wc -l
 ```
-Импорт этих пакетов - это использование фрейма. Правильно ли оно - сверяй с документацией.
+Imports of these packages indicate use of the framework. Compare the use with the documentation to check it.
 
-## 3. Образцы
+## 3. Samples
 
-На каждый шаблон использования (строка будущей матрицы `G`) открой 1-3 файла-образца: самый
-типичный, по возможности небольшой. Читай столько, сколько нужно, чтобы описать шаблон в
-одной строке матрицы. Путь к образцу запиши в колонку «Образец в проекте».
+For each usage pattern (a row of the future `G` matrix), open 1-3 sample files. Select the most typical, small files where possible.
+Read enough to describe the pattern in one matrix row. Write the sample path in the «Образец в проекте» column.
 
-## 4. Формат inventory/<модуль>.md
+## 4. Format of inventory/<модуль>.md
 
 ```markdown
 # Инвентаризация: <модуль>
@@ -127,22 +126,21 @@ grep -rlE "^import (static )?(ru\.sber\.qa|io\.perfeccionista)\." --include=*.ja
 - <что бросилось в глаза: самописные обёртки, дубли, странности>
 ```
 
-## 5. Архитектура (для Этапа 4)
+## 5. Architecture (for Stage 4)
 
-Целевую архитектуру бери из документации (запись `D-common-3` в `doc-notes/common.md`; не хватает - через сабагента документации).
-Сначала прочитай её, выпиши слои и правила в 5-10 строк в заметки, потом проверяй проект.
-Что обычно проверять (каждое - командой, с числом и 1-2 примерами):
+Use the target architecture from the documentation (entry `D-common-3` in `doc-notes/common.md`). If it is incomplete, use the documentation agent.
+First read it. Write the layers and rules in 5-10 lines in the notes. Then check the project.
+Check these items with commands. Give a count and 1-2 examples for each:
 
-| Что проверять | Как искать |
-|---------------|-----------|
-| Тесты напрямую работают с низким уровнем (драйвер, HTTP-клиент, SQL), минуя слой, который велит документация | `grep -rl` по импортам низкого уровня внутри каталога тестов |
-| Самописные обёртки над тем, что фрейм уже даёт | классы `*Utils`, `*Helper`, `*Wrapper`, `Base*` - сверить с документацией |
-| Классы-гиганты | список больших файлов (> 500 строк) |
-| Дублирование (один и тот же код в нескольких модулях) | одинаковые имена классов: `find . -name "*.java" -exec basename {} \; \| sort \| uniq -d` |
-| Хардкод (адреса, логины, таймауты в коде) | `grep -rnE "https?://\|Thread\.sleep\|password" --include=*.java <SRC> \| head -30` |
-| Общее изменяемое статическое состояние | `grep -rnE "static [^f(]*=" --include=*.java <SRC> \| grep -v final \| head -30` |
-| Код лежит не в том слое/пакете, что велит документация | структура пакетов против структуры из документации |
-| Свой код в пакете фрейма | `grep -rlE "^package ru\.sber\.qa" --include=*.java <SRC>` |
+| What to check | How to search |
+|---------------|---------------|
+| Tests use low-level components (driver, HTTP client, SQL) directly and bypass the layer required by the documentation | `grep -rl` for low-level imports in the test directory |
+| Custom wrappers for capabilities that the framework already provides | Compare `*Utils`, `*Helper`, `*Wrapper`, `Base*` classes with the documentation |
+| Giant classes | List of large files (> 500 lines) |
+| Duplication (the same code in multiple modules) | Identical class names: `find . -name "*.java" -exec basename {} \; \| sort \| uniq -d` |
+| Hardcoded values (addresses, logins, timeouts in code) | `grep -rnE "https?://\|Thread\.sleep\|password" --include=*.java <SRC> \| head -30` |
+| Shared mutable static state | `grep -rnE "static [^f(]*=" --include=*.java <SRC> \| grep -v final \| head -30` |
+| Code is in a layer or package that the documentation does not specify | Compare package structure with the documentation structure |
+| Custom code in the framework package | `grep -rlE "^package ru\.sber\.qa" --include=*.java <SRC>` |
 
-Нашёл проблему, но в документации нет правила про неё - это не твоё решение: основание
-`нет в доке - на решение человека`, вопрос в раздел 6 карты.
+If you find a problem with no rule in the documentation, do not make the decision. Use the basis `нет в доке - на решение человека`. Put a question in section 6 of the map.

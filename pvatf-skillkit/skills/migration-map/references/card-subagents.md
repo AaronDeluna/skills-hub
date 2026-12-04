@@ -20,65 +20,58 @@ Write `сабагент не запустился: <ошибка>` in the migrat
 
 ---
 
-## 5.1 Разбор технологии - скриптом
+## 5.1 Technology analysis - script
 
-Разбор - это факты о коде, на которых стоит вся карточка: кто обращается к технологии, как,
-какие действия делает, сколько в нём проверок какого вида. Всё это считает скрипт: он сам
-читает файлы проекта и пишет `inventory/analysis-<tech>.md` по шаблону. Файлы проекта для
-разбора ты не открываешь и сабагента разбора не запускаешь.
+The analysis contains the code facts for the whole card: technology consumers, their actions, and counts of each check type.
+The script reads the project files and writes `inventory/analysis-<tech>.md` from the template.
+Do not open the project files for the analysis. Do not start an analysis agent.
 
-Что подставить:
-- `--old` - старая библиотека технологии: пакеты из строк `G` карты (`io\.restassured`);
-- `--core` - классы старого ядра технологии: имена из строк `L` карты, через `|`;
-- `--frame` - обращения к сервису фрейма в обход шагов (имена из конспекта
-  `doc-notes/<tech>.md`, как фрейм получает клиент технологии); нет - не передавай;
-- `--steps` - классы шагов этой технологии из архитектурного плана (их не считать потребителями);
-- `--other` - импорты других технологий `migrate` из паспорта: `метка=regex;метка=regex`;
-- в конце - каталоги исходников из паспорта.
+Use these values:
+- `--old` - the old technology library: packages from the `G` rows of the map (`io\.restassured`);
+- `--core` - the old technology core classes: names from the `L` rows of the map, separated by `|`;
+- `--frame` - calls to the framework service that bypass steps (names from the doc notes
+  `doc-notes/<tech>.md`, which show how the framework gets the technology client); omit this option if there are none;
+- `--steps` - step classes for this technology from the architecture plan (do not count these as consumers);
+- `--other` - imports of other `migrate` technologies from the passport: `метка=regex;метка=regex`;
+- at the end - source directories from the passport.
 
-Команда (таймаут 120 секунд):
+Command (timeout 120 seconds):
 ```
 python3 .gigacode/skills/migration-map/scripts/analyze.py <tech> --old "<regex>" --core "<Класс|Класс>" --frame "<regex>" --steps "<Класс|Класс>" --other "<метка=regex;...>" <каталоги>
 ```
-Пример для `db`:
+Example for `db`:
 ```
 python3 .gigacode/skills/migration-map/scripts/analyze.py db --old "java\.sql|org\.postgresql" --core "DbConnectionPool|BaseDao|PaymentDao" --steps "DbSteps" --other "rest=io\.restassured;kafka=org\.apache\.kafka" src/test/java
 ```
-- `ОК: ... · потребителей <n> ...` -> разбор записан, дальше 5.2. Файл разбора целиком в
-  чат не читаешь: составитель и проверяющий читают его сами.
-- `НИЧЕГО: ...` (код 1) -> `--old` / `--core` не совпали с кодом: сверь их со строками `G` и `L`
-  и запусти снова. Второй раз `НИЧЕГО` -> запись в журнал карты, технология без юнита `tech`,
-  вопрос во «Входящие».
-- В разделе «Не удалось» есть классы старого ядра, которых не нашлось -> проверь имя в строке
-  `L` (`find . -name "<Класс>.java"`), исправь `--core`, запусти снова.
+- `ОК: ... · потребителей <n> ...` -> the script wrote the analysis. Continue to 5.2.
+  Do not read the whole analysis file into the chat. The author and reviewer read it themselves.
+- `НИЧЕГО: ...` (code 1) -> `--old` / `--core` did not match the code. Compare them with the `G` and `L` rows. Run the script again.
+  If it returns `НИЧЕГО` a second time, write to the map log. The technology has no `tech` unit. Put a question in «Входящие».
+- If «Не удалось» contains old core classes that the script did not find, check the name in the `L` row (`find . -name "<Класс>.java"`). Correct `--core`. Run the script again.
 
-Потребитель с другой технологией `migrate`, которая идёт позже по порядку (колонка «Другие
-технологии»), -> файл откладывается (Этап 5, «Файлы на несколько технологий»): в разборе
-остаётся, в карточку составитель его не возьмёт.
+If a consumer uses another `migrate` technology that comes later (column «Другие технологии»), defer the file (Stage 5, «Файлы на несколько технологий»).
+The file stays in the analysis. The author does not include it in the card.
 
 ---
 
-## 5.2 Сабагент «составитель карточки»
+## 5.2 Card author agent
 
-Пишет ОДИН файл - карточку юнита `tech` - строго по шаблону и только из переданных
-файлов. Это единственный сабагент карты, которому можно писать файл. Код проекта он не
-трогает.
+The agent writes ONE file: the `tech` unit card. The agent follows the template and uses only the supplied files.
+This is the only map agent that can write a file. The agent does not change project code.
 
-**Сначала заготовка - скриптом** (таймаут 60 секунд):
+**First create the draft with the script** (timeout 60 seconds):
 ```
 python3 .gigacode/skills/migration-map/scripts/card.py new M-<nnn> <tech> --depends <M-nnn,M-nnn> --core-mode <new|in-place>
 ```
-Скрипт пишет `units/M-<nnn>.md`: шапку, `covers` (строки `G` и `L` технологии), «Данные
-подключения» из `CONNECTIONS.md`, команды поиска и таблицу потребителей из разбора, подшаг
-`S-01`. `ОК: заготовка ...` -> запускай составителя: он заполняет оставшиеся `<...>` и пишет
-подшаги. `ОШИБКА: ...` -> сделай то, что в ней сказано (нет разбора - 5.1; нет таблицы
-«Перенос в фрейм» - Этап 3 для этой технологии), и запусти снова.
+The script writes `units/M-<nnn>.md`: the header, `covers` (technology `G` and `L` rows), «Данные подключения» from `CONNECTIONS.md`, search commands, the consumer table from the analysis, and substep `S-01`.
+If the script prints `ОК: заготовка ...`, start the author. The author fills the remaining `<...>` fields and writes the substeps.
+If the script prints `ОШИБКА: ...`, follow its instructions. If there is no analysis, do 5.1. If there is no «Перенос в фрейм» table, do Stage 3 for this technology. Run the script again.
 
-Что подставить:
-- номер юнита, `depends_on`, `core_mode`, стиль шагов, `scope` - из карты;
-- пути к файлам-источникам (он читает их сам).
+Use these values:
+- unit number, `depends_on`, `core_mode`, step style, `scope` - from the map;
+- paths to source files (the agent reads them).
 
-**Промпт (копируй дословно, подставь `<...>`):**
+**Prompt (copy exactly, replace `<...>`):**
 ```
 Ты пишешь карточку юнита миграции одной технологии на фрейм PVATF. Меняешь ОДИН файл:
 <абсолютный путь>/.gigacode/data/migration/units/M-<nnn>.md. В нём уже лежит заготовка:
@@ -121,31 +114,30 @@ python3 .gigacode/skills/migration-map/scripts/card.py new M-<nnn> <tech> --depe
 - Чего не хватило в источниках: <что и где; нет - "нет">
 ```
 
-Сабагент не умеет писать файлы -> добавь в конец промпта «Файл не пиши, верни текст
-карточки целиком», и сохрани ответ в файл сам, слово в слово, ничего не меняя.
+If the agent cannot write files, add «Файл не пиши, верни текст карточки целиком» to the end of the prompt.
+Save the whole answer to the file yourself, word for word. Do not change it.
 
 ---
 
-## 5.3 Механическая проверка - скрипт
+## 5.3 Mechanical check - script
 
 ```
 python3 .gigacode/skills/migration-map/scripts/card.py M-<nnn>
 ```
 
-Скрипт проверяет: незаполненные поля шаблона `<...>`, файлы «нет в проекте» (кроме тех,
-что создаёт юнит выше или подшаг выше), поля каждого подшага, пустые слова, лимиты файлов, «Правила подшага»,
-команду `MR-48` в чекпоинтах `usage`, покрытие потребителей (каждый ровно в одном
-`usage`), «Критерии по файлам» в каждом `usage`, строки `L` технологии, ссылки
-`D-<tech>-n` на существующие записи конспекта, «создал - подключи», число строк файлов.
-`находок 0` -> к 5.4. Есть находки -> копишь их для 5.5.
+The script checks unfilled template fields `<...>` and files «нет в проекте», except files created by an earlier unit or substep.
+It checks each substep's fields, empty words, file limits, «Правила подшага», and the `MR-48` command in `usage` checkpoints.
+It checks consumer coverage (each consumer in exactly one `usage`) and «Критерии по файлам» in each `usage`.
+It checks technology `L` rows, `D-<tech>-n` links to existing doc notes entries, «создал - подключи», and file line counts.
+If the script prints `находок 0`, go to 5.4. If there are findings, collect them for 5.5.
 
 ---
 
-## 5.4 Сабагент «проверяющий карточки»
+## 5.4 Card reviewer agent
 
-Сверяет смысл: то, что скрипт не видит.
+The agent checks meaning that the script cannot check.
 
-**Промпт (копируй дословно, подставь `<...>`):**
+**Prompt (copy exactly, replace `<...>`):**
 ```
 Ты проверяешь карточку юнита миграции на фрейм PVATF. Только читаешь и находишь
 нарушения: ничего не меняй. Свои правила не придумывай, вкусовые замечания не пиши.
@@ -184,14 +176,9 @@ python3 .gigacode/skills/migration-map/scripts/card.py M-<nnn>
 
 ---
 
-## 5.5 Исправление
+## 5.5 Correction
 
-1. Собери находки скрипта (5.3) и проверяющего (5.4) в один список.
-2. Находок нет -> карточка принята, дальше - строка в разделе 4 карты (Этап 5, «Для
-   каждого юнита»).
-3. Находки есть -> запусти составителя ещё раз: тот же промпт плюс в конце «Карточка уже
-   есть. Исправь в ней ТОЛЬКО эти находки, остальное не трогай:» и список. Потом снова 5.3
-   и 5.4.
-4. Больше двух кругов исправления не бывает. После второго круга находки остались ->
-   исправь их сам (обычно это 1-2 строки), запусти 5.3 ещё раз и запиши в журнал карты:
-   `M-<nnn>: карточка дописана вручную, находки: <коротко>`.
+1. Collect the script findings (5.3) and reviewer findings (5.4) in one list.
+2. If there are no findings, accept the card. Then add a row to section 4 of the map (Stage 5, «Для каждого юнита»).
+3. If there are findings, start the author again. Use the same prompt and add «Карточка уже есть. Исправь в ней ТОЛЬКО эти находки, остальное не трогай:» and the list at the end. Then repeat 5.3 and 5.4.
+4. Do not do more than two correction rounds. If findings remain after the second round, correct them yourself (usually 1-2 lines). Run 5.3 again. Write `M-<nnn>: карточка дописана вручную, находки: <коротко>` in the map log.

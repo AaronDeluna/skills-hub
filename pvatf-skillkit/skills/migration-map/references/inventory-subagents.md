@@ -1,27 +1,27 @@
-# Сабагенты Этапа 2: инвентаризация модулей и технологии проекта (для migration-map)
+# Stage 2 agents: module inventory and project technologies (for migration-map)
 
-Часть скилла `migration-map`. Открывай на Этапе 2, когда запускаешь этих сабагентов.
-Общий список сабагентов карты - `references/subagents.md`.
+This file is part of the `migration-map` skill. Open it in Stage 2 when you start these agents.
+For the full list of map agents, see `references/subagents.md`.
 
-# 1. Сабагент инвентаризации модулей
+# 1. Module inventory agent
 
-## Обязательное требование
+## Mandatory requirement
 
-Подсчёты по исходникам модулей (Этап 2, п.2) выполняются **только через сабагентов**. Вывод
-grep по большому модулю огромный - к тебе он попадать не должен, тебе нужен только свёрнутый
-результат. Единственное исключение - инструмент сабагентов физически отсутствует: тогда
-считай сам по `references/inventory-guide.md`, по одному модулю, и запиши это в журнал карты.
+Only agents perform the counts of module sources (Stage 2, item 2).
+The grep output for a large module is very large. Do not receive it; use only the summarized result.
+The only exception is when the agent tool is unavailable. In that case, count yourself with `references/inventory-guide.md`.
+Count one module at a time. Record this in the map log.
 
-## Сколько сабагентов
+## Number of agents
 
 ```
 число сабагентов = min(3, число модулей)
 ```
 
-Раздели модули между ними как можно ровнее, без пересечений, чтобы вместе покрыть ВСЕ модули.
-Один модуль в проекте - один сабагент.
+Divide the modules as evenly as possible between the agents, without overlap. Cover ALL modules.
+If the project has one module, use one agent.
 
-## Промпт (копируй дословно, подставь <...>)
+## Prompt (copy exactly, replace <...>)
 
 ```
 Ты делаешь инвентаризацию исходников для СПИСКА модулей одного проекта. Только считаешь и
@@ -74,21 +74,20 @@ grep по большому модулю огромный - к тебе он по
 - <номер команды: ошибка>   (если все выполнились - напиши: нет)
 ```
 
-## Что делать с результатами
+## Process the results
 
-1. Каждый шаблон запиши как есть в `.gigacode/data/migration/inventory/<модуль>.md`.
-2. **Ворота:** шаблон должен быть на КАЖДЫЙ модуль из паспорта. Не хватает - дозапусти
-   сабагента на недостающие модули.
-3. Файлы-образцы для матрицы (Этап 3) выбираешь и читаешь ты сам - не больше 3 на шаблон.
+1. Write each template as is to `.gigacode/data/migration/inventory/<модуль>.md`.
+2. **Gate:** there must be a template for EACH module in the passport. If any are missing, start an agent for the missing modules.
+3. Select and read the sample files for the matrix (Stage 3) yourself. Use no more than 3 per pattern.
 
-# 2. Сабагент технологий проекта
+# 2. Project technologies agent
 
-## Когда запускать
+## When to start
 
-Этап 2, п.0, **только если пользователь сам не назвал технологии**. Назвал - сабагент не
-нужен, бери список пользователя. Сабагент один, запускается один раз на весь проект.
+Start the agent in Stage 2, item 0, **only if the user did not name the technologies**.
+If the user named them, use the user's list. Start one agent once for the whole project.
 
-## Промпт (копируй дословно, подставь <...>)
+## Prompt (copy exactly, replace <...>)
 
 ```
 Ты определяешь, с какими технологиями работает проект автотестов. Только считаешь и ищешь
@@ -152,12 +151,12 @@ grep по большому модулю огромный - к тебе он по
 - <номер команды: ошибка>   (если все выполнились - напиши: нет)
 ```
 
-## Что делать с отчётом
+## Process the report
 
-1. Запиши отчёт как есть в `.gigacode/data/migration/inventory/technologies.md`.
-2. Каждая строка таблицы отчёта -> строка таблицы «Технологии проекта» в паспорте карты
-   (метку сверь с `references/frame-topics.md`, порядок расставь по правилу из Этапа 2).
-3. «Пакеты, которые не удалось отнести» - не выбрасывай: на Этапе 3 каждый такой пакет
-   должен попасть либо в строку `G`, либо в «остаётся как есть».
-4. Отчёт не по шаблону -> запусти сабагента ещё раз с тем же заданием. Только если
-   вызов сабагента вернул ошибку (не «долго» и не «проще самому») -> покажи ошибку в чате, запиши в журнал карты `сабагент не запустился: <ошибка>` - выполни команды промпта сам.
+1. Write the report as is to `.gigacode/data/migration/inventory/technologies.md`.
+2. For each report table row, add a row to the «Технологии проекта» table in the map passport.
+   Compare the label with `references/frame-topics.md`. Set the order by the Stage 2 rule.
+3. Keep «Пакеты, которые не удалось отнести». In Stage 3, each such package must go into a `G` row or «остаётся как есть».
+4. If the report does not follow the template, start the agent again with the same task.
+   Only if the agent call returns an error, show the error in chat. Do not use this fallback because the call is slow or doing it yourself is easier.
+   Write `сабагент не запустился: <ошибка>` in the map log. Run the prompt commands yourself.
