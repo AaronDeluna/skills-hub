@@ -98,248 +98,248 @@ PVATF», «заменить в `BaseApiTest` RestAssured на клиент фр�
 
 
 
-**Фазы и порядок (сверху вниз, так и выполняется). Порядок менять нельзя.**
+**Phases and order (top to bottom, in execution order). Do not change the order.**
 
-Юниты создаются только для технологий с решением `migrate`. Технологии `keep` в фазах 1-2 и
-4 не участвуют (правило карты 4).
+Create migration units only for technologies with the `migrate` decision. Technologies marked `keep` do not participate in phases 1-2 and 4 (map rule 4).
 
-| Фаза | Тип юнита | Что в неё входит |
+| Phase | Migration unit type | Contents |
 |------|-----------|------------------|
-| 1    | `env`     | **Java 17 - самым первым юнитом (`M-001`), если в паспорте версия ниже 17.** Технология `common`. Меняет версию Java на 17 во ВСЕХ местах сборки из паспорта (свойства компилятора, `maven-compiler-plugin`, `sourceCompatibility`/`targetCompatibility`, toolchain, `jvmTarget`) и чинит то, что из-за этого перестало компилироваться. Больше в этом юните ничего не делается: ни зависимостей фрейма, ни кода под фрейм. Версия уже 17+ - юнита нет. Файлы CI (Jenkinsfile, `.gitlab-ci.yml`), где задан JDK, не правь - запиши вопросом человеку. |
-| 1    | `env`     | **Зависимости.** Подключение PVATF и его модулей под КАЖДУЮ технологию `migrate` - зависимости и плагины строго по документации, версии фрейма и perfeccionista - из строки «Версии фрейма» паспорта (`get_pvat_release_notes`); в карточке юнита версии пиши явно. Версия в паспорте с пометкой `(без MCP: ...)` не проверена как самая новая -> в карточке рядом с версией `не подтверждена (без MCP)` и вопрос в раздел 6 карты: «Ставить версию <версия> из <источник> или назовёте другую?». ОДИН юнит на все технологии сразу (мест сборки больше 6 - несколько юнитов, по модулям). Старые зависимости здесь не трогаем. |
-| 2    | `tech`    | **Технологии по очереди, каждая ДО КОНЦА - один юнит `tech` на технологию.** Идём по колонке «Порядок» из паспорта: первой `common` (базовое окружение фрейма), потом `rest`, потом `db` и так далее. Внутри юнита подшаги стоят так: (1) `разбор` - кто и как обращается к технологии; (2) `env` - её конфигурация и окружение; (3) `core` - её новое основание: классы шагов; (4) `usage` - потребители переводятся на классы шагов, проверки - на matchers: сначала шаги и промежуточные классы, потом тесты; (5) `cleanup` - удаление её legacy из таблицы `L`; (6) `review` - ревью кода ЭТОЙ технологии сабагентами и исправление находок. Юнит следующей технологии зависит от юнита предыдущей. |
-| 3    | `arch`    | **Архитектура.** Проблемы `A-<n>` со сроком `после` - маленькими юнитами, по одной проблеме (или её части) на юнит. Сюда же - архитектурные правки кода технологий `keep`. |
-| 4    | `cleanup` | **Финальная зачистка.** Общее legacy, не привязанное к одной технологии (общие старые зависимости, пустые пакеты). |
-| 5    | `markup`  | **Разметка тестов** аннотациями allure-annotations - последним юнитом, когда код уже на фрейме. Только если в паспорте `Разметка: нужна`. Один юнит; тест-классов для аннотаций больше 15 - несколько юнитов, по пакетам. Подробно - «Юнит разметки» ниже. |
+| 1 | `env` | **Java 17 - the first migration unit (`M-001`) if the passport version is below 17.** The technology is `common`. Change the Java version to 17 in ALL build locations from the passport (compiler properties, `maven-compiler-plugin`, `sourceCompatibility`/`targetCompatibility`, toolchain, `jvmTarget`). Fix compilation failures caused by this change. Do nothing else in this migration unit: no framework dependencies or framework code. If the version is already 17+, omit this migration unit. Do not change CI files (Jenkinsfile, `.gitlab-ci.yml`) that specify a JDK. Record a question for the user. |
+| 1 | `env` | **Dependencies.** Connect PVATF and its modules for EACH `migrate` technology. Use dependencies and plugins strictly from the documentation. Use framework and perfeccionista versions from the passport row «Версии фрейма» (`get_pvat_release_notes`). Write explicit versions in the migration unit card. A passport version marked `(без MCP: ...)` is not verified as the latest. Put `не подтверждена (без MCP)` next to the version in the card. Add a question to section 6 of the map: «Ставить версию <версия> из <источник> или назовёте другую?». Use ONE migration unit for all technologies. If there are more than 6 build locations, use multiple migration units by module. Do not change old dependencies here. |
+| 2 | `tech` | **Complete each technology in sequence - one `tech` migration unit per technology.** Follow the «Порядок» column in the passport: `common` first (the framework base environment), then `rest`, then `db`, and so on. Order the substeps in the migration unit: (1) `разбор` - who uses the technology and how; (2) `env` - its configuration and environment; (3) `core` - its new foundation: step classes; (4) `usage` - move consumers to step classes and checks to matchers: steps and intermediate classes first, then tests; (5) `cleanup` - delete its legacy from table `L`; (6) `review` - agents review THIS technology's code and the executor fixes findings. Each technology migration unit depends on the previous technology migration unit. |
+| 3 | `arch` | **Architecture.** Use small migration units for `A-<n>` problems with the deadline `после`. Put one problem or part of it in each migration unit. Include architecture code changes for `keep` technologies here. |
+| 4 | `cleanup` | **Final cleanup.** Include shared legacy that does not belong to one technology (shared old dependencies, empty packages). |
+| 5 | `markup` | **Test markup** with allure-annotations is the last migration unit, when the code uses the framework. Create it only if the passport has `Разметка: нужна`. Use one migration unit. If more than 15 test classes need annotations, use multiple migration units by package. For details, see «Юнит разметки» below. |
 
-Что делает каждый вид подшага внутри юнита технологии (режим `new`, обычная миграция):
-- `core`: создаёт новое основание технологии по `T-<tech>` (см. выше). Старое ядро не
-  трогает.
-- `usage`: переписывает шаги и тесты по `T-<tech>`: шаги обращаются к фрейму через базовый слой
-  технологии (`MR-49`), а не через старое ядро; тесты вызывают шаги и остаются чистыми - в тест-классе только сценарий,
-  без вспомогательных (приватных) методов с запросами, SQL, чтением файлов и маппингом
-  (`MR-42`). Если тесту
-  нужно действие, которого в классах шагов ещё нет, - в этот же подшаг включи файл класса
-  шагов (действие `изменить`) и шаг «добавить метод <имя> в <КлассШагов>». **Идём снизу вверх, уровень за уровнем:** уровень 1 - классы, которые
-  сами вызывают старое ядро (обычно шаги); уровень 2 - классы, которые вызывают уровень 1;
-  и так до тестов. Подшаги уровня N+1 стоят в таблице подшагов после ВСЕХ подшагов уровня N. Пока переписывается нижний уровень, его публичные методы сохраняются, поэтому
-  верхние уровни компилируются. Уровень определи командой: `grep -rl "<ИмяКласса нижнего
-  уровня>" --include=*.java --include=*.kt <src>`. В названии подшага пиши уровень
-  («rest, уровень 1: шаги заказа»). Что ещё делает `usage`: старые ассерты и самописные проверки заменяются на matchers фрейма
-  (правило карты 5). Смысл теста не меняется: те же действия, те же данные, те же проверки.
-  Промежуточный класс шагов, который только пробрасывал вызовы в старое ядро и после
-  переписывания стал пустой прослойкой, не сохраняется - он идёт в `L`.
-- `cleanup`: удаляет всё legacy технологии - старое ядро, обёртки, свои ассерты, старые
-  зависимости и конфиги. После него от старой реализации не остаётся ничего.
-- `review`: создаётся ВСЕГДА, последним в юните технологии (кроме `common`: её классы
-  проверяет `review` первой технологии после неё). Сабагенты проверяют код технологии по
-  правилам `MR` (`var`, полные имена вместо импортов, оставшиеся ассерты, прослойки, логика
-  в тест-классах, длинные методы, дубли), исполнитель исправляет находки. Зачем сразу, а не
-  в конце: следующая технология пишется по образцу предыдущей - ошибку надо поймать до того,
-  как она повторится. Его файлы - всё, что создано или изменено в подшагах `core` и
-  `usage` этого юнита и не удалено. Классы конфигурации фрейма (`common`) входят в
-  `review` первой технологии после `common`. Проверка всего проекта целиком в конце - не
-  юнит карты: её делает скилл `migration-review`, когда все юниты `done`.
+Each substep type in a technology migration unit does this in `new` mode (standard migration):
+- `core`: creates the new technology foundation from `T-<tech>` (see above). It does not change the old core.
+- `usage`: rewrites steps and tests to match `T-<tech>`. Steps call the framework through the technology base layer (`MR-49`), not the old core. Tests call steps and stay clean. A test class contains only the scenario, with no helper (private) methods for requests, SQL, file reads, or mapping (`MR-42`). If a test needs an action that the step classes do not have, include the step class file in this substep (action `изменить`). Add the step «добавить метод <имя> в <КлассШагов>». **Work from the bottom up, one level at a time.** Level 1 contains classes that call the old core themselves (usually steps). Level 2 contains classes that call level 1, and so on up to tests. Put all level N+1 substeps after all level N substeps in the substep table. Keep public methods during the rewrite of the lower level. Thus upper levels compile. Identify the level with `grep -rl "<ИмяКласса нижнего
+  уровня>" --include=*.java --include=*.kt <src>`. Put the level in the substep name («rest, уровень 1: шаги заказа»). The `usage` substep also replaces old assertions and custom checks with framework matchers (map rule 5). The test meaning stays the same: the same actions, data, and checks. Do not keep an intermediate step class that only passed calls to the old core and became an empty layer after the rewrite. Put it in `L`.
+- `cleanup`: deletes all technology legacy: the old core, wrappers, custom assertions, old dependencies, and configurations. No old implementation remains after it.
+- `review`: ALWAYS create it as the last substep in the technology migration unit. The exception is `common`: the `review` of the first technology after it checks its classes. Agents check technology code against `MR` rules (`var`, full names instead of imports, remaining assertions, intermediary layers, logic in test classes, long methods, duplicates). The executor fixes findings. The next technology follows the previous one as an example. Find errors before they recur. Include all files created or changed in this migration unit's `core` and `usage` substeps that are not deleted. Include framework configuration classes (`common`) in the `review` of the first technology after `common`. The final review of the whole project is not a map migration unit. The `migration-review` skill does it when all migration units are `done`.
 
-**Нить технологии: создал - подключи.** Юнит технологии - это одна цепочка, в которой
-каждый подшаг продолжает предыдущий. Сначала выясняем, кто и как обращается к технологии,
-потом создаём классы шагов под эти обращения, потом переводим на них КАЖДОГО, кто
-обращался, потом удаляем старое, потом проверяем.
+**Technology chain: connect what you create.** A technology migration unit is one chain. Each substep continues the previous one. First find who uses the technology and how. Then create step classes for these uses. Then move EACH consumer to them. Then delete the old items. Then review.
 
-**Потребитель технологии** - файл, который обращается к ней САМ, одним из трёх способов:
-старой библиотекой; классом старого ядра; **сервисом фрейма напрямую, в обход слоя шагов**
-(проект уже частично на фрейме: вызов сервиса фрейма и сборка запроса стоят прямо в тесте
-или повторяются в разных классах шагов). Третий способ не находится по старым импортам -
-ищи его отдельно, по именам обращения к сервису фрейма из конспекта технологии:
+A **technology consumer** is a file that uses the technology itself in one of three ways: through the old library; through an old core class; or **directly through a framework service, bypassing the step layer**. In the third case, the project already partly uses the framework. A test directly calls a framework service and builds a request, or multiple step classes repeat this logic. Old imports do not reveal the third case. Search for it separately with framework service call names from the technology doc notes:
 ```
 grep -rlE "<старые пакеты технологии>|<классы старого ядра>" --include=*.java --include=*.kt <src>
 grep -rlE "<обращение к сервису фрейма из D-<tech>-n>" --include=*.java --include=*.kt <src>
 ```
-Из второго списка убери сами классы шагов из плана. Остальные - потребители: одинаковая
-логика в них повторяется, её место - класс шагов. Обе команды и список потребителей с их
-действиями запиши в раздел «Разбор технологии» карточки.
+Remove the step classes from the plan from the second list. The other files are consumers. They repeat the same logic, which belongs in a step class. Record both commands and the consumer list with their actions in «Разбор технологии» in the card.
 
-Правила нити (проверь по каждой технологии `migrate`, прежде чем писать карточку):
-1. **Класс не создаётся впрок.** Подшаг `core` создаёт класс шагов, только если у класса
-   есть потребители. Методы класса - это действия, которые потребители делают сейчас сами.
-   Потребителей нет -> класса нет ни в плане, ни в карточке.
-2. **Каждый созданный класс подключается в этой же карточке.** После подшага `core`,
-   создающего класс, идут подшаги `usage`, которые переводят на него потребителей, с шагом:
-   «заменить в <файл> обращения <какие> на вызовы `<КлассШагов>.<метод>`; свой код запроса
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chain rules (check each `migrate` technology before you write its card):
+1. **Do not create a class for future use.** A `core` substep creates a step class only if it has consumers. The class methods are actions that consumers do themselves now. If there are no consumers, omit the class from the plan and card.
+2. **Connect each created class in the same card.** After the `core` substep that creates the class, add `usage` substeps that move consumers to it. Include this step: «заменить в <файл> обращения <какие> на вызовы `<КлассШагов>.<метод>`; свой код запроса
    из файла убрать».
-3. **Каждый потребитель - ровно в одном подшаге `usage`** (файл на несколько технологий - в
-   юните последней из них). Потребителей 40 -> подшагов `usage` будет много, это нормально;
-   пропускать потребителей нельзя.
-4. **Юнит заканчивается чекпоинтами,** которые доказывают, что нить сошлась: старого кода
-   нет, к фрейму обращаются только классы шагов, каждый созданный класс кто-то вызывает.
+3. **Put each consumer in exactly one `usage` substep.** Put a file for multiple technologies in the migration unit of the last technology. If there are 40 consumers, there will be many `usage` substeps. This is correct. Do not omit consumers.
+4. **End the migration unit with checkpoints** that prove the chain is complete: no old code remains, only step classes call the framework, and each created class has a caller.
 
-Режим `in-place` (`scope: core`): новых классов шагов нет, правила 1-3 не применяются.
+In `in-place` mode (`scope: core`), there are no new step classes. Rules 1-3 do not apply.
 
-**Файлы на несколько технологий - откладываются.** Файл верхнего уровня использует
-технологию, если импортирует её старый пакет, вызывает класс её старого ядра или вызывает
-другой отложенный файл. Файл, который использует ДВЕ и более технологии `migrate` (тест
-ходит и в REST, и в БД), НЕ делится на части и не правится дважды:
-- он целиком идёт в юнит ПОСЛЕДНЕЙ из своих технологий по колонке «Порядок» (REST + БД ->
-  юнит `db`); в более ранних юнитах его нет ни в одном подшаге;
-- там он переписывается за один раз сразу по всем своим технологиям: новое основание ранних
-  технологий к этому моменту уже создано. В таком подшаге `usage` в «Что сделать» назови
-  блоки `T` всех технологий файла, в названии подшага напиши «(rest + db)»;
-- технологии `keep` в этот счёт не входят;
-- **старое, что нужно отложенным файлам, удаляется вместе с ними.** Класс старого ядра,
-  зависимость или конфиг ранней технологии, которыми пользуется отложенный файл, нельзя
-  удалить в `cleanup` ранней технологии. Его строка `L` получает в колонке «Технология»
-  метку технологии, где мигрируется ПОСЛЕДНИЙ пользующийся им файл, и удаляется в `cleanup`
-  того юнита. Всё остальное старое удаляется в своём юните. Команда проверки:
-  `grep -rl "<ИмяСтарогоКласса или старый пакет>" --include=*.java --include=*.kt <src>` -
-  в выводе есть отложенный файл -> строка `L` переезжает;
-- в итоге после последнего юнита технологии старого не остаётся нигде: отложить - не значит
-  оставить.
-Пока идёт ранний юнит, отложенные файлы компилируются на старом коде, как раньше.
+**Defer files for multiple technologies.** An upper-level file uses a technology if it imports its old package, calls an old core class, or calls another deferred file. Do NOT split a file that uses TWO or more `migrate` technologies (a test uses REST and a database). Do not change it twice:
+- Put the whole file in the migration unit of the LAST of its technologies in the «Порядок» column (REST + database -> `db` migration unit). Omit it from all substeps of earlier migration units.
+- Rewrite it once for all its technologies there. The new foundation of earlier technologies already exists by then. In «Что сделать» for that `usage` substep, name the `T` blocks of all technologies in the file. Put «(rest + db)» in the substep name.
+- Do not count `keep` technologies.
+- **Delete old items needed by deferred files with those files.** Do not delete an old core class, dependency, or configuration of an earlier technology in its `cleanup` if a deferred file uses it. Mark its `L` row in «Технология» with the technology where the LAST file that uses it migrates. Delete it in that migration unit's `cleanup`. Delete all other old items in their own migration unit. Run this check: `grep -rl "<ИмяСтарогоКласса или старый пакет>" --include=*.java --include=*.kt <src>`. If the output contains a deferred file, move the `L` row.
+- After the last technology migration unit, no old items remain anywhere. Deferral does not mean retention.
+During an earlier migration unit, deferred files compile against the old code as before.
 
-В режиме `in-place` (`scope: core`): подшаги `core` заменяют внутренности старого ядра,
-сохраняя публичные методы; `usage` и `cleanup` в карте есть, но ждут перехода на `full`.
-Когда пользователь перейдёт на `full`, подшаги `usage` всё равно переписывают тесты по
-`T-<tech>` напрямую на фрейм, а `cleanup` удаляет оболочки старого ядра.
+In `in-place` mode (`scope: core`), `core` substeps replace the internals of the old core and keep public methods. The map has `usage` and `cleanup`, but they wait for the move to `full`. When the user moves to `full`, `usage` substeps still rewrite tests directly to the framework per `T-<tech>`. The `cleanup` substeps delete old core wrappers.
 
-Правила порядка:
-- Строки таблицы юнитов стоят РОВНО в порядке выполнения: вся фаза 1, затем технология за
-  технологией (на каждую - один юнит `tech`; внутри него подшаги `разбор` -> `env` -> `core`
-  -> `usage` -> `cleanup` -> `review`), затем фаза 3, затем фаза 4, затем фаза 5.
-- Юнит «Java 17» (если есть) - первый в таблице, и все остальные юниты фазы 1 зависят от
-  него: фрейм не подключается к проекту на старой Java.
-- Колонка «Зависит от»: юнит `tech` технологии `common` зависит от юнита зависимостей
-  фазы 1; юнит `tech` каждой следующей технологии - от юнита `tech` предыдущей. Порядок
-  подшагов внутри юнита задаёт таблица «Подшаги» карточки, зависимостей у подшагов нет.
-- Подшаг `review`: файлы - всё, что создано или изменено подшагами `core` и `usage` этого
-  юнита и не удалено; целевая картина - блок `T-<tech>`; показательный тест - быстрый тест
-  этой технологии. Ревью проверяет только эту технологию, не весь проект.
-- Архитектура - ПОСЛЕ миграции, а не до. Сначала всё переведено на PVATF, потом правим
-  устройство проекта.
-- **Только для режима `in-place`: если сохранить публичный метод ядра нельзя** (в его параметрах или возвращаемом типе
-  торчит тип старой технологии): такой класс ядра идёт одним подшагом ВМЕСТЕ с файлами,
-  которые его вызывают (вид подшага `core`, в карточке так и напиши: «сигнатура меняется,
-  вызывающие файлы включены»). Вызывающих больше, чем влезает в лимит подшага, - не решай сам,
-  вопрос человеку в раздел 6.
+Order rules:
+- Put migration unit table rows in EXACT execution order: all phase 1, then each technology in turn. Use one `tech` migration unit per technology. Its substeps are `разбор` -> `env` -> `core` -> `usage` -> `cleanup` -> `review`. Then put phase 3, phase 4, and phase 5.
+- If the «Java 17» migration unit exists, put it first in the table. All other phase 1 migration units depend on it. The framework cannot connect to a project on old Java.
+- In «Зависит от», make the `common` technology `tech` migration unit depend on the phase 1 dependency migration unit. Make each subsequent technology `tech` migration unit depend on the previous technology's `tech` migration unit. The card's «Подшаги» table sets substep order. Substeps have no dependencies.
+- For `review`, include all files created or changed by this migration unit's `core` and `usage` substeps that are not deleted. The target picture is the `T-<tech>` block. The representative test is a fast test of this technology. The review checks only this technology, not the whole project.
+- Do architecture AFTER migration. First move everything to PVATF. Then change the project structure.
+- **Only for `in-place` mode: if a public core method cannot stay unchanged**, its parameters or return type expose an old technology type. Put that core class in one `core` substep WITH its callers. Write «сигнатура меняется,
+  вызывающие файлы включены» in the card. If callers exceed the substep limit, do not decide yourself. Add a question for the user in section 6.
 
-**Legacy удаляется сразу, а не «когда-нибудь потом».** Технология переведена - её `cleanup`
-идёт следующим же подшагом в том же юните. Зачем так строго: каждый следующий чат начинается с пустой памятью
-и ограниченным контекстом; старый код, оставленный в проекте, попадает в поиск и в чтение,
-съедает контекст и подсказывает исполнителю старый способ вместо фрейма. После `cleanup`
-технологии в проекте не должно остаться НИЧЕГО от её старой реализации - ни классов, ни
-зависимостей, ни версий в сборке, ни конфигов. Одно исключение - старое, которым пользуются
-отложенные файлы (см. «Файлы на несколько технологий - откладываются»): его строка `L`
-помечена технологией последнего такого файла и удаляется в `cleanup` того юнита.
+**Delete legacy immediately, not «когда-нибудь потом».** After a technology migrates, put its `cleanup` as the next substep in the same migration unit. Each next chat starts with empty memory and limited context. Old code left in the project appears in search and reads. It consumes context and suggests the old method to the executor instead of the framework. After a technology's `cleanup`, NOTHING of its old implementation may remain: classes, dependencies, build versions, or configurations. One exception is old items used by deferred files (see «Файлы на несколько технологий - откладываются»). Their `L` row is marked with the technology of the last such file. Delete them in that migration unit's `cleanup`.
 
-**Чистка технологии - это несколько маленьких подшагов `cleanup`, а не один большой.** Дели
-так:
+**Divide technology cleanup into multiple small `cleanup` substeps.** Use this division:
 
-| подшаг `cleanup` | Что удаляет | Лимит |
+| `cleanup` substep | What it deletes | Limit |
 |----------------|-------------|-------|
-| код | классы и пакеты из таблицы `L`: старое ядро, обёртки, хелперы, свои ассерты | до 15 удаляемых файлов на подшаг; больше - несколько подшагов (по пакету) |
-| сборка | зависимости, плагины, версии, exclusions из ВСЕХ мест сборки (строки `L` вида «зависимость»/«плагин») | один подшаг; идёт ПОСЛЕ подшагов «код» |
-| конфиги и ресурсы | старые properties, yml, шаблоны, тестовые ресурсы | один подшаг; если строк `L` такого вида меньше 5 - объедини с подшагом «сборка» |
+| code | classes and packages from table `L`: old core, wrappers, helpers, custom assertions | at most 15 files to delete per substep; for more, use multiple substeps by package |
+| build | dependencies, plugins, versions, exclusions from ALL build locations (`L` rows of type «зависимость»/«плагин») | one substep; AFTER the «код» substeps |
+| configurations and resources | old properties, yml, templates, test resources | one substep; if fewer than 5 `L` rows have this type, combine with the «сборка» substep |
 
-Порядок внутри чистки: код -> сборка -> конфиги. Зависимость нельзя удалить раньше, чем
-удалён последний класс, который её импортирует. У КАЖДОГО подшага `cleanup` в критериях
-готовности: проект компилируется, показательный тест зелёный, grep по старым пакетам и
-именам из его строк `L` по всему проекту пуст.
+Order cleanup as follows: code -> build -> configurations. Do not delete a dependency before deletion of the last class that imports it. Include these completion criteria for EACH `cleanup` substep: the project compiles, the representative test passes, and grep finds no old packages or names from its `L` rows in the whole project.
 
-**Объём миграции (`scope` в шапке карты).** Юниты и карточки создавай ВСЕГДА на всю миграцию,
-на все фазы - независимо от объёма. Объём только говорит, какие из них сейчас выполнять:
+**Migration scope (`scope` in the map header).** ALWAYS create migration units and cards for the whole migration and all phases, regardless of scope. Scope only specifies what to execute now:
 
-| `scope` | Когда | Что выполняется |
+| `scope` | When | What to execute |
 |---------|-------|-----------------|
-| `full`  | по умолчанию; «мигрируй проект» | все фазы |
-| `core`  | пользователь просит перевести только ядро, тесты не трогать | юниты `env` фазы 1, а в юнитах `tech` - только подшаги `разбор`, `env` и `core`. Подшаги `usage`, `cleanup`, `review` и юниты `arch` остаются `todo` и ждут. |
+| `full` | default; «мигрируй проект» | all phases |
+| `core` | the user requests migration of the core only, with no test changes | phase 1 `env` migration units; only `разбор`, `env`, and `core` substeps in `tech` migration units. The `usage`, `cleanup`, and `review` substeps and `arch` migration units stay `todo` and wait. |
 
-**Юнит разметки (`markup`, фаза 5).** Создаётся, только если в паспорте `Разметка: нужна`.
-Зависит от последнего юнита фазы 4 (нет фазы 4 - от последнего юнита перед ним). Карточка -
-по `references/unit-card-template.md`, `tech: common`, `phase: 5`:
-- «Файлы юнита» - базовый тест-класс из `ARCHITECTURE.md`, тест-классы, которым нужна своя
-  аннотация слоя (`references/markup-rules.md`, разделы 2-3), тест-классы без базового
-  класса, которым не хватает хоть одной аннотации набора (общие аннотации ставятся над ними
-  самими, раздел 2, п.1 правил), плюс файлы сборки, если зависимости
-  `allure-annotations` нет, в паспорте `версия: поднять` (файл, где записан номер версии;
-  в проекте не записан - файл сборки модуля с тестами) или `версия: не определена` (файлы
-  сборки модулей с тестами: агент построит дерево перед правками и решит сам); действие -
-  `изменить`. Тест-классы бери из плана, а не из
-  старого кода: к фазе 5 старых классов уже нет. Тест-классы, которым нужен только
-  `@TmsLink` по ключу из аннотации тест-метода (`@DisplayName`, `@Zephyr` и другие), заранее не перечисляй: их найдёт и разметит
-  перепроверка агента по всем каталогам тестов (раздел 6 правил разметки);
-- «Что сделать» - по пункту на файл: какие аннотации и с какими значениями из строки
-  «Разметка» паспорта; общие аннотации (`@System`, `@Team`, `@TestStage`, общие `@Regress` и
-  `@Story`) - только над базовым классом, не над наследниками. Несколько КЭ в `system` ->
-  `@System` у каждого тест-класса свой (подраздел «КЭ» раздела 4 правил разметки); `@TmsLink` по ключам из
-  аннотаций тест-методов ставит перепроверка (последний пункт); `версия: поднять` - `поднять
-  allure-annotations <версия> -> 2.0.2` в файле сборки, первым пунктом. Значение `-` - эту
-  аннотацию не ставят, в карточке так и пиши;
-- «Показательный тест» - `-`: разметка проверяется компиляцией и grep-ом;
-- «Что сделать» - последним пунктом всегда `перепроверка: раздел 6 правил разметки -
-  ключи тест-кейсов без @TmsLink, набор агента, импорты, @DisplayName не изменён`;
-- «Критерии готовности» - перепроверка (раздел 6 правил) чистая; проект компилируется; команды проверки из раздела 5 правил
-  находят разметку в каждом тест-классе (сам или через базовый класс).
 
-**Юниты создают только то, что есть в архитектурном плане.** Каждый файл с действием
-`создать` в карточке - это класс из раздела 3 `ARCHITECTURE.md`. Написал карточку -> впиши номер
-юнита и подшага (`M-003 S-03`) в колонку «Юнит» строки класса в плане. Понадобился класс, которого в плане нет, ->
-сначала добавь его в план по 10 правилам шаблона, потом в карточку.
 
-Для каждого юнита:
-1. Строка в таблице раздела 4 карты: `M-<nnn>`, фаза, тип, технология, название, зависит
-   от, число файлов, статус `todo`.
-2. **Карточка юнита `tech` - скриптами и сабагентами, из файлов, а не из памяти.** Прочитай
-   `references/card-subagents.md` и пройди по нему для каждой технологии: разбор технологии
-   скриптом `analyze.py` (5.1) -> заготовка `card.py new` и составитель карточки (5.2) ->
-   `card.py` (5.3) -> проверяющий карточки (5.4) -> исправление (5.5). Сам карточку `tech` не пишешь - ты готовишь
-   сабагентам входные данные и принимаешь результат.
-   Остальные юниты (`env` фазы 1, `arch`, `cleanup` фазы 4) маленькие - пишешь сам СТРОГО
-   по `references/unit-card-template.md` и проверяешь тем же скриптом
-   (`python3 .gigacode/skills/migration-map/scripts/card.py M-<nnn>`). В карточке: точный список файлов,
-   шаги «что сделать» со ссылками на `G-<n>`/`A-<n>`/`L-<n>`, док-основание `D-<tech>-<n>`,
-   критерии готовности, номера правил кода («Правила подшага» / «Правила юнита» - по таблице
-   в `references/tech-unit-template.md`, правило 16).
-3. **Показательный тест** - обязательное поле карточки (в юните `tech` - поле каждого
-   подшага, плюс один тест технологии в чекпоинте `C7`). Это ОДИН быстрый тест, который
-   докажет, что юнит мигрирован успешно. Тесты запускаются только там, где менялась логика:
 
-   | Тип юнита | Чем проверяется |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+**Markup migration unit (`markup`, phase 5).** Create it only if the passport has `Разметка: нужна`. It depends on the last phase 4 migration unit. If there is no phase 4, it depends on the last preceding migration unit. Use `references/unit-card-template.md`, `tech: common`, `phase: 5` for the card:
+- In «Файлы юнита», include the base test class from `ARCHITECTURE.md` and test classes that need their own layer annotation (`references/markup-rules.md`, sections 2-3). Include test classes without a base class that lack at least one kit annotation. Put shared annotations above those classes (rules section 2, item 1). Also include build files if the `allure-annotations` dependency is absent. If the passport has `версия: поднять`, include the file that specifies the version. If the project does not specify it, include the build file of the module with tests. If the passport has `версия: не определена`, include build files of modules with tests. The agent will build the tree before changes and decide. Use action `изменить`. Take test classes from the plan, not the old code. Old classes no longer exist by phase 5. Do not list test classes that only need `@TmsLink` from a test method annotation key (`@DisplayName`, `@Zephyr` and others) in advance. The agent's recheck finds and marks them in all test directories (markup rules section 6).
+- In «Что сделать», add one item per file with annotations and values from the passport row «Разметка». Put shared annotations (`@System`, `@Team`, `@TestStage`, shared `@Regress` and `@Story`) only above the base class, not its descendants. If `system` has multiple КЭ, each test class has its own `@System` (subsection «КЭ» of markup rules section 4). The recheck adds `@TmsLink` from test method annotation keys (last item). If `версия: поднять`, put `поднять
+  allure-annotations <версия> -> 2.0.2` in the build file as the first item. If the value is `-`, do not add that annotation. Record this in the card.
+- For «Показательный тест», write `-`. Check markup by compilation and grep.
+- Always put `перепроверка: раздел 6 правил разметки -
+  ключи тест-кейсов без @TmsLink, набор агента, импорты, @DisplayName не изменён` as the last item in «Что сделать».
+- For «Критерии готовности», require a clean recheck (rules section 6) and project compilation. The check commands in rules section 5 must find markup in each test class, directly or through a base class.
+
+**Migration units create only what the architecture plan contains.** Each file with action `создать` in a card is a class from section 3 of `ARCHITECTURE.md`. After you write a card, enter the migration unit and substep number (`M-003 S-03`) in the «Юнит» column of the class row in the plan. If a class is absent from the plan, add it to the plan first under the template's 10 rules. Then add it to the card.
+
+For each migration unit:
+1. Add a row to the table in map section 4: `M-<nnn>`, phase, type, technology, name, dependency, file count, status `todo`.
+2. **Create a `tech` migration unit card with scripts and agents, from files, not memory.** Read `references/card-subagents.md`. Follow it for each technology: technology analysis with `analyze.py` (5.1) -> `card.py new` draft and card author (5.2) -> `card.py` (5.3) -> card checker (5.4) -> correction (5.5). Do not write the `tech` card yourself. Prepare inputs for the agents and accept the result. Write the other small migration units (phase 1 `env`, `arch`, phase 4 `cleanup`) yourself, STRICTLY per `references/unit-card-template.md`. Check them with the same script (`python3 .gigacode/skills/migration-map/scripts/card.py M-<nnn>`). Include the exact file list, «что сделать» steps with references to `G-<n>`/`A-<n>`/`L-<n>`, documentation basis `D-<tech>-<n>`, completion criteria, and code rule numbers. Use «Правила подшага» / «Правила юнита» per the table in `references/tech-unit-template.md`, rule 16.
+3. **«Показательный тест»** is a required card field. In a `tech` migration unit, each substep has this field, plus one technology test in checkpoint `C7`. It is ONE fast test that proves successful migration of the migration unit. Run tests only where logic changed:
+
+   | Migration unit type | Check |
    |-----------|-----------------|
-   | `env` (Java 17, зависимости, конфигурация, окружение) | ТОЛЬКО компиляция. Тесты не запускаются: в поле теста пиши `-` и причину `env - проверяется компиляцией` |
-   | `core` в режиме `new` | только компиляция (`-`, причина - ниже) |
-   | `core` в режиме `in-place`, `usage`, `cleanup`, `arch`, `review` | компиляция + один быстрый показательный тест |
+   | `env` (Java 17, dependencies, configuration, environment) | ONLY compilation. Do not run tests. Write `-` in the test field and the reason `env - проверяется компиляцией`. |
+   | `core` in `new` mode | compilation only (`-`, reason below) |
+   | `core` in `in-place` mode, `usage`, `cleanup`, `arch`, `review` | compilation + one fast representative test |
 
-   **Тест должен быть быстрым.** Бывают тесты на 40 минут - такие в показательные не годятся.
-   Выбирай так:
-   - есть отчёты прошлых прогонов (`find . -path "*surefire-reports*" -name "*.xml" -o -path
-     "*test-results*" -name "*.xml" | head`) -> возьми время из атрибута `time` и выбирай из
-     тестов быстрее 60 секунд; время впиши в карточку;
-   - отчётов нет -> выбирай по коду: в тесте и в том, что он вызывает, нет ожиданий и
-     опросов (`sleep`, `await`, `Awaitility`, `waitFor`, `poll`, `timeout` в минутах), нет
-     UI и браузера, нет поднятия контейнеров, мало шагов (до 5 действий), один запрос -
-     одна проверка. В карточке напиши `время неизвестно, выбран по коду`;
-   - не бери тесты с тегами и именами `slow`, `long`, `e2e`, `load`, `performance`,
-     `regress`, `smoke-full`;
-   - из подходящих быстрых бери тот, что проходит через наибольшее число мигрируемых мест.
-   Быстрого теста на мигрируемые места нет -> напиши `-` и причину `быстрого теста нет`,
-   НЕ создавай карточку этого юнита: добавь вопрос человеку в раздел 6 (какой тест
-   запускать) и после создания остальных юнитов остановись на том же правиле ворот -
-   карточка допишется после ответа.
+   **The test must be fast.** A 40-minute test is not suitable as a representative test. Select it as follows:
+   - If reports of earlier runs exist (`find . -path "*surefire-reports*" -name "*.xml" -o -path
+     "*test-results*" -name "*.xml" | head`), take the duration from the `time` attribute. Select a test faster than 60 seconds. Record the duration in the card.
+   - If there are no reports, select by code. The test and its calls must have no waits or polls (`sleep`, `await`, `Awaitility`, `waitFor`, `poll`, `timeout` in minutes). They must have no UI or browser and no container startup. Use at most 5 actions, one request, and one check. Write `время неизвестно, выбран по коду` in the card.
+   - Do not select tests with tags or names `slow`, `long`, `e2e`, `load`, `performance`, `regress`, `smoke-full`.
+   - From suitable fast tests, select the one that covers the most places to migrate.
+   If no fast test covers the places to migrate, write `-` and the reason `быстрого теста нет`. Do NOT create this migration unit's card. Add a question for the user in section 6 about which test to run. After you create the other migration units, stop at the same gate. Complete the card after the answer.
 
-   Какой тест подходит по смыслу:
-   - подшаг `core` в режиме `in-place`: СУЩЕСТВУЮЩИЙ тест, который вызывает классы ядра из
-     этого юнита и проходит через наибольшее число их методов. Тест при этом не меняется -
-     он и доказывает, что ядро на PVATF работает как раньше;
-   - подшаг `core` в режиме `new`: новое основание ещё никто не вызывает - напиши `-` и
-     причину `новое основание, тестов на нём пока нет`; юнит закрывается по компиляции, а
-     доказывает его первый подшаг `usage` технологии;
-   - подшаг `usage`: тест из файлов юнита (или тест, который вызывает мигрируемые классы),
-     проходящий через наибольшее число мигрируемых мест; при равенстве - самый короткий;
-   - подшаг `cleanup`: тест этой технологии, уже переведённый на PVATF, - он должен остаться
-     зелёным после удаления legacy;
-   - `arch`-юнит: тест, который использует перестраиваемые классы;
-   - подшаг `env`: теста нет, `-` (см. таблицу выше).
-   Запиши полный путь к классу, имя метода, точную команду точечного запуска ОДНОГО этого
-   метода (не класса и не всего модуля) и ожидаемое время.
+   Select a test that fits the purpose:
+   - `core` substep in `in-place` mode: an EXISTING test that calls this migration unit's core classes and covers the most of their methods. Do not change the test. It proves that the core works on PVATF as before.
+   - `core` substep in `new` mode: no caller uses the new foundation yet. Write `-` and the reason `новое основание, тестов на нём пока нет`. Close the migration unit by compilation. The technology's first `usage` substep proves it.
+   - `usage` substep: a test from the migration unit files or a test that calls classes to migrate. Select the test that covers the most places to migrate. If coverage is equal, select the shortest.
+   - `cleanup` substep: a test of this technology already moved to PVATF. It must remain green after legacy deletion.
+   - `arch` migration unit: a test that uses the classes to restructure.
+   - `env` substep: no test, `-` (see the table above).
+   Record the full class path, method name, exact command to run ONE method alone, and expected duration. Do not use a command for the class or whole module.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 Проверь покрытие и запиши результат проверки в раздел 0 карты. Сначала скрипт - он
 проверяет всё механическое по всем карточкам сразу (поля, лимиты, пустые слова, потребители,
