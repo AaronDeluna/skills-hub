@@ -1,13 +1,13 @@
-# Шаблоны файлов карты (пиши строго по ним)
+# Migration map file templates (follow them exactly)
 
-Заполняй только то, что в угловых скобках `<...>`. Заголовки, порядок разделов и названия
-колонок не меняй - по ним карту читают другие скиллы. Пустой раздел - напиши `-`.
-Машиночитаемые значения (`building`/`review`/`approved`, `todo`/`in-progress`/`done`/
-`blocked`, ID) - латиницей, не переводи.
+Fill in only the text in angle brackets `<...>`. Do not change the headings, section order, or column names.
+Other skills use them to read the migration map. If a section is empty, write `-`.
+Keep machine-readable values (`building`/`review`/`approved`, `todo`/`in-progress`/`done`/
+`blocked`, ID) in Latin characters. Do not translate them.
 
-## Шаблон MIGRATION-MAP.md
+## MIGRATION-MAP.md template
 
-Путь: `.gigacode/data/migration/MIGRATION-MAP.md`
+Path: `.gigacode/data/migration/MIGRATION-MAP.md`
 
 ```markdown
 ---
@@ -162,10 +162,10 @@ updated: <ГГГГ-ММ-ДД>
 | M-001 | <метка>    | <старый класс / вызов / зависимость / конфиг> | <что вместо него на PVATF> | <короткий образец вызова или путь к файлу-образцу> |
 ```
 
-## Шаблон CONNECTIONS.md
+## CONNECTIONS.md template
 
-Путь: `.gigacode/data/migration/CONNECTIONS.md`. Создаётся на Этапе 2 (шаг 1а), таблицы
-«Перенос в фрейм» дописываются на Этапе 3.
+Path: `.gigacode/data/migration/CONNECTIONS.md`. Create it in Stage 2 (step 1а).
+Add the «Перенос в фрейм» tables in Stage 3.
 
 ```markdown
 # Реестр подключений · <имя проекта>
@@ -214,11 +214,11 @@ updated: <ГГГГ-ММ-ДД>
 Чего фрейму не хватает (ключ есть у фрейма, значения в проекте нет): <ключ - необязательный / по умолчанию <...> / не нужен: проект этого не делает / Q-n; ничего - `-`>
 ```
 
-## Конспект документации (doc-notes/)
+## Doc notes (doc-notes/)
 
-Папка: `.gigacode/data/migration/doc-notes/`, по файлу на технологию: `<метка>.md`
-(`rest.md`, `kafka.md`, `db.md` ...), общее про фрейм - `common.md`.
+Folder: `.gigacode/data/migration/doc-notes/`. Use one file per technology: `<метка>.md`
+(`rest.md`, `kafka.md`, `db.md` ...). Use `common.md` for general information about the framework.
 
-Шаблон записи `D-<tech>-<n>` и правила работы с конспектом - в `references/subagents.md`,
-раздел 1. Записи только дописываются. Ссылка на запись (`D-rest-3`) - это док-основание для
-строк карты и карточек юнитов.
+The `D-<tech>-<n>` entry template and the doc notes rules are in `references/subagents.md`,
+section 1. Only append entries. An entry reference (`D-rest-3`) is the documentation basis for
+migration map rows and migration unit cards.

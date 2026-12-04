@@ -1,32 +1,25 @@
-# Лестница источников: когда документации не хватило (для migration-map)
+# Source ladder: when documentation is insufficient (for migration-map)
 
-Часть скилла `migration-map`. Открывай на Этапах 3 и 4, когда сабагент документации
-после 8 формулировок вернул `НЕТ В ДОКЕ` или `найден частично`. Общий список сабагентов
-карты - `references/subagents.md`.
+This is part of the `migration-map` skill. Open it in Stages 3 and 4 when the documentation agent returns `НЕТ В ДОКЕ` or `найден частично` after 8 wordings. The full list of migration map agents is in `references/subagents.md`.
 
-# Ступени
+# Steps
 
-Документация из MCP - первый и главный источник. Но она бывает неполной: процесс описан не
-до конца, непонятно, как что-то вызвать или донастроить. Тогда НЕ выдумывай и НЕ бросай, а
-иди по лестнице сверху вниз:
+MCP documentation is the first and main source. It can be incomplete: a process is not fully described, or a call or configuration is unclear. Do NOT invent an answer or abandon the work. Go down the ladder in order:
 
-| Ступень | Что делаешь | Нужен человек |
-|---------|-------------|---------------|
-| 1 | Сабагент документации, как обычно (до 8 формулировок на вопрос - правила выше) | нет |
-| 2 | **Исходники фрейма** (строка паспорта). СНАЧАЛА их документация: `grep -rln "<ключевые слова>" <папка docs из паспорта>` и прочитай найденные куски сам. Не нашлось -> сабагент примеров на путь исходников (задание ниже): тесты и примеры модуля технологии, потом сами классы | нет |
-| 3 | **Проект-пример** (строка паспорта) -> сабагент примеров на этот путь | нет |
-| 4 | Ответа всё ещё нет -> вежливый вопрос человеку с двумя вариантами (текст ниже). До ответа это место не делается. Это крайний случай: вопрос без пройденных ступеней 2 и 3 (если их пути есть в паспорте) недействителен | да |
+| Step | Action | User required |
+|------|--------|---------------|
+| 1 | Documentation agent, as usual (up to 8 wordings per question - rules above) | no |
+| 2 | **Framework source code** (passport row). FIRST search its documentation: `grep -rln "<ключевые слова>" <папка docs из паспорта>`. Read the passages found yourself. If none are found, assign the source path to the examples agent (task below). Search the technology module tests and examples first, then the classes. | no |
+| 3 | **Example project** (passport row) -> assign this path to the examples agent | no |
+| 4 | If there is still no answer, politely ask the user a question with two options (text below). Do not do this part until the answer arrives. This is a last resort. A question is invalid without steps 2 and 3 if their paths are in the passport. | yes |
 
-Ступени 2 и 3 пропускай, только если строка паспорта пустая (`-`).
+Skip steps 2 and 3 only if the passport row is empty (`-`).
 
-**Где брать исходники.** Пути находит сам `migration-map` на Этапе 1 (п.6): git-клоны с
-исходным кодом на диске, обновлённые `git pull`. Исходники - это папка с `.java`-файлами
-фрейма; `~/.m2`, `.gradle`, распаковка и декомпиляция `.jar` - запрещены, jar-файлы
-исходниками не считаются.
+**Where to get source code.** `migration-map` finds the paths in Stage 1 (point 6): git clones with source code on disk, updated with `git pull`. Source code is a folder with framework `.java` files. `~/.m2`, `.gradle`, extraction and decompilation of `.jar` are prohibited. Jar files do not count as source code.
 
-## Текст вопроса человеку (ступень 4, копируй, подставь <...>)
+## Question text for the user (step 4, copy and fill in <...>)
 
-Пиши вежливо, на «вы», без упрёков.
+Write politely. Use «вы» and do not reproach the user.
 
 ```
 В документации фрейма не удалось найти: <что именно непонятно, 1-2 строки> (технология <метка>).
@@ -37,23 +30,16 @@
 Или напишите в ответе, как это делается.
 ```
 
-Запиши этот вопрос в раздел 6 карты (этот вариант - в поле «Варианты ответа»). Что
-делать с ответом:
-- `1` и путь -> впиши путь в паспорт карты (строка «Проект-пример») - он пригодится и в
-  следующих чатах; запусти сабагента примеров. В примере ответа не нашлось -> задай вопрос
-  ещё раз, уже без варианта 1: «Напишите, как это делается»;
-- объяснение (как это делается) -> запиши объяснение человека записью конспекта со статусом
-  `найден` и источником `человек`; работай по ней;
-- человек сам написал «не мигрировать это» / «оставить как есть» -> отметь это место в карте
-  как «остаётся как есть», в юниты не включай;
-- человек дал путь к исходникам фрейма -> впиши в строку паспорта «Исходники фрейма» и
-  запусти сабагента примеров на него.
+Record this question in section 6 of the migration map. Put this option in the «Варианты ответа» field. Use the answer as follows:
 
-## Задание агенту `pvatf-examples` (подставь <...>, больше ничего не добавляй)
+- `1` and a path -> enter the path in the migration map passport (row «Проект-пример»). It will also be useful in later chats. Start the examples agent. If the example has no answer, ask again without option 1: «Напишите, как это делается».
+- An explanation of how to do it -> record the user's explanation as a doc notes entry with status `найден` and source `человек`. Work from it.
+- The user writes «не мигрировать это» / «оставить как есть» -> mark this part in the migration map as «остаётся как есть». Do not include it in migration units.
+- The user gives a path to framework source code -> enter it in the passport row «Исходники фрейма». Start the examples agent on that path.
 
-Как искать и в каком виде отвечать, написано в самом агенте
-(`.gigacode/agents/pvatf-examples.md`). Как запускать агента по имени -
-`references/core-rules.md`, правило 7.
+## Task for agent `pvatf-examples` (fill in <...>, add nothing else)
+
+The agent itself describes how to search and the answer format (`.gigacode/agents/pvatf-examples.md`). For how to start an agent by name, see `references/core-rules.md`, rule 7.
 
 ```
 Путь: <полный путь из паспорта карты>
@@ -64,11 +50,6 @@
 2. <вопрос>
 ```
 
-Ответ агента - блоки `### Вопрос <номер>: ...` с полями `Статус` (найден | найден частично |
-НЕТ В ПРИМЕРЕ), `Что использовать`, `Как подключить`, `Как настроить`, `Пример`, `Откуда`,
-`Чего не хватило`, `Какие слова искал`.
+The agent answer contains `### Вопрос <номер>: ...` blocks with fields `Статус` (найден | найден частично | НЕТ В ПРИМЕРЕ), `Что использовать`, `Как подключить`, `Как настроить`, `Пример`, `Откуда`, `Чего не хватило`, `Какие слова искал`.
 
-Ответ сабагента примеров записывай в конспект той же записью `D-<tech>-<n>`, что и ответы
-документации, с дополнительной строкой `- Источник: проект-пример <путь к файлу>:<строки>`
-(или `исходники фрейма ...`). Такая запись - полноценное док-основание. Если документация и
-пример расходятся - права документация, расхождение запиши в ту же запись.
+Record the examples agent answer in the same doc notes entry `D-<tech>-<n>` as the documentation answers. Add the line `- Источник: проект-пример <путь к файлу>:<строки>` (or `исходники фрейма ...`). This entry is a full documentation basis. If the documentation and example differ, the documentation is correct. Record the difference in the same entry.

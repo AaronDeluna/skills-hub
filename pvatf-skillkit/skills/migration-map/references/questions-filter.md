@@ -1,23 +1,20 @@
-# Фильтр вопросов - пройди ПЕРЕД тем, как задать вопрос человеку
+# Question filter - apply BEFORE you ask the user
 
-Часть скилла `migration-map`. Общие правила - `references/core-rules.md`, правила карты и порядок этапов - `SKILL.md`.
+This is part of the `migration-map` skill. General rules are in `references/core-rules.md`. Migration map rules and stage order are in `SKILL.md`.
 
-Вопрос человеку - крайняя мера: он останавливает всю миграцию. Большинство вопросов, которые
-хочется задать, на самом деле не вопросы: ответ уже есть в документации или в самом проекте,
-либо проблемы не существует. Прежде чем записать вопрос в раздел 6 карты, пройди проверки
-по порядку. Вопрос остаётся, только если он прошёл ВСЕ.
+A question to the user is a last resort: it stops the whole migration. Most possible questions already have answers in the documentation or project, or the problem does not exist. Before you record a question in section 6 of the migration map, do these checks in order. Keep the question only if it passes ALL checks.
 
-| № | Проверка | Если «да» |
-|---|----------|-----------|
-| 1 | **Это данные проекта?** Адреса стендов, хосты, порты, логины, пароли, токены, clientId/clientSecret, сертификаты и пароли к ним (SSL, keystore, truststore), топики, группы, схемы БД, namespace и кластер OpenShift, адреса и учётные данные Сбермок, пути к файлам, значения настроек. | Это НЕ вопрос. Проект уже работает - значит, эти данные в нём есть. Открой `CONNECTIONS.md`: там есть - бери оттуда. Нет - пройди шаг 1а Этапа 2 ещё раз словами из вопроса (все 7 пунктов) и историю git (`git log --all -p -S "<слово>" \| head -60`), найденное допиши в реестр. Спрашивать человека можно, только если обязательного значения нет нигде, а проект этим явно пользуется (шаг 5 Этапа 3, пункты 1-5). |
-| 2 | **Это про технологию, у которой есть раздел в `frame-topics.md`?** (SberMock, Kafka, Rest API и т.д.) | Раздел есть - значит, в документации это описано, а ты плохо искал. Вернись к сабагенту документации: запрос от названия раздела («Работа с SberMock подключение к стенду»), не меньше 8 формулировок, потом лестница источников. Вопрос допустим только после всей лестницы, и в нём должен быть список испробованных формулировок. |
-| 3 | **Проект этого СЕЙЧАС не делает?** Ты спрашиваешь про случай, которого нет в коде проекта («а как проверить заголовок записи Kafka», когда ни один тест заголовки не проверяет). | Это НЕ вопрос. Мигрируется только то, что реально есть в проекте. Нет в инвентаризации и нет файла-образца - не спрашивай и не планируй. |
-| 4 | **Документация делает то же самое другим способом?** В документации нет «как раньше», но есть свой способ получить тот же результат. | Это НЕ вопрос. Бери способ документации. Отсутствие в документации старого приёма значит «на фрейме так не делают», а не «документация неполная». |
-| 5 | **Ответ ничего не изменит в карте?** Какой бы ответ ни дал человек, строки `G`, `L`, `T` и юниты останутся теми же. | Это НЕ вопрос. Не задавай из осторожности и «на всякий случай». |
-| 6 | **Это можно решить по правилам этого скилла?** (нет технологии в документации -> `keep`; нет matcher для стандартного ассерта -> оставить ассерт; порядок технологий; размер юнита) | Это НЕ вопрос. Примени правило. |
-| 7 | **Документация просто молчит?** Про библиотеку, драйвер, аннотации, чтение файлов, логирование, стенды, имена стандартных ключей, DTO - то, что есть в проекте, но не упомянуто в доке. | Это НЕ вопрос. Таблицы «Документация молчит» и «DTO, Jackson, JAXB» на Этапе 3 - решение оттуда. Вопрос о том, «оставить ли X как есть», почти всегда отвечается строкой «остаётся как есть». |
+| № | Check | If yes |
+|---|-------|--------|
+| 1 | **Is this project data?** Test stand addresses, hosts, ports, logins, passwords, tokens, clientId/clientSecret, certificates and their passwords (SSL, keystore, truststore), topics, groups, database schemas, OpenShift namespace and cluster, Сбермок addresses and credentials, file paths, and setting values. | This is NOT a question. The project already works, so it has this data. Open `CONNECTIONS.md`. If the data is there, use it. If not, repeat Stage 2 step 1а with the words from the question (all 7 points). Also search the git history (`git log --all -p -S "<слово>" \| head -60`). Add the findings to the registry. Ask the user only if a required value is absent everywhere and the project clearly uses it (Stage 3 step 5, points 1-5). |
+| 2 | **Is this about a technology with a section in `frame-topics.md`?** (SberMock, Kafka, Rest API and so on.) | The section exists, so the documentation describes it. Your search was insufficient. Return to the documentation agent. Base the query on the section name («Работа с SberMock подключение к стенду»). Use at least 8 wordings. Then use the source ladder. A question is permitted only after the whole ladder. Include the list of attempted wordings in the question. |
+| 3 | **Does the project NOT do this NOW?** You ask about a case absent from the project code («а как проверить заголовок записи Kafka» when no test checks headers). | This is NOT a question. Migrate only what is actually in the project. If it is absent from the inventory and has no example file, do not ask or plan it. |
+| 4 | **Does the documentation do the same thing in a different way?** The documentation does not show «как раньше», but has its own way to get the same result. | This is NOT a question. Use the method in the documentation. If the documentation does not include the old method, it means «на фрейме так не делают», not «документация неполная». |
+| 5 | **Will the answer change nothing in the migration map?** The `G`, `L`, `T` rows and migration units will stay the same regardless of the user's answer. | This is NOT a question. Do not ask out of caution or «на всякий случай». |
+| 6 | **Can the rules of this skill resolve it?** (Technology absent from documentation -> `keep`; no matcher for a standard assertion -> keep the assertion; technology order; migration unit size.) | This is NOT a question. Apply the rule. |
+| 7 | **Is the documentation simply silent?** This concerns a library, driver, annotations, file reads, logging, test stands, standard key names, or DTO in the project but absent from the documentation. | This is NOT a question. Use the solution in the Stage 3 tables «Документация молчит» and «DTO, Jackson, JAXB». The row «остаётся как есть» answers almost every question about «оставить ли X как есть». |
 
-Вопрос, прошедший фильтр, записывай в раздел 6 СТРОГО так, без этого вопрос недействителен:
+Record a question that passes the filter in section 6 EXACTLY in this format. Without it, the question is invalid:
 
 ```
 - Q-<n> · <вопрос одной фразой, конкретно> · относится к: <G-n / T-tech / A-n / M-nnn>
@@ -28,26 +25,24 @@
   - ответ: -
 ```
 
-Не можешь заполнить «Где это в проекте» конкретным файлом - вопроса нет (проверка 3).
-Нормальное число вопросов на проект - 0-2 (вопросы разметки не в счёт). Получилось больше 2 - это почти всегда значит,
-что ты плохо искал или не применил таблицы решений: пройди фильтр по каждому ещё раз.
-Вопрос, в котором ты сам предлагаешь вариант «оставить как есть» и называешь его
-рекомендуемым, - не вопрос: примени этот вариант.
+If you cannot fill in «Где это в проекте» with a specific file, there is no question (check 3).
+The normal number of questions per project is 0-2 (markup questions do not count). If there are more than 2, the search or use of decision tables is almost always insufficient. Apply the filter to each question again.
+If you propose «оставить как есть» as the recommended option, it is not a question. Apply this option.
 
-Не вопросы никогда (решай сам): с какими адресами, логинами, паролями, токенами,
-сертификатами, топиками, группами, namespace подключаться к Kafka, БД, OpenShift, Сбермок,
-REST (они есть в проекте - `CONNECTIONS.md`); какие сертификаты подключать (те же, что
-подключает проект сейчас); как пользоваться технологией (так же, как проект
-пользовался раньше, механизмом фрейма); что делать с DTO, моделями, Jackson, JAXB и своими
-обёртками над ними (таблица «DTO, Jackson, JAXB» на Этапе 3); документация не описывает
-десериализацию или получение тела ответа строкой (так и должно быть - ответ проверяется
-через `.should(...)`); оставить ли технологию на старом, если документация
-про неё есть (нет - мигрируется); что делать, если matcher не нашёлся (стандартный ассерт и
-строка во «Входящие»); оставить ли Lombok и другие библиотеки общего назначения, драйвер
-СУБД, свои аннотации Allure, своё чтение файлов с тестовыми данными (остаются как есть);
-что делать с модулем, которым тесты не пользуются (удалить как мёртвый код); как задавать
-уровень логирования (`simplelogger.properties`); как задавать стенды (разные ключи в
-properties фрейма, по конспекту); как называются стандартные ключи SSL и клиента (как в библиотеке);
-где взять то, чего в проекте нет (`снаружи: <ПЕРЕМЕННАЯ>` и «Входящие») - всё по таблице
-«Документация молчит» на Этапе 3. Вопросы, которые задаются ВСЕГДА: Spring (Этап 2) и значения разметки, которых нет в проекте (Этап 2, шаг 1б).
+These are never questions. Decide them yourself:
 
+- Which addresses, logins, passwords, tokens, certificates, topics, groups, and namespace connect to Kafka, БД, OpenShift, Сбермок, and REST: these are in the project - `CONNECTIONS.md`.
+- Which certificates to connect: use those the project connects now.
+- How to use a technology: use it as the project did before, with the framework mechanism.
+- What to do with DTO, models, Jackson, JAXB, and custom wrappers: use the Stage 3 table «DTO, Jackson, JAXB».
+- The documentation does not describe deserialization or retrieval of the response body as a string: this is expected. Check the response with `.should(...)`.
+- Whether to keep a technology on the old implementation when documentation exists: no, migrate it.
+- What to do if no matcher is found: use a standard assertion and add a row to «Входящие».
+- Whether to keep Lombok and other general-purpose libraries, the database driver, custom Allure annotations, and custom test data file reads: keep them as they are.
+- What to do with a module that tests do not use: remove it as dead code.
+- How to set the log level: use `simplelogger.properties`.
+- How to set test stands: use different keys in framework properties, per the doc notes.
+- What the standard SSL and client keys are called: use the library names.
+- Where to get what is absent from the project: use `снаружи: <ПЕРЕМЕННАЯ>` and «Входящие». Use the Stage 3 table «Документация молчит».
+
+ALWAYS ask about Spring (Stage 2) and markup values absent from the project (Stage 2, step 1б).
