@@ -1,64 +1,36 @@
-# Работа над подшагом (юнитом): Шаги 3-5
+# Work on the substep (unit): Steps 3-5
 
-Часть скилла `migration-step`. Главные правила и порядок чтения - в `SKILL.md`.
-«Если упёрся» и «Таблица решений по умолчанию» - `references/stuck.md`.
+This is part of the `migration-step` skill. For the main rules and reading order, see `SKILL.md`.
+«Если упёрся» and «Таблица решений по умолчанию» - `references/stuck.md`.
 
-**Режим менеджера (по умолчанию): из этого файла ты берёшь только Шаг 3 (документация - до
-запуска исполнителя, `references/manager.md`, п.2).** Шаги 4 и 5 (читать файлы проекта,
-править код) в этом режиме делает агент-исполнитель `pvatf-executor`, не ты.
+**Manager mode (default): use only Step 3 from this file (documentation before the executor starts, `references/manager.md`, п.2).** The executor agent `pvatf-executor` does Steps 4 and 5 in this mode (read project files and change code).
 
-## Шаг 3 - Возьми документацию (сначала конспект, потом сабагент)
+## Step 3 - Get the documentation (doc notes first, then agent)
 
-**Юнит типа `review` и подшаг `review` юнита технологии:** Шаги 3, 4 и 5 для него не выполняются. Вместо них прочитай
-`references/review-subagent.md` и действуй по разделу «Порядок работы в юните `review`»
-(текст правила `MR` для находки найди по номеру: `grep -n "MR-<n> ·" .gigacode/skills/migration-step/references/code-rules.md` и прочитай только его). Потом - Шаг 6 (`references/check.md`, п.1, 2, 6, 8, 10) и
-Шаг 7 (`references/close.md`).
+**Unit of type `review` and `review` substep of a technology unit:** Do not do Steps 3, 4 and 5. Read `references/review-subagent.md` instead. Follow section «Порядок работы в юните `review`». Find the text of the `MR` rule for the finding by its number: `grep -n "MR-<n> ·" .gigacode/skills/migration-step/references/code-rules.md`. Read only that rule. Then do Step 6 (`references/check.md`, п.1, 2, 6, 8, 10) and Step 7 (`references/close.md`).
 
-1. Прочитай `references/doc-subagent.md` целиком - там правила, задание агенту и шаблон записи.
-2. Записи конспекта подшага уже лежат в `.gigacode/data/migration/tmp/docs-now.md` - их
-   кладёт `unit.py rules` (Шаг 5, п.1; запусти его сейчас, если ещё не запускал). Прочитай
-   файл целиком. Весь файл конспекта не читай.
-3. Пройди по шагам «Что сделать» карточки. Для каждого шага спроси себя: «каждое имя из
-   PVATF, которое мне тут нужно написать (класс, аннотация, метод, зависимость, параметр
-   конфигурации), есть в прочитанных записях?»
-   - Да -> занеси в «Таблицу подтверждений» карточки: точное имя и ID записи.
-   - Нет -> сначала `notes.py find <tech> <слова>` (двумя наборами слов, см.
-     `references/doc-subagent.md`, «Сначала конспект»): в конспекте часто уже есть ответ,
-     записанный при построении карты или в прошлых подшагах. Нашёл -> в «Таблицу
-     подтверждений» с его ID. Не нашёл -> это вопрос для сабагента. Выпиши такие вопросы
-     списком вместе с выводом `notes.py find` по каждому.
-4. Вопросы есть -> запусти агента `pvatf-docs` (задание по шаблону, не больше 5 вопросов за
-   запуск). Сам `get_pv_at_doc` НЕ вызывай. Вопросы формулируй про действие («как
-   <сделать то-то> в <технология>»), а не про имя старого класса.
-5. Ответы СРАЗУ допиши новыми записями в конспект технологии, их ID - в «Док-основание» и в
-   «Таблицу подтверждений» карточки.
-6. Ответ `найден частично` или `НЕТ В ДОКЕ` -> переспроси по правилам из
-   `references/doc-subagent.md` (другие формулировки). Окончательное `НЕТ В ДОКЕ` на вопрос,
-   без которого шаг не сделать, -> «Если упёрся».
-7. Сабагент ответил `MCP НЕДОСТУПЕН` -> **СТОП**. Без документации юнит не выполняется.
-   Статус оставь `in-progress`, в «Где остановился» запиши причину.
+1. Read all of `references/doc-subagent.md`. It contains rules, the agent task and the record template.
+2. The substep doc notes are already in `.gigacode/data/migration/tmp/docs-now.md`. `unit.py rules` puts them there (Step 5, п.1). If you have not run it, run it now. Read the whole file. Do not read the whole doc notes file.
+3. Go through the steps in «Что сделать» of the card. For each step, ask: «каждое имя из PVATF, которое мне тут нужно написать (класс, аннотация, метод, зависимость, параметр конфигурации), есть в прочитанных записях?»
+   - If yes, add the exact name and record ID to «Таблицу подтверждений» in the card.
+   - If no, first run `notes.py find <tech> <слова>` with two sets of words. See `references/doc-subagent.md`, «Сначала конспект». The doc notes often already contain an answer from map construction or earlier substeps. If you find it, add it and its ID to «Таблицу подтверждений». If not, this is a question for the agent. List these questions with the `notes.py find` output for each one.
+4. If there are questions, start agent `pvatf-docs` (use the task template, no more than 5 questions per run). Do NOT call `get_pv_at_doc` yourself. Phrase questions about an action («как
+   <сделать то-то> в <технология>»), not an old class name.
+5. Add the answers as new records to the technology doc notes IMMEDIATELY. Add their IDs to «Док-основание» and «Таблицу подтверждений» in the card.
+6. If the answer is `найден частично` or `НЕТ В ДОКЕ`, ask again under the rules in `references/doc-subagent.md` (different wording). If the final answer is `НЕТ В ДОКЕ` for a question required for the step, go to «Если упёрся».
+7. If the agent answers `MCP НЕДОСТУПЕН`, **СТОП**. Do not execute the unit without documentation. Keep status `in-progress`. Record the reason in «Где остановился».
 
-## Шаг 4 - Прочитай файлы юнита (только их)
+## Step 4 - Read the unit files (only these files)
 
-1. Прочитай файлы из таблицы «Файлы юнита». Другие файлы проекта не открывай. Исключение: 1-2
-   файла, на которые прямо ссылается карточка как на образец.
-2. Посчитай и запиши в карточку «число тестов до»:
+1. Read the files in table «Файлы юнита». Do not open other project files. Exception: 1-2 files that the card directly refers to as examples.
+2. Count the tests and record «число тестов до» in the card:
    ```
    grep -cE "^\s*@Test\b" <файлы юнита>
    ```
-3. **Показательный тест - прогон ДО изменений.** Только если в карточке есть тест (у `env`
-   и `core`-`new` его нет - пропусти пункт). Запускай с ограничением по времени - 10 минут:
-   `timeout 600 <команда из карточки>` (команды `timeout` нет - запусти как есть и прерви
-   сам, если идёт дольше 10 минут). Не уложился -> больше его не запускай: это не
-   быстрый тест, см. «Если упёрся».
-   Запусти команду из раздела «Показательный
-   тест» карточки и запиши итог в «Проверки» (`зелёный` / `красный: <ошибка в 1 строку>` /
-   `не запускается: <причина>`). Это точка отсчёта. Красный или не запускается ещё до твоих
-   правок - не чини, просто запиши: после миграции сравнишь с этим результатом.
-   В карточке вместо теста стоит `-` с причиной - пропусти этот пункт.
-4. Составь для себя соответствие: какое место в файлах -> какой шаг карточки -> какая строка
-   «Таблицы подтверждений». Если для какого-то места нет строки в таблице - вернись на Шаг 3;
-   не нашлось в документации - «Если упёрся».
+3. **Representative test - run BEFORE changes.** Do this only if the card has a test. Skip this item for `env` and `core`-`new`: they have no test. Run with a 10-minute limit: `timeout 600 <команда из карточки>`. If `timeout` is unavailable, run the command as is. Stop it yourself if it runs for more than 10 minutes. If it exceeds the limit, do not run it again. It is not a fast test; see «Если упёрся».
+   Run the command from section «Показательный
+   тест» of the card. Record the result in «Проверки» (`зелёный` / `красный: <ошибка в 1 строку>` / `не запускается: <причина>`). This is the baseline. If it fails or does not start before your changes, do not fix it. Record the result and compare it after migration. If the card has `-` with a reason instead of a test, skip this item.
+4. Map each location in the files to a card step and a row in «Таблицы подтверждений». If a location has no row, return to Step 3. If the documentation has no answer, go to «Если упёрся».
 
 ## Шаг 5 - Мигрируй
 

@@ -1,97 +1,51 @@
-# Юнит технологии (`tech`): порядок подшагов
+# Technology unit (`tech`): substep order
 
-Часть скилла `migration-step`. Главные правила и порядок чтения - в `SKILL.md`.
-«Если упёрся» и «Таблица решений по умолчанию» - `references/stuck.md`.
+This is part of the `migration-step` skill. For the main rules and reading order, see `SKILL.md`.
+«Если упёрся» and «Таблица решений по умолчанию» - `references/stuck.md`.
 
-## Юнит технологии (тип `tech`) - работа по подшагам
+## Technology unit (type `tech`) - work by substep
 
-Юнит `tech` - вся миграция одной технологии. В его карточке: раздел «Разбор технологии» (кто
-и как к ней обращается), таблица «Подшаги» (`S-01`, `S-02`, ...) со статусами, по разделу
-на каждый подшаг (файлы, что сделать, итоговый результат, чекпоинт) и таблица «Чекпоинты
-юнита» в конце. Все подшаги делаются подряд в одном чате, пока не сошлись все чекпоинты.
-Контекст сжимается сам при заполнении - после этого перечитай SKILL.md и карточку и
-продолжай с первого несделанного подшага.
+A `tech` unit covers the whole migration of one technology. Its card has section «Разбор технологии» (who uses it and how), table «Подшаги» (`S-01`, `S-02`, ...) with statuses, and a section for each substep (files, work, final result, checkpoint). The card ends with table «Чекпоинты юнита».
+Do all substeps in sequence in one chat until all checkpoints match.
+The context compresses automatically when full. Then read SKILL.md and the card again. Continue with the first unfinished substep.
 
-**Порядок работы в чате:**
+**Work order in the chat:**
 
-1. **Шаг 2 - один раз в начале** (и заново после сжатия контекста). Карточку читай так: всё до раздела первого подшага, таблицу
-   «Подшаги», «Чекпоинты юнита», «Таблицу подтверждений». Разделы подшагов со статусом
-   `done` не читай - береги контекст.
-2. **Возьми ПЕРВЫЙ сверху подшаг, у которого статус не `done`.** Перескакивать и выбирать
-   нельзя. Поставь ему `in-progress` в таблице «Подшаги». Прочитай его раздел.
-3. **Выполни подшаг: Шаги 3-5 (`references/work.md`) и Шаг 6 (`references/check.md`)** -
-   или, в режиме менеджера (паспорт карты), по циклу из `references/manager.md`,
-   где «файлы юнита» - файлы этого подшага, а «тип юнита» - вид подшага. ПЕРЕД правками
-   КАЖДОГО подшага вырежи и прочитай его правила (`references/work.md`, Шаг 5, п.1) - да,
-   каждый раз: в длинном чате правила забываются первыми, а у каждого вида подшага они
-   свои. Подшаг `core`, `usage` или `fix` -> ещё `references/matchers.md`, разделы «Как
-   писать проверку» и «Запрещённые приёмы». Вид `разбор` - см. ниже. Вид `review` - по
-   `references/review-subagent.md`.
-4. **Закрой подшаг:**
-   - Шаг 6 пройден целиком, включая проверяющего (п.9);
-   - выполни команду из поля «Чекпоинт» подшага и сравни вывод с ожидаемым. Не сошлось ->
-     подшаг не закрыт: «Итоговый результат» не достигнут, вернись на Шаг 5;
-   - в поле «Сделано» подшага - 1-3 строки: что сделано; вывод чекпоинта; компиляция и
-     показательный тест (итог); `MR`; строка проверяющего
-     (`проверка: ...`, Шаг 6 п.9). Отдельный раздел «Проверки» для подшага не ведётся;
-   - статус подшага в таблице - `done`;
-   - коммит файлов подшага и карточки: `git commit -m "<по конвенции проекта> M-<nnn>
-     S-<nn>"`, хэш - в колонку «Коммит».
-   В карту после подшага ничего не пиши - это делается один раз, в конце чата.
-5. **Реши, идти ли дальше** (проверяй после КАЖДОГО закрытого подшага, первая подходящая
-   строка):
+1. **Step 2 - once at the start** (and again after context compression). Read the card up to the first substep section. Read tables «Подшаги», «Чекпоинты юнита» and «Таблицу подтверждений». Do not read sections of substeps with status `done`. Save the context.
+2. **Take the FIRST substep from the top that does not have status `done`.** Do not skip or select substeps. Set it to `in-progress` in table «Подшаги». Read its section.
+3. **Do the substep: Steps 3-5 (`references/work.md`) and Step 6 (`references/check.md`)** - or, in manager mode (map passport), follow the cycle in `references/manager.md`. There, «файлы юнита» means the files of this substep, and «тип юнита» means the substep type. BEFORE changes to EACH substep, extract and read its rules (`references/work.md`, Step 5, п.1). Do this each time: rules are forgotten first in a long chat, and each substep type has its own rules. For a `core`, `usage` or `fix` substep, also read `references/matchers.md`, sections «Как писать проверку» and «Запрещённые приёмы». For type `разбор`, see below. For type `review`, follow `references/review-subagent.md`.
+4. **Close the substep:**
+   - Complete all of Step 6, including the checker (п.9).
+   - Run the command from the substep field «Чекпоинт». Compare the output with the expected output. If they do not match, the substep is not closed: «Итоговый результат» is not achieved. Return to Step 5.
+   - In the substep field «Сделано», write 1-3 lines: work done; checkpoint output; compilation and representative test result; `MR`; checker line (`проверка: ...`, Step 6 п.9). Do not maintain a separate «Проверки» section for the substep.
+   - Set the substep status to `done` in the table.
+   - Commit the substep files and the card: `git commit -m "<по конвенции проекта> M-<nnn>
+     S-<nn>"`. Put the hash in column «Коммит».
+   Do not write to the map after the substep. Do this once at the end of the chat.
+5. **Decide whether to continue.** Check after EACH closed substep. Use the first matching row:
 
-   | Что видишь | Что делаешь |
+   | What you see | What you do |
    |------------|-------------|
-   | подшаг не закрыт или `blocked` | Стоп чата |
-   | все подшаги `done` | «Конец юнита» (ниже) |
-   | `scope: core`, а следующий подшаг - не `разбор`, `env` или `core` | Стоп чата: остальные подшаги ждут полной миграции |
-   | иначе | Вернись к п.2 - следующий подшаг, в этом же чате. В новый чат не уходи, «контекст кончается» - не причина: он сожмётся сам |
+   | The substep is not closed or is `blocked` | Stop the chat. |
+   | All substeps are `done` | Go to «Конец юнита» below. |
+   | `scope: core`, and the next substep is not `разбор`, `env` or `core` | Stop the chat. The other substeps wait for the full migration. |
+   | Otherwise | Return to п.2 for the next substep in this chat. Do not move to a new chat. «контекст кончается» is not a reason: the context compresses automatically. |
 
-   «Подшаг не закрыт» - это только когда работать физически нельзя (не компилируется после
-   3 попыток, тест красный из-за миграции после 3 попыток). Неясность, нехватка
-   документации, нет matcher - не причина: такое место откладывается («Если упёрся»), а
-   подшаг закрывается.
+   «Подшаг не закрыт» applies only when work is physically impossible (no compilation after 3 attempts, test fails because of migration after 3 attempts). Uncertainty, insufficient documentation or no matcher is not a reason. Defer that location («Если упёрся») and close the substep.
 
-6. **Стоп чата (юнит не закончен - только по причине из таблицы выше).** Юнит остаётся
-   `in-progress` в карточке и в таблице карты. Допиши: строку в таблицу «Чаты» карточки (дата, какие подшаги сделаны, какой
-   следующий); в раздел «8. Что уже изменилось» карты - по строке на каждую замену этого
-   чата; одну строку в журнал карты. Закоммить карту и карточку. Потом Шаг 8: в сводке -
-   сделанные подшаги, следующий подшаг, сколько подшагов осталось.
-7. **Конец юнита.** Выполни ВСЕ строки таблицы «Чекпоинты юнита», по каждой запиши в
-   колонку «Итог» вывод команды и `сошлось` / `не сошлось`.
-   - Все сошлись -> `status: done` в карточке и карте, раздел 8 карты, журнал, коммит (Шаг 7).
-   - Хоть один не сошёлся -> юнит НЕ `done`. На каждый несошедшийся чекпоинт допиши подшаг
-     (правила - ниже) и выполни его: в этом чате, если условие остановки ещё не сработало,
-     иначе - в следующем. После дописанных подшагов чекпоинты выполняются заново, все.
-     Чекпоинт не сошёлся и после дописанного на него подшага (второй прогон), или его
-     команда не запускается из-за окружения (нет стенда, сети, доступов) -> подшаги на
-     него больше не дописывай: в колонку «Итог» `не сошлось: <причина>`, во «Входящие»
-     карты строка `решить человеку: чекпоинт <C-n> юнита M-<nnn> - <причина>`. `C1`
-     сошёлся -> юнит `done`; `C1` не сошёлся -> юнит `blocked`, стоп чата.
+6. **Stop the chat (unit is unfinished - only for a reason in the table above).** The unit stays `in-progress` in the card and map table. Add a row to table «Чаты» in the card (date, completed substeps, next substep). Add one line per replacement from this chat to section «8. Что уже изменилось» of the map. Add one line to the map log. Commit the map and card. Then do Step 8: include completed substeps, the next substep and the number of remaining substeps in the summary.
+7. **End of unit.** Run ALL rows of table «Чекпоинты юнита». For each row, record the command output and `сошлось` / `не сошлось` in column «Итог».
+   - If all match, set `status: done` in the card and map. Update section 8 of the map and the log. Commit (Step 7).
+   - If one or more do not match, the unit is NOT `done`. Add and do a substep for each checkpoint that does not match (rules below). Do it in this chat if the stop condition has not yet occurred. Otherwise, do it in the next chat. After the added substeps, run all checkpoints again. If a checkpoint still does not match after its added substep (second run), do not add more substeps for it. The same applies if its command cannot run because of the environment (no test stand, network or access). Write `не сошлось: <причина>` in column «Итог». Add `решить человеку: чекпоинт <C-n> юнита M-<nnn> - <причина>` to «Входящие» in the map. If `C1` matches, set the unit to `done`. If `C1` does not match, set the unit to `blocked` and stop the chat.
 
-**Подшаг `разбор` (всегда `S-01`).** Код не меняется, документация не нужна. Выполни обе
-команды поиска из раздела «Разбор технологии» и сравни вывод с таблицей потребителей:
-- файл есть в выводе, но его нет в таблице (и это не класс шагов из плана и не отложенный
-  файл) -> допиши строку в таблицу и подшаг `usage` на него;
-- файл есть в таблице, но его нет в выводе (удалён, уже переведён) -> пометь строку `уже нет`,
-  в его подшаге убери файл из списка; файлов в подшаге не осталось -> статус подшага `done`
-  с пометкой `не нужен`;
-- по 2-3 потребителям каждого способа обращения посмотри (grep по файлу, не читай целиком),
-  какие действия они делают. Действия нет в колонке «Какие действия делает» или для него нет
-  метода в подшагах `core` -> допиши действие в таблицу и метод в «Что сделать» подшага `core`.
-Запиши в «Сделано»: сколько потребителей было в карточке, сколько стало, что дописано.
+**Substep `разбор` (always `S-01`).** Do not change code. Documentation is not required. Run both search commands from section «Разбор технологии». Compare the output with the consumer table:
+- If a file is in the output but not in the table, add a row and a `usage` substep for it. Do not do this for a steps class from the plan or a deferred file.
+- If a file is in the table but not in the output (deleted or already migrated), mark the row `уже нет`. Remove the file from its substep list. If no files remain in the substep, set its status to `done` with `не нужен`.
+- For 2-3 consumers of each access method, examine their actions. Use grep on the file; do not read the whole file. If an action is absent from column «Какие действия делает» or has no method in `core` substeps, add it to the table. Add the method to «Что сделать» of the `core` substep.
+In «Сделано», record the number of consumers in the card before and after, and what you added.
 
-**Дописывание подшагов.** Дописывать подшаги в карточку можно только в четырёх случаях: на
-подшаге `разбор`; по находкам подшага `review`; по несошедшемуся чекпоинту юнита; по проверке
-«Нить» (`references/check.md`, пункт 7: созданный класс никто не вызывает). Правила:
-- вид - `usage` (перевести файл на класс шагов), `fix` (исправить находку) или `cleanup`
-  (удалить оставшееся старое);
-- строка в таблицу «Подшаги» и раздел подшага по тому же формату, что у остальных: файлы
-  (до 3), пронумерованные действия с именами классов и методов, «Итоговый результат» -
-  проверяемый факт, «Чекпоинт» - одна команда и ожидаемый вывод. Слова «доработать»,
-  «привести в порядок», «при необходимости» не пиши;
-- номер - следующий свободный `S-<nn>`; место в таблице: подшаги с `разбора` - перед первым
-  `cleanup`; остальные - в конец;
-- только файлы и находки ЭТОЙ технологии. Другая технология, перестройка слоёв проекта ->
-  не подшаг, а пункт во «Входящие» карты.
+**Add substeps.** Add substeps to the card only in four cases: during substep `разбор`; for findings from substep `review`; for a unit checkpoint that does not match; for the «Нить» check (`references/check.md`, point 7: no caller for a created class). Rules:
+- Use type `usage` (migrate a file to a steps class), `fix` (fix a finding) or `cleanup` (delete remaining old items).
+- Add a row to table «Подшаги» and a substep section in the same format as the others. Include files (up to 3) and numbered actions with class and method names. Make «Итоговый результат» a verifiable fact. Make «Чекпоинт» one command and its expected output. Do not write «доработать», «привести в порядок» or «при необходимости».
+- Use the next free number `S-<nn>`. Put substeps from `разбора` before the first `cleanup` in the table. Put the others at the end.
+- Include only files and findings for THIS technology. For another technology or project layer restructuring, add an item to «Входящие» in the map instead of a substep.

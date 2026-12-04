@@ -1,57 +1,52 @@
-# Если упёрся: таблица решений по умолчанию
+# If you are stuck: default decision table
 
-Часть скилла `migration-step`. Главные правила и порядок чтения - в `SKILL.md`.
-«Если упёрся» и «Таблица решений по умолчанию» - `references/stuck.md`.
+This is part of the `migration-step` skill. For the main rules and reading order, see `SKILL.md`.
+«Если упёрся» and «Таблица решений по умолчанию» - `references/stuck.md`.
 
-**Режим менеджера (по умолчанию):** решение из этой таблицы, которое требует правки кода
-проекта («поправь», «замени», «удали»), выполняет исполнитель - повтором с этим решением
-(`references/manager.md`, п.8). Сам ты правишь только карточку и карту.
+**Manager mode (default):** The executor implements a decision that requires project code changes.
+Repeat the work with this decision (`references/manager.md`, п.8).
+Change only the card and the map yourself.
 
-## Если упёрся
+## If you are stuck
 
-Ты работаешь без человека: вопросов не задаёшь (правило 2 исполнителя в SKILL.md). У тебя три способа справиться,
-по порядку:
+Work without the user. Do not ask questions (executor rule 2 in SKILL.md).
+Use these three methods in order:
 
-1. **Реши по таблице решений по умолчанию** (ниже) - большинство развилок уже решены.
-2. **Отложи место** - если в таблице решения нет и в источниках ответа нет:
-   - это место в коде оставь как было (старый код, который компилируется) или сделай
-     ближайшее, что подтверждено документацией;
-   - допиши в раздел «5. Входящие» карты строку: `решить человеку: <файл>:<строка> - <что
+1. **Decide from the default decision table** below. Most choices already have a decision.
+2. **Defer the location** if the table and the sources have no answer:
+   - Leave the code unchanged (old code that compiles). Alternatively, use the closest option that the documentation confirms.
+   - Add a line to section «5. Входящие» of the map: `решить человеку: <файл>:<строка> - <что
      не сделано> - <что искал: формулировки, источники> - <какое решение предлагаешь>`;
-   - в «Сделано» подшага (или «Что сделано» юнита): `отложено: <файл>:<строка> - <что>`;
-   - закрой подшаг и иди дальше. Отложенное место не делает подшаг и юнит незакрытыми.
-3. **Остановись** - только если работать физически нельзя: проект не компилируется после
-   3 попыток; показательный тест красный из-за миграции после 3 попыток; MCP с
-   документацией недоступен совсем; в git чужие незакоммиченные изменения. Тогда юнит
-   `in-progress` (или `blocked`), точное описание в «Где остановился» / «Блокер», Шаг 7
-   (п.3-4) и Шаг 8.
+   - Add this to «Сделано» of the substep (or «Что сделано» of the unit): `отложено: <файл>:<строка> - <что>`;
+   - Close the substep and continue. A deferred location does not prevent closure of the substep or unit.
+3. **Stop** only if you physically cannot work: the project does not compile after 3 attempts; the representative test fails because of migration after 3 attempts; the documentation MCP is completely unavailable; git has another person's uncommitted changes. Set the unit to `in-progress` (or `blocked`). Write the exact description in «Где остановился» / «Блокер». Do Step 7 (п.3-4) and Step 8.
 
-**Таблица решений по умолчанию.** Нашёл свою ситуацию -> делай, как написано, и запиши
-одной строкой: «решено по умолчанию: <что> - <почему>».
+**Default decision table.** Find your situation and follow the table.
+Write one line: «решено по умолчанию: <что> - <почему>».
 
-| Ситуация | Решение |
+| Situation | Decision |
 |----------|---------|
-| С какими адресами, хостами, логинами, паролями, токенами, clientId/clientSecret, сертификатами, топиками, группами, namespace, алиасами подключаться (Kafka, БД, OpenShift, Сбермок, REST) | С теми же, с которыми проект работал раньше. Ищи по порядку, пока не найдёшь: 1) `CONNECTIONS.md`, раздел технологии; 2) «Данные подключения» в карточке; 3) старые конфиги и код: `grep -rniE "<слово1>\|<слово2>" --include=*.properties --include=*.yml --include=*.yaml --include=*.conf --include=*.java --include=*.kt --include=pom.xml --include=Jenkinsfile* . \| grep -v "/target/\|/build/\|\.gigacode"`; 4) старый файл уже удалён - история основной ветки: `git show <основная ветка>:<путь к файлу>` или `git log --all -p -S "<слово>" \| head -60`. Нашёл - допиши в `CONNECTIONS.md`. Значение задаётся снаружи (`${VAR}`, `System.getenv`, переменная в Jenkinsfile) - в настройки фрейма пиши ту же переменную тем способом, который даёт документация. Нигде нет - ключ необязательный: не пиши его; обязательный: та же переменная окружения, что и раньше, строка `решить человеку: <ключ> - значения нет в проекте` во «Входящие». Человека не спрашивай |
-| Какие сертификаты подключать и где пароль к ним | Те же файлы, что подключает проект сейчас: `CONNECTIONS.md`, раздел «Сертификаты и хранилища ключей». Подключай так, как велит конспект технологии; путь и пароль - те же |
-| Как теперь пользоваться технологией (например, заглушки Сбермок: как вызывать заглушённые эндпоинты) | Так же, как проект пользовался ею раньше: те же вызовы, адреса, параметры - меняется только механизм на фреймовый. Обычный REST-вызов заглушки - штатным REST-клиентом фрейма через базовый слой `RestSteps`; управление заглушками - сервисом фрейма этой технологии, если проект им пользовался |
-| Карточка просит то, чего фрейм не умеет | Права документация: тот же результат так, как умеет фрейм. Поправь подшаг в карточке сам (что сделать, итоговый результат, чекпоинт), запиши почему. Технологию на старом не оставляй, `keep` не ставь |
-| Ответ раньше разбирался в DTO, DTO шёл дальше по коду, потом геттер и ассерт | Всегда переписывай цепочку (`MR-41`): метод запроса возвращает валидируемый объект фрейма, проверки - `.should(...)`, дальше по коду передаётся валидируемый объект или одно нужное значение, DTO ответа удаляется. Вызывающие файлы, которые ломаются, - добавь в этот подшаг (или следующим подшагом `usage`) |
-| DTO, модели, Jackson, JAXB, свои обёртки над ними (`JacksonHelper`); документация не описывает десериализацию или получение тела строкой | Таблица в `MR-41` (`references/code-rules.md`): DTO ответа - удалить, проверки - `.should(...)`; модели тел запросов - оставить; методы обёртки для разбора ответа - удалить, для сборки тел - оставить, пока ими пользуются. Отсутствие десериализации в документации - не пробел: фрейму она не нужна |
-| Документация молчит про библиотеку, драйвер, аннотации, чтение файлов, логирование, стенды, имена стандартных ключей | Решение из карты (таблица «Документация молчит» в разделе 2 / блоке `T`). В карте нет: библиотеки общего назначения (Lombok и т.п.), драйвер СУБД, свои аннотации Allure, своё чтение файлов с данными - остаются как есть; код без вызывающих - удаляется; логирование - `simplelogger.properties`; стандартные ключи SSL и клиента - имена как в библиотеке; значения нет в проекте - `снаружи: <ПЕРЕМЕННАЯ>` и строка во «Входящие». Человека не спрашивай |
-| Matcher для проверки не нашёлся (конспект, сабагент, папка `docs` исходников фрейма) | Стандартный ассерт JUnit (`MR-29`), без `assertAll`; строка во «Входящие». Свой matcher, обёртку, класс условия не пиши |
-| Элементы массива JSON против строк таблицы БД, а matcher массива целиком нет | Цикл по строкам; в теле - один вызов `.shouldSoft(...)` с matchers для элемента `[i]` прямо внутри (`MR-48`) |
-| Значение ячейки БД сравнивается с ожидаемым | matcher строки или таблицы (`DatabaseMatchers`, «значение ячейки равно»); не нашёлся - строка про matcher выше |
-| Документации не хватает, лестница источников (`references/doc-subagent.md`, раздел 2) ничего не дала | Отложи место (способ 2) |
-| Документация противоречит карточке | Права документация. Делай по ней, в «Сделано» запиши расхождение; меняется состав файлов или шагов - поправь подшаг в карточке сам |
-| Чтобы проект компилировался, надо поменять файлы не из подшага | Правка механическая (импорт, имя типа, вызов) - поправь, допиши файлы в подшаг с пометкой `добавлен по ходу`. Не механическая - допиши новый подшаг `usage` на эти файлы сразу следующим и сделай его |
-| Подшаг больше лимита | Дели сам: сделай часть, остальное - новым подшагом сразу следующим, в этом же чате |
-| Показательный тест был красный ещё ДО миграции и после неё красный с той же ошибкой | Не чини чужую причину. Возьми из файлов подшага другой тест, который был бы зелёным; такого нет - закрой по компиляции, строка `решить человеку: тест <...> красный и до миграции` |
-| Показательный тест идёт дольше 10 минут | Прерви, возьми другой быстрый (без ожиданий, UI, контейнеров); быстрого нет - закрой по компиляции, строка `решить человеку: нет быстрого теста для <...>` |
-| Показательный тест не запускается из-за окружения (нет стенда, сети, доступов) | Не подделывай результат. Закрой по компиляции, в «Проверки» - точная команда и ошибка, строка `решить человеку: запустить <команда>` |
-| `cleanup`: на legacy ещё ссылаются файлы вне подшага | В юните `tech` - допиши подшаг `usage` на эти файлы перед `cleanup` и сделай его. В юните фазы 4 - удали то, на что ссылок нет, остальное - `решить человеку` |
-| Какое имя дать классу или методу, в какой пакет положить | По архитектурному плану, `MR-40`, `MR-45`; в плане нет - по образцу соседних классов того же слоя |
-| Удалить ли старый класс, на который больше нет ссылок | Да (Шаг 5, п.6) |
-| На это уже отвечали | Раздел 6 карты или конспект: `grep -n "<ключевое слово>" .gigacode/data/migration/MIGRATION-MAP.md .gigacode/data/migration/doc-notes/*.md` |
-| Человек раньше дал путь к документации | Читай её сам: `grep -rn "<ключевые слова>" <путь>`, потом нужные куски |
-| Другие тесты (не показательный) падали ещё ДО твоих изменений | Не чини. Запиши в «Проверки» и строку во «Входящие» |
-| Хочется поправить «заодно» что-то рядом | Нельзя. Строка во «Входящие» - и дальше по карточке |
+| Which addresses, hosts, logins, passwords, tokens, clientId/clientSecret, certificates, topics, groups, namespaces and aliases to use for connections (Kafka, БД, OpenShift, Сбермок, REST) | Use the same ones that the project used before. Search in this order until you find them: 1) `CONNECTIONS.md`, technology section; 2) «Данные подключения» in the card; 3) old configurations and code: `grep -rniE "<слово1>\|<слово2>" --include=*.properties --include=*.yml --include=*.yaml --include=*.conf --include=*.java --include=*.kt --include=pom.xml --include=Jenkinsfile* . \| grep -v "/target/\|/build/\|\.gigacode"`; 4) if the old file is deleted, search the main branch history: `git show <основная ветка>:<путь к файлу>` or `git log --all -p -S "<слово>" \| head -60`. If you find them, add them to `CONNECTIONS.md`. If the value comes from outside (`${VAR}`, `System.getenv`, a Jenkinsfile variable), write the same variable in the framework settings. Use the method in the documentation. If the value is absent and the key is optional, do not write it. If the key is mandatory, use the same environment variable as before. Add `решить человеку: <ключ> - значения нет в проекте` to «Входящие». Do not ask the user. |
+| Which certificates to connect and where their password is | Use the same files that the project connects now: `CONNECTIONS.md`, section «Сертификаты и хранилища ключей». Connect them as the technology doc notes instruct. Use the same path and password. |
+| How to use the technology now (for example, Сбермок stubs: how to call stubbed endpoints) | Use it as the project did before: use the same calls, addresses and parameters. Change only the mechanism to the framework mechanism. Make a standard REST call to a stub with the framework REST client through the base layer `RestSteps`. Manage stubs with the framework service for this technology if the project used it. |
+| The card asks for something that the framework cannot do | The documentation is correct. Get the same result with a method that the framework supports. Update the substep in the card yourself (work, final result, checkpoint). Record why. Do not leave the technology on the old implementation. Do not set `keep`. |
+| The response was parsed into a DTO, passed through the code, then used in a getter and an assertion | Always rewrite the chain (`MR-41`): the request method returns a framework validatable object; checks use `.should(...)`; the code passes the validatable object or one required value; delete the response DTO. Add affected caller files to this substep or to the next `usage` substep. |
+| DTOs, models, Jackson, JAXB, custom wrappers for them (`JacksonHelper`); the documentation does not describe deserialization or getting the body as a string | Use the table in `MR-41` (`references/code-rules.md`): delete response DTOs; use `.should(...)` for checks; keep request body models; delete wrapper methods that parse responses; keep body construction methods while they are in use. The absence of deserialization in the documentation is not a gap: the framework does not need it. |
+| The documentation does not cover a library, driver, annotations, file reads, logging, test stands or standard key names | Use the decision from the map (table «Документация молчит» in section 2 / block `T`). If the map has no decision, keep general-purpose libraries (Lombok and similar), the DBMS driver, custom Allure annotations and custom data file reads unchanged. Delete code without callers. Use `simplelogger.properties` for logging. Use the library names for standard SSL and client keys. If the value is absent from the project, write `снаружи: <ПЕРЕМЕННАЯ>` and add a line to «Входящие». Do not ask the user. |
+| No matcher for the check was found (doc notes, agent, framework source `docs` folder) | Use a standard JUnit assertion (`MR-29`) without `assertAll`. Add a line to «Входящие». Do not write a custom matcher, wrapper or condition class. |
+| JSON array elements against database table rows, but no matcher for the whole array | Use a loop over the rows. In its body, use one `.shouldSoft(...)` call with matchers for element `[i]` directly inside it (`MR-48`). |
+| A database cell value is compared with the expected value | Use a row or table matcher (`DatabaseMatchers`, «значение ячейки равно»). If none is found, use the matcher row above. |
+| The documentation is insufficient and the sources ladder (`references/doc-subagent.md`, section 2) gave no answer | Defer the location (method 2). |
+| The documentation contradicts the card | The documentation is correct. Follow it and record the difference in «Сделано». If the files or steps change, update the substep in the card yourself. |
+| Files outside the substep must change for the project to compile | If the change is mechanical (import, type name, call), make it. Add the files to the substep with `добавлен по ходу`. If the change is not mechanical, add a new `usage` substep for these files immediately after this one. Do that substep. |
+| The substep exceeds the limit | Split it yourself. Do one part. Put the rest in a new substep immediately after it, in the same chat. |
+| The representative test failed before the migration and fails after it with the same error | Do not fix another person's cause. Select another test from the substep files that would pass. If none exists, close on compilation and add `решить человеку: тест <...> красный и до миграции`. |
+| The representative test runs for more than 10 minutes | Stop it. Select another fast test (without waits, UI or containers). If none exists, close on compilation and add `решить человеку: нет быстрого теста для <...>`. |
+| The representative test cannot start because of the environment (no test stand, network or access) | Do not falsify the result. Close on compilation. Write the exact command and error in «Проверки». Add `решить человеку: запустить <команда>`. |
+| `cleanup`: files outside the substep still refer to legacy code | In a `tech` unit, add a `usage` substep for these files before `cleanup` and do it. In a phase 4 unit, delete items without references. Mark the rest `решить человеку`. |
+| What name to give a class or method, and which package to use | Follow the architecture plan, `MR-40` and `MR-45`. If the plan has no answer, follow adjacent classes in the same layer. |
+| Whether to delete an old class with no remaining references | Yes (Step 5, п.6). |
+| This already has an answer | See section 6 of the map or the doc notes: `grep -n "<ключевое слово>" .gigacode/data/migration/MIGRATION-MAP.md .gigacode/data/migration/doc-notes/*.md`. |
+| The user gave a documentation path before | Read it yourself: `grep -rn "<ключевые слова>" <путь>`, then read the relevant parts. |
+| Other tests (not the representative test) failed before your changes | Do not fix them. Record them in «Проверки» and add a line to «Входящие». |
+| You want to also change something nearby | Do not do it. Add a line to «Входящие» and continue with the card. |
