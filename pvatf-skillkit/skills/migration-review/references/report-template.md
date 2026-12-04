@@ -1,8 +1,7 @@
-# Шаблон отчёта проверки миграции
+# Migration review report template
 
-Путь: `.gigacode/data/migration/MIGRATION-REVIEW.md`. Заполняй только `<...>`. Заголовки не
-меняй. Новый круг проверки дописывается новым разделом «Круг <n>» в конец файла, старые
-круги не стираются.
+Path: `.gigacode/data/migration/MIGRATION-REVIEW.md`. Complete only `<...>`. Do not change the headings.
+Add each new review round as a new section «Круг <n>» at the end of the file. Keep the previous rounds.
 
 ```markdown
 # Проверка миграции на PVATF · <имя проекта>
