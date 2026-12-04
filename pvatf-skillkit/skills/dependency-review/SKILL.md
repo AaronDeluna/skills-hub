@@ -1,87 +1,78 @@
 ---
 name: dependency-review
-description: 'Ревью управления зависимостями проекта автотестов на Maven или Gradle, только чтение: скрипт находит динамические версии и SNAPSHOT, одну библиотеку в разных версиях по модулям, семейства без BOM, циклы модулей, расхождение версий фрейма PVATF и транзитивные конфликты из дерева зависимостей; спорные места (scope, exclusion, дубли библиотек, направление модулей) подтверждаешь по правилам; отчёт DEPENDENCY-ANALYSIS.md. Использовать, когда orchestrator выдал ДЕЙСТВИЕ dependency-review: «проверь зависимости», «ревью зависимостей», «конфликты версий», «проверь pom.xml», «проверь build.gradle», «dependency review». НЕ использовать для обновления фрейма (env-update), для настройки окружения (env-check) и для правки файлов сборки. Точка входа - /orchestrator.'
+description: 'Review dependency management in a Maven or Gradle autotest project with read-only access. The script finds dynamic versions and SNAPSHOT, different versions of one library across modules, families without a BOM, module cycles, framework (PVATF) version differences, and transitive conflicts from the dependency tree. Confirm disputed items (scope, exclusion, duplicate libraries, module direction) against the rules. The report is DEPENDENCY-ANALYSIS.md. Use when orchestrator gives ДЕЙСТВИЕ dependency-review: «проверь зависимости», «ревью зависимостей», «конфликты версий», «проверь pom.xml», «проверь build.gradle», «dependency review». Do NOT use to update the framework (env-update), set up the environment (env-check), or edit build files. The entry point is /orchestrator.'
 ---
 
-# Ревью управления зависимостями
+# Dependency management review
 
-Скилл запускает `orchestrator`. Файлы проекта ты только читаешь. Проверки по файлам сборки и
-дерево зависимостей делает скрипт `deps.py`; ты подтверждаешь спорные строки по
-`references/rules.md` и записываешь результат командой скрипта. Отчёт собирает скрипт.
-Состояние - в `.gigacode/data/dependency/FINDINGS.md` (`deps_status` в шапке), поэтому
-оборванный чат продолжается с того же места.
+`orchestrator` starts this skill. Only read project files. The script `deps.py` checks build files and builds the dependency tree. Confirm disputed lines against `references/rules.md`. Record the result with the script command. The script builds the report. The state is in `.gigacode/data/dependency/FINDINGS.md` (`deps_status` in the header). An interrupted chat thus continues from the same point.
 
-## Когда использовать / когда не использовать
+## When to use / when not to use
 
-| `deps_status` в `.gigacode/data/dependency/FINDINGS.md` | Что делаешь |
+| `deps_status` in `.gigacode/data/dependency/FINDINGS.md` | Action |
 |---------------------------------------------------------|-------------|
-| файла нет или `reported` | шаги 1-6 |
-| `scanned` | шаги 2-6 |
-| `tree-done` | шаги 3-6 |
+| No file or `reported` | Steps 1-6 |
+| `scanned` | Steps 2-6 |
+| `tree-done` | Steps 3-6 |
 
-Не этот скилл: обновить фрейм - `env-update`; доставить зависимости фрейма - `env-check`,
-режим setup; поправить файлы сборки - человек по отчёту.
+Do not use this skill to update the framework; use `env-update`. To install framework dependencies, use `env-check` in setup mode. The user edits build files from the report.
 
-## Предусловия
+## Preconditions
 
-- Запуск из корня проекта; в корне `pom.xml`, `build.gradle(.kts)` или `settings.gradle(.kts)`.
-- Python 3.8+ (команды `python3 ...`; на Windows, где нет `python3`, - `python ...` или `py -3 ...`).
-- Для шага 2 - Maven (`./mvnw` или `mvn`) или Gradle (`./gradlew` или `gradle`). Нет - шаг 2 с `--no-build`.
-- Агент `pvatf-docs` в `.gigacode/agents/` (из папки `agents/` набора) - только для строки D-P2.
+- Run from the project root. The root contains `pom.xml`, `build.gradle(.kts)` or `settings.gradle(.kts)`.
+- Python 3.8+ (commands `python3 ...`; on Windows without `python3`, use `python ...` or `py -3 ...`).
+- For step 2, Maven (`./mvnw` or `mvn`) or Gradle (`./gradlew` or `gradle`). If absent, use `--no-build` in step 2.
+- Agent `pvatf-docs` in `.gigacode/agents/` (from the kit folder `agents/`) - only for line D-P2.
 
-**Скрипт - `.gigacode/skills/dependency-review/scripts/deps.py`.** Нет по этому пути -> найди
-один раз: `find . ~/.gigacode -path "*dependency-review/scripts/deps.py" 2>/dev/null | head -1`.
+**The script is `.gigacode/skills/dependency-review/scripts/deps.py`.** If it is not at this path, find it once: `find . ~/.gigacode -path "*dependency-review/scripts/deps.py" 2>/dev/null | head -1`.
 
-## Шаги
+## Steps
 
-1. Проверки по файлам сборки:
+1. Check the build files:
    ```
    python3 .gigacode/skills/dependency-review/scripts/deps.py scan
    ```
-   Код 1 и `НЕТ СБОРКИ` -> скажи человеку вывод дословно, дальше не идёшь.
-2. Дерево зависимостей (таймаут команды 600 секунд; сборщик скрипт ограничивает 540 секундами на всю команду):
+   If the exit code is 1 and the script prints `НЕТ СБОРКИ`, tell the user the output verbatim. Stop.
+2. Build the dependency tree. Use a command timeout of 600 seconds. The script limits the build tool to 540 seconds for the whole command:
    ```
    python3 .gigacode/skills/dependency-review/scripts/deps.py tree
    ```
-   Сборщик скачивает артефакты из репозитория. Человек запретил запускать сборку -> `tree --no-build`.
-3. Следующая строка на проверку:
+   The build tool downloads artifacts from the repository. If the user forbids a build, use `tree --no-build`.
+3. Get the next line to check:
    ```
    python3 .gigacode/skills/dependency-review/scripts/deps.py next
    ```
-   `ВСЁ ПРОВЕРЕНО` -> шаг 5.
-4. Проверь строку по `references/rules.md`, раздел из «КАК ПРОВЕРИТЬ», и запиши результат:
+   If the script prints `ВСЁ ПРОВЕРЕНО`, go to step 5.
+4. Check the line against the section from «КАК ПРОВЕРИТЬ» in `references/rules.md`. Record the result:
    ```
    python3 .gigacode/skills/dependency-review/scripts/deps.py mark <N-n> <PASS | VIOLATION | N/A | NEEDS-HUMAN> --note "<что увидел>" [--where <файл:строка>] [--level <уровень>]
    ```
-   Ещё одно место того же правила - `deps.py add <D-id> --where <файл:строка> --note "<что не так>"`.
-   `mark` закрывает строку, которую выдал `next` (номер `N-n`); `add` добавляет новую строку
-   нарушения к правилу (номер `D-n`), строку `N-n` после этого всё равно закрывай `mark`.
-   Пример: `next` выдал `N-13 D-20`, нарушение в двух модулях ->
+   For another location of the same rule, use `deps.py add <D-id> --where <файл:строка> --note "<что не так>"`.
+   `mark` closes the line from `next` (number `N-n`). `add` adds a new violation line to the rule (number `D-n`). After `add`, still close the `N-n` line with `mark`.
+   Example: `next` returned `N-13 D-20`, and there is a violation in two modules ->
    `deps.py mark N-13 VIOLATION --where core-utils/pom.xml:51 --note "hamcrest в compile, нужен только тестам"`
-   и `deps.py add D-20 --where api-tests/pom.xml:30 --note "testng в compile, нужен только тестам"`.
-   Исходник `deps.py` не читаешь: синтаксис - только здесь.
-   Строка D-P2 - вопрос агенту `pvatf-docs`, порядок - в разделе D-P2 файла правил.
-   Потом снова шаг 3.
-5. Вывод для отчёта - 2-3 предложения обычным языком: в каком состоянии зависимости, что
-   чинить первым и почему. Опирайся только на строки `VIOLATION` и `NEEDS-HUMAN` из
-   `FINDINGS.md`. Отчёт:
+   and `deps.py add D-20 --where api-tests/pom.xml:30 --note "testng в compile, нужен только тестам"`.
+   Do not read the source of `deps.py`. Use only the syntax here.
+   For line D-P2, ask agent `pvatf-docs`. Use the order in section D-P2 of the rules file.
+   Return to step 3.
+5. Write a report conclusion in 2-3 sentences in plain language. State the dependency condition, what to fix first, and why. Use only `VIOLATION` and `NEEDS-HUMAN` lines from `FINDINGS.md`. Build the report:
    ```
    python3 .gigacode/skills/dependency-review/scripts/deps.py report --summary "<вывод>"
    ```
-   Код 1 и `НЕ ПРОВЕРЕНО` -> шаг 3.
-6. Итог по шаблону из раздела «Контракт».
+   If the exit code is 1 and the script prints `НЕ ПРОВЕРЕНО`, return to step 3.
+6. Give the result from the template in the «Contract» section.
 
-## Контракт «вход -> выход»
+## Contract input -> output
 
-Вход: корень проекта; необязательно - «сборку не запускать».
+Input: project root; optional - «сборку не запускать».
 
-Выход:
-- `.gigacode/data/dependency/FINDINGS.md` - строки по правилам и статусы (пишет скрипт);
-- `.gigacode/data/dependency/DEPS.json` - то же для скрипта;
-- `.gigacode/data/dependency/tree.txt` - вывод сборщика;
-- `.gigacode/data/dependency/DEPENDENCY-ANALYSIS.md` - отчёт (пишет скрипт).
+Output:
+- `.gigacode/data/dependency/FINDINGS.md` - rule lines and statuses (written by the script);
+- `.gigacode/data/dependency/DEPS.json` - the same data for the script;
+- `.gigacode/data/dependency/tree.txt` - build tool output;
+- `.gigacode/data/dependency/DEPENDENCY-ANALYSIS.md` - report (written by the script).
 
-Ответ в чате строго по шаблону, данные - из вывода `report`:
+Use the exact template for the chat answer. Get the data from `report` output:
 ```
 Зависимости: <СБОРКА> · <СТРУКТУРА> · отчёт .gigacode/data/dependency/DEPENDENCY-ANALYSIS.md
 Находки: <строка НАХОДКИ>
@@ -91,21 +82,21 @@ description: 'Ревью управления зависимостями про�
 Дальше: <строка ФРЕЙМ не «ok» -> «Напишите: /orchestrator обнови окружение»; иначе «правки файлов сборки - по отчёту, разделы по важности»>
 ```
 
-## Обработка ошибок
+## Error handling
 
-| Что случилось | Что делаешь |
+| Condition | Action |
 |---------------|-------------|
-| `scan`, `next`, `mark`, `add` или `report` не закончили работу за 120 секунд | Прерви вызов, покажи вывод дословно, дальше не иди. Повторно не запускай |
-| `tree` вывел `ТАЙМАУТ` или не закончил работу за 600 секунд | Повтори `tree`, не больше 2 раз: сборщик продолжит со скачанного. Снова таймаут - `tree --no-build`; в итоге «Дерево: не построено: таймаут» |
-| `tree`: строка D-10 `NEEDS-HUMAN` «дерево не построено» | Не повторяй. Идёшь дальше, строка попадёт в «Осталось человеку» |
-| `НЕТ ДАННЫХ` | Шаг 1 |
-| `mark`: `НЕТ СТРОКИ` | Шаг 3 - номер строки бери из `СТРОКА:` |
-| `pvatf-docs`: `MCP НЕДОСТУПЕН` | Строка D-P2 - по разделу D-P2 файла правил, пункт 3 |
-| Человек просит поправить файлы сборки | Не в этом скилле. Скажи: «Ревью только читает проект. Правки - по отчёту; версию фрейма выравнивает /orchestrator обнови окружение» |
+| `scan`, `next`, `mark`, `add` or `report` does not finish in 120 seconds | Interrupt the call. Show the output verbatim. Stop. Do not run it again. |
+| `tree` prints `ТАЙМАУТ` or does not finish in 600 seconds | Retry `tree` no more than 2 times. The build tool will continue with downloaded artifacts. If it times out again, use `tree --no-build`. Give «Дерево: не построено: таймаут» in the result. |
+| `tree`: line D-10 `NEEDS-HUMAN` «дерево не построено» | Do not retry. Continue. The line will go to «Осталось человеку». |
+| `НЕТ ДАННЫХ` | Go to step 1. |
+| `mark`: `НЕТ СТРОКИ` | Go to step 3. Get the line number from `СТРОКА:`. |
+| `pvatf-docs`: `MCP НЕДОСТУПЕН` | Handle line D-P2 per section D-P2, item 3 of the rules file. |
+| The user asks to edit build files | This skill does not do that. Say: «Ревью только читает проект. Правки - по отчёту; версию фрейма выравнивает /orchestrator обнови окружение» |
 
-## Чек-лист проверки
+## Checklist
 
-- [ ] Файлы проекта не изменены: `git status --porcelain -- . ':!.gigacode'` - то же, что до запуска.
-- [ ] Каждая строка `TODO` и `CANDIDATE` закрыта командой `mark`; сам строк в `FINDINGS.md` не правил.
-- [ ] `report` вернул 0.
-- [ ] Ответ в чате - по шаблону; коммит не сделан.
+- [ ] Project files did not change: `git status --porcelain -- . ':!.gigacode'` is the same as before the run.
+- [ ] Every `TODO` and `CANDIDATE` line was closed with `mark`; no lines in `FINDINGS.md` were edited independently.
+- [ ] `report` returned 0.
+- [ ] The chat answer follows the template; no commit was made.

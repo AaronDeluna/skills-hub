@@ -1,101 +1,80 @@
 ---
 name: autotest-plan
-description: 'Разбор тест-кейса для генерации автотеста на фрейме PVATF: загрузка ТК из Zephyr по ключу через Jira MCP, перевод в единый вид ТК из TMS (md, xml, json) или другого артефакта (Allure, лог прогона, код автотеста на любом фреймворке), проверка тэгов ТК, окружение под технологии ТК, проверка пригодности ТК к автоматизации (PASS / WARNING / FAIL), классификация шагов по типу и технологии, план генерации PLAN.md (шаги генерации, константы, переменные, классы проекта для переиспользования). Использовать, когда orchestrator выдал ДЕЙСТВИЕ autotest-plan: «сгенерируй автотест по ТК», «проверь тест-кейс», «разбери ТК <ключ>», «построй план автотеста». НЕ использовать для написания кода (autotest-gen), для проверки кода существующих тестов (migration-review) и для разметки (orchestrator, «разметь тесты»). Точка входа - /orchestrator.'
+description: 'Analyze a test case (TC) to generate an autotest on the framework (PVATF). Load a TC from Zephyr by key through Jira MCP. Convert a TC from TMS (md, xml, json) or another artifact (Allure, run log, autotest code on any framework) to a common format. Check TC tags and the environment for TC technologies. Check TC suitability for automation (PASS / WARNING / FAIL). Classify steps by type and technology. Build the generation plan PLAN.md (generation steps, constants, variables, project classes for reuse). Use when orchestrator gives ДЕЙСТВИЕ autotest-plan: «сгенерируй автотест по ТК», «проверь тест-кейс», «разбери ТК <ключ>», «построй план автотеста». Do NOT use to write code (autotest-gen), review existing test code (migration-review), or do markup (orchestrator, «разметь тесты»). The entry point is /orchestrator.'
 ---
 
-# План автотеста по тест-кейсу
+# Autotest plan from a test case (TC)
 
-Скилл запускает `orchestrator`. Ты не пишешь код теста. Твоя работа: превратить тест-кейс в
-проверенный план `.gigacode/data/autotest/<ключ>/PLAN.md`, по которому `autotest-gen` пишет
-код. Почти всё делают скрипты; ты проверяешь только строки, которые скрипт пометил.
-Сначала прочитай `references/autotest-rules.md` - общие правила окружения и генерации.
+`orchestrator` starts this skill. Do not write test code. Convert the TC to a checked plan at `.gigacode/data/autotest/<ключ>/PLAN.md`. The skill `autotest-gen` writes code from this plan. Scripts do almost all the work. Check only the lines that the script marks. First, read `references/autotest-rules.md` for the common environment and generation rules.
 
-## Когда использовать / когда не использовать
+## When to use / when not to use
 
-| Просьба | Что делаешь |
-|---------|-------------|
-| «сгенерируй автотест по ТК <файл>», «разбери ТК» | шаги 1-7 |
-| «проверь тест-кейс» (только оценка) | шаги 1-3, план не строишь |
-| план уже `planned`, просят код | не этот скилл - `autotest-gen` |
+| Request | Action |
+|---------|--------|
+| «сгенерируй автотест по ТК <файл>», «разбери ТК» | Steps 1-7 |
+| «проверь тест-кейс» (assessment only) | Steps 1-3; do not build a plan |
+| The plan is already `planned` and the user asks for code | Use `autotest-gen`, not this skill |
 
-## Предусловия
+## Preconditions
 
-- Артефакт от человека - один из:
-  - файл ТК из TMS: `.md`, `.xml`, `.json`;
-  - ключ ТК в Zephyr (`CODE-T123`) - тогда нужен MCP-инструмент Jira `zephyr_get_testcase`;
-  - Allure: файл `*-result.json` или каталог `allure-results/`;
-  - лог прогона: `.log`, `.txt`;
-  - код автотеста на любом фреймворке: `.java`, `.kt`.
-- Окружение проверено: `.gigacode/data/autotest/ENV.json` со статусом `ok` или `warning`
-  (проверяет `orchestrator` до запуска этого скилла).
-- Python 3.8+ (команды `python3 ...`; на Windows, где нет `python3`, - `python ...` или `py -3 ...`).
+- The artifact from the user is one of:
+  - a TC file from TMS: `.md`, `.xml`, `.json`;
+  - a TC key in Zephyr (`CODE-T123`) - this requires the Jira MCP tool `zephyr_get_testcase`;
+  - Allure: a `*-result.json` file or an `allure-results/` directory;
+  - a run log: `.log`, `.txt`;
+  - autotest code on any framework: `.java`, `.kt`.
+- The environment is checked: `.gigacode/data/autotest/ENV.json` has status `ok` or `warning`.
+  (`orchestrator` checks this before it starts this skill.)
+- Python 3.8+ (commands `python3 ...`; on Windows without `python3`, use `python ...` or `py -3 ...`).
 
-**Скрипты лежат в `.gigacode/skills/autotest-plan/scripts/`.** Скрипта по этому пути нет ->
-найди один раз: `find . ~/.gigacode -path "*autotest-plan/scripts/tc_plan.py" 2>/dev/null | head -1`.
+**The scripts are in `.gigacode/skills/autotest-plan/scripts/`.** If the script is not at this path, find it once: `find . ~/.gigacode -path "*autotest-plan/scripts/tc_plan.py" 2>/dev/null | head -1`.
 
-## Шаги
+## Steps
 
-1. Оркестратор передал ключ, и `.gigacode/data/autotest/<ключ>/TC.md` уже есть -> этот шаг
-   пропусти. Передан ключ ТК (`CODE-T123`), а файла ТК нет -> загрузи ТК из Zephyr:
-   - вызови MCP-инструмент Jira `zephyr_get_testcase` с этим ключом (имя параметра - из
-     описания инструмента), таймаут 120 секунд;
-   - ответ инструмента запиши инструментом записи файлов, без правок и сокращений, в
-     `.gigacode/data/autotest/<ключ>/zephyr.json` (ответ не JSON - в `zephyr.md`);
-   - дальше `<файл ТК>` - этот файл, к команде ниже добавь `--key <ключ>`.
+1. If the orchestrator passed a key and `.gigacode/data/autotest/<ключ>/TC.md` exists, skip this step.
+   If a TC key (`CODE-T123`) was passed but the TC file is absent, load the TC from Zephyr:
+   - Call the Jira MCP tool `zephyr_get_testcase` with this key. Get the parameter name from the tool description. Use a timeout of 120 seconds.
+   - Use the file write tool to write the tool response without changes or cuts to `.gigacode/data/autotest/<ключ>/zephyr.json`. If the response is not JSON, write it to `zephyr.md`.
+   - From this point, `<файл ТК>` is this file. Add `--key <ключ>` to the command below.
 
-   Перевод в единый вид (ключа в файле нет - спроси человека ключ одной строкой и добавь `--key <ключ>`):
+   Convert to a common format. If the file has no key, ask the user for the key in one line. Add `--key <ключ>`:
    ```
    python3 .gigacode/skills/autotest-plan/scripts/tc_convert.py <файл ТК, лог, тест или каталог allure-results> [--key <ключ>] [--method <тест-метод>] [--name <имя теста>]
    ```
-   Запомни ключ из строки `ТК:`. Дальше `<ключ>` - он. Строка `ТЕСТОВ НЕСКОЛЬКО:` -> покажи список и спроси одной строкой «Какой тест взять?», запусти снова с `--method <имя>` (код) или `--name <имя>` (Allure).
-   Строка `ИСТОЧНИК: log` или `ИСТОЧНИК: code` - шаги восстановлены скриптом: покажи таблицу шагов из `TC.md` и спроси «Шаги восстановлены верно? Да / номер шага и как исправить». Исправь в `TC.md` только названные строки и иди дальше.
-2. Проверка ТК:
+   Remember the key from the `ТК:` line. From this point, `<ключ>` is this key. If the script prints `ТЕСТОВ НЕСКОЛЬКО:`, show the list. Ask in one line: «Какой тест взять?». Run again with `--method <имя>` (code) or `--name <имя>` (Allure).
+   If the script prints `ИСТОЧНИК: log` or `ИСТОЧНИК: code`, the script restored the steps. Show the step table from `TC.md`. Ask: «Шаги восстановлены верно? Да / номер шага и как исправить». Correct only the specified lines in `TC.md`. Continue.
+2. Check the TC:
    ```
    python3 .gigacode/skills/autotest-plan/scripts/tc_check.py <ключ>
    ```
-   Правила оценки и что значит каждая находка - `references/tc-rules.md`.
-3. `СТАТУС: FAIL` -> покажи человеку все строки `НАХОДКА ... БЛОКИРУЕТ` и рекомендации по
-   `references/tc-rules.md` (колонка «Как исправить ТК»), план не строй, закончи. Просили
-   только оценку - покажи итог по шаблону и закончи. Находки TC-14 и TC-15 (тэги ТК) не блокируют:
-   покажи их в строке «Тэги ТК» ответа с рекомендацией из `references/tc-rules.md` и иди дальше.
-4. Черновик плана:
+   For the assessment rules and the meaning of each finding, see `references/tc-rules.md`.
+3. If the script prints `СТАТУС: FAIL`, show the user all `НАХОДКА ... БЛОКИРУЕТ` lines. Show the recommendations from `references/tc-rules.md` (column «Как исправить ТК»). Do not build a plan. Stop. If the user asked only for an assessment, show the result from the template. Stop. Findings TC-14 and TC-15 (TC tags) do not block the work. Show them in the «Тэги ТК» line of the answer with the recommendation from `references/tc-rules.md`. Continue.
+4. Build a draft plan:
    ```
    python3 .gigacode/skills/autotest-plan/scripts/tc_plan.py build <ключ>
    ```
-   Строка `ОКРУЖЕНИЕ: нет в сборке: ...` - в проекте нет модуля фрейма под технологию ТК (раздел 8
-   плана). В этом скилле не подключай и человека не проси: перед генерацией оркестратор сам
-   запустит `env-check` (ДЕЙСТВИЕ `env-setup <ключ>`), тот подключит модули, драйвер, сервисы и
-   подключения по документации. В ответе - строка «Окружение под ТК» по шаблону.
-5. Строка `ПРОВЕРИТЬ:` называет шаги с уверенностью LOW или UNKNOWN. Открой
-   `references/classify.md` и исправь в `PLAN.md` только эти строки раздела 2 (тип, группа,
-   технология, метка, G) и, если шаг сменил группу, - строку G в разделе 3. Причину пиши в
-   колонку «Основание»: `выбрано по <маркер>`. Остальные строки не трогай.
-6. Шапка плана: `package` равен `-` (нет ENV.json или пакета) -> возьми пакет
-   у ближайшего тест-класса проекта (`grep -rh "^package" --include=*Test.java src/test | sort | uniq -c | sort -rn | head -3`),
-   впиши его в `package` и вставь путь пакета в `test_file` перед именем класса;
-   тестов в проекте нет - спроси человека пакет одной строкой. Константы с источником
-   `UNKNOWN` - выбери источник по `references/classify.md`, раздел «Константы».
-7. Проверка плана:
+   The line `ОКРУЖЕНИЕ: нет в сборке: ...` means the project has no framework module for the TC technology (section 8 of the plan). In this skill, do not add it or ask the user to do so. Before generation, the orchestrator will start `env-check` (ДЕЙСТВИЕ `env-setup <ключ>`). That skill will add modules, the driver, services and connections from the documentation. Fill the «Окружение под ТК» line of the answer from the template.
+5. The `ПРОВЕРИТЬ:` line names steps with LOW or UNKNOWN confidence. Open `references/classify.md`. In `PLAN.md`, correct only these lines of section 2 (type, group, technology, label, G). If a step changed group, also correct its G line in section 3. Write the reason in the «Основание» column: `выбрано по <маркер>`. Do not change the other lines.
+6. If `package` is `-` in the plan header (no ENV.json or package), get the package from the nearest project test class (`grep -rh "^package" --include=*Test.java src/test | sort | uniq -c | sort -rn | head -3`). Write it in `package`. Insert the package path in `test_file` before the class name. If the project has no tests, ask the user for the package in one line. For constants with source `UNKNOWN`, select the source from `references/classify.md`, section «Константы».
+7. Validate the plan:
    ```
    python3 .gigacode/skills/autotest-plan/scripts/tc_plan.py validate <ключ>
    ```
-   Каждую строку `ПРОБЛЕМА` исправь в `PLAN.md` и запусти снова. После 3 запусков с
-   проблемами - покажи их человеку и закончи. `ИТОГ: план сошёлся` -> итог по шаблону.
+   Correct each `ПРОБЛЕМА` line in `PLAN.md`. Run again. If problems remain after 3 runs, show them to the user. Stop. If the script prints `ИТОГ: план сошёлся`, show the result from the template.
 
-## Контракт «вход -> выход»
+## Contract input -> output
 
-Вход: путь к артефакту (файл ТК, Allure, лог, код автотеста) или ключ ТК в Zephyr; необязательно - ключ, тест-метод, имя теста.
+Input: artifact path (TC file, Allure, log, autotest code) or TC key in Zephyr; optional key, test method, test name.
 
-Ключ без файла -> `zephyr.json` (или `zephyr.md`) - ответ `zephyr_get_testcase` без правок.
+Key without a file -> `zephyr.json` (or `zephyr.md`) - the `zephyr_get_testcase` response without changes.
 
-Выход в `.gigacode/data/autotest/<ключ>/`:
-- `TC.md` - тест-кейс в едином виде (пишет tc_convert.py);
-- `TC-CHECK.md` - оценка ТК (пишет tc_check.py);
-- `PLAN.md` - план, `plan_status: planned` (пишет tc_plan.py, ты правишь только строки из шагов 5-6);
-  раздел 8 «Окружение под ТК» - технологии ТК (EXPLICIT - названа в шаге или импорте, IMPLIED - следует
-  из смысла шага, RECOMMENDED - базовая обвязка) и есть ли их модуль в сборке.
+Output in `.gigacode/data/autotest/<ключ>/`:
+- `TC.md` - TC in a common format (written by tc_convert.py);
+- `TC-CHECK.md` - TC assessment (written by tc_check.py);
+- `PLAN.md` - plan, `plan_status: planned` (written by tc_plan.py; manually correct only the lines from steps 5-6);
+  section 8 «Окружение под ТК» - TC technologies (EXPLICIT - named in a step or import, IMPLIED - follows from the step meaning, RECOMMENDED - basic setup) and whether their modules are in the build.
 
-Ответ в чате строго по шаблону:
+Use the exact template for the chat answer:
 ```
 Тест-кейс: <ключ> · <название> · шагов <n>
 Источник: <tms | allure | log | code>
@@ -108,28 +87,28 @@ description: 'Разбор тест-кейса для генерации авт�
 Дальше: «Напишите: /orchestrator продолжи генерацию <ключ>»
 ```
 
-## Обработка ошибок
+## Error handling
 
-| Что случилось | Что делаешь |
+| Condition | Action |
 |---------------|-------------|
-| Скрипт скилла без компиляции и без MCP-вызова не закончил работу за 120 секунд | Прерви вызов, покажи вывод дословно, дальше не иди. Повторно не запускай |
-| tc_convert.py: `ФОРМАТ НЕ РАСПОЗНАН` / `ШАГОВ НЕТ` | Покажи строку дословно, попроси ТК в формате `references/tc-rules.md`, раздел «Формат ТК». Дальше не иди |
-| tc_convert.py по логу или коду: `ШАГОВ НЕТ` | Шаги из артефакта не восстановить. Попроси исходный ТК или Allure-результат этого теста и закончи |
-| tc_convert.py: `ФАЙЛ НЕ ЧИТАЕТСЯ` | Покажи строку дословно, попроси путь к файлу ТК от корня проекта. Дальше не иди |
-| Инструмента `zephyr_get_testcase` нет среди инструментов | Скажи: «Jira MCP не подключён: нет инструмента zephyr_get_testcase. Подключите Jira MCP или дайте путь к файлу ТК (md, xml или json)» и закончи |
-| `zephyr_get_testcase`: таймаут 120 секунд или ошибка | Повтори 1 раз. Снова -> покажи ошибку дословно, попроси путь к файлу ТК (md, xml или json) и закончи |
-| `zephyr_get_testcase`: ТК не найден или ответ пустой | Покажи ответ дословно, попроси проверить ключ или дать путь к файлу ТК и закончи. Файл `zephyr.*` не пиши |
-| tc_plan.py build: `ПЛАН УЖЕ ЕСТЬ` | План уже утверждён - не перестраивай. Человек прямо просит перестроить -> `--force` |
-| Код выхода 2 у любого скрипта | Покажи вывод, проверь, что запускаешь из корня проекта, запусти снова. Снова 2 - остановись |
-| Шаг нельзя отнести ни к одной группе по `classify.md` | Группа `other`, технология `ValueService`, в «Решения и блокеры» - строка `шаг <n>: группа не определена, проверить человеку` |
+| A skill script without compilation and without an MCP call does not finish in 120 seconds | Interrupt the call. Show the output verbatim. Stop. Do not run it again. |
+| tc_convert.py: `ФОРМАТ НЕ РАСПОЗНАН` / `ШАГОВ НЕТ` | Show the line verbatim. Ask for a TC in the format in `references/tc-rules.md`, section «Формат ТК». Stop. |
+| tc_convert.py from a log or code: `ШАГОВ НЕТ` | The script cannot restore steps from the artifact. Ask for the source TC or the Allure result of this test. Stop. |
+| tc_convert.py: `ФАЙЛ НЕ ЧИТАЕТСЯ` | Show the line verbatim. Ask for the TC file path from the project root. Stop. |
+| The tool `zephyr_get_testcase` is not available | Say: «Jira MCP не подключён: нет инструмента zephyr_get_testcase. Подключите Jira MCP или дайте путь к файлу ТК (md, xml или json)» and stop. |
+| `zephyr_get_testcase`: timeout of 120 seconds or error | Retry once. If it happens again, show the error verbatim. Ask for the TC file path (md, xml or json). Stop. |
+| `zephyr_get_testcase`: TC not found or empty response | Show the response verbatim. Ask the user to check the key or give the TC file path. Stop. Do not write `zephyr.*`. |
+| tc_plan.py build: `ПЛАН УЖЕ ЕСТЬ` | The plan is already approved. Do not rebuild it. If the user explicitly asks to rebuild it, use `--force`. |
+| Exit code 2 from any script | Show the output. Check that you run from the project root. Run again. If the code is 2 again, stop. |
+| A step does not fit any group in `classify.md` | Use group `other` and technology `ValueService`. In «Решения и блокеры», write `шаг <n>: группа не определена, проверить человеку`. |
 
-## Чек-лист проверки
+## Checklist
 
-- [ ] Ключ без файла -> ответ `zephyr_get_testcase` записан в `zephyr.json` или `zephyr.md` до tc_convert.py.
-- [ ] tc_convert.py, tc_check.py, tc_plan.py build и validate запускались в этом чате по порядку.
-- [ ] При FAIL план не строился.
-- [ ] Источник log или code -> шаги показаны человеку и подтверждены до tc_check.py.
-- [ ] Строки «Тэги ТК» и «Окружение под ТК» в ответе заполнены по выводу скриптов.
-- [ ] В `PLAN.md` вручную изменены только строки из `ПРОВЕРИТЬ`, шапка и константы `UNKNOWN`.
-- [ ] Последний `tc_plan.py validate` вывел `ИТОГ: план сошёлся`.
-- [ ] Ответ в чате - по шаблону.
+- [ ] For a key without a file, the `zephyr_get_testcase` response was written to `zephyr.json` or `zephyr.md` before tc_convert.py.
+- [ ] tc_convert.py, tc_check.py, tc_plan.py build and validate ran in this chat in order.
+- [ ] For FAIL, no plan was built.
+- [ ] For source log or code, the steps were shown to the user and confirmed before tc_check.py.
+- [ ] The «Тэги ТК» and «Окружение под ТК» lines in the answer use script output.
+- [ ] In `PLAN.md`, only the lines from `ПРОВЕРИТЬ`, the header and `UNKNOWN` constants were changed manually.
+- [ ] The last `tc_plan.py validate` printed `ИТОГ: план сошёлся`.
+- [ ] The chat answer follows the template.
