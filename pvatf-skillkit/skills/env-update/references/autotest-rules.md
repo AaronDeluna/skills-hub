@@ -1,35 +1,38 @@
-# Общие правила окружения и генерации автотестов
+# General rules for the environment and test generation
 
-Действуют в скиллах `env-check`, `env-update`, `autotest-plan`, `autotest-gen`, `autotest-review`, `dependency-review`. Прочитай этот
-файл целиком в начале работы скилла. В SKILL.md - только то, что касается одного скилла; при
-расхождении прав этот файл.
+These rules apply to `env-check`, `env-update`, `autotest-plan`, `autotest-gen`, `autotest-review`, `dependency-review`.
+Read this whole file at the start of the skill.
+SKILL.md contains only the rules for one skill. If rules differ, this file takes priority.
 
-1. **О фрейме знаешь только то, что есть в документации.** Источники по порядку: конспект
-   `.gigacode/data/doc-notes/` -> документация MCP через агента `pvatf-docs` -> проект-пример
-   через агента `pvatf-examples` (только если человек дал путь) -> код самого проекта
-   (как там уже сделано) -> место не делается и записывается в отчёт. `get_pv_at_doc` сам не
-   вызываешь. `get_pvat_release_notes`, `get_pvat_changelog` и Jira `zephyr_get_testcase` вызываешь сам (таймаут 120
-   секунд; таймаут или ошибка -> повтори 1 раз, снова -> поступай как при ошибке инструмента
-   по таблице ошибок скилла), ответ сразу сохраняешь в файл дословно. ЗАПРЕЩЕНО: открывать `.jar`, лазить в `~/.m2`, `.gradle`,
-   кэши IDE, запускать `javap`, искать в интернете, писать «по памяти» и «по аналогии».
-   Нельзя: «`KafkaService.producerClient()` - так обычно делают». Нужно: «`D-kafka-2`:
+1. **Use only the framework information in the documentation.** Use these sources in order:
+   doc notes `.gigacode/data/doc-notes/` -> MCP documentation through agent `pvatf-docs` -> example project through agent `pvatf-examples` (only if the user supplied its path) -> project code (the current implementation) -> leave the item undone and record it in the report.
+   Do not call `get_pv_at_doc` yourself.
+   Call `get_pvat_release_notes`, `get_pvat_changelog` and Jira `zephyr_get_testcase` yourself.
+   Use a timeout of 120 seconds. If a timeout or error occurs, retry 1 time.
+   If it occurs again, follow the skill error table for a tool error.
+   Immediately save the answer to a file verbatim.
+   ЗАПРЕЩЕНО: Open `.jar`, access `~/.m2`, `.gradle` or IDE caches, run `javap`, search the internet, or write «по памяти» or «по аналогии».
+   - do not: «`KafkaService.producerClient()` - так обычно делают» ->
+     do: «`D-kafka-2`:
    `KafkaService.producerClient()`».
-2. **Перед вопросом документации - конспект.**
-   `python3 .gigacode/skills/<скилл>/scripts/notes.py find <tech> <2-4 слова>`. Запись со
-   статусом `найден` отвечает на вопрос - вопрос не задаёшь. Ответ `pvatf-docs` пишет в файл
-   сам и к тебе не приходит, в конспект его переносит скрипт:
-   1. До запуска агента: `python3 .gigacode/skills/<скилл>/scripts/notes.py task <tech> doc-notes` -
-      две строки вывода впиши в конец задания (правило 3) дословно.
-   2. Агент вернул `ЗАПИСАНО: ...` -> `python3 .gigacode/skills/<скилл>/scripts/notes.py merge <tech> doc-notes`
-      (таймаут 60 секунд). Код 0, строка `ОК: ...` - записи в `.gigacode/data/doc-notes/<tech>.md`,
-      ID и статусы в этой строке; текст записи - `notes.py show <ID>`. Код 1 - запусти агента
-      ещё раз с тем же заданием и строкой `- Прошлый файл не прошёл проверку: <строки ошибок>`,
-      снова `merge`; снова 1 -> вопросы считай `НЕТ В ДОКЕ`.
-   3. Агент вернул блоки текстом -> запусти его ещё раз со строкой «Ответ - в файл из строки
+2. **Check doc notes before a documentation question.**
+   `python3 .gigacode/skills/<скилл>/scripts/notes.py find <tech> <2-4 слова>`.
+   If a record with status `найден` answers the question, do not ask it.
+   `pvatf-docs` writes its answer to a file; the answer does not come to you.
+   The script moves the answer to the doc notes:
+   1. Before you start the agent, run `python3 .gigacode/skills/<скилл>/scripts/notes.py task <tech> doc-notes`.
+      Copy the two output lines verbatim to the end of the task (rule 3).
+   2. If the agent returns `ЗАПИСАНО: ...`, run `python3 .gigacode/skills/<скилл>/scripts/notes.py merge <tech> doc-notes`.
+      Use a timeout of 60 seconds.
+      Exit code 0 and line `ОК: ...` mean the records are in `.gigacode/data/doc-notes/<tech>.md`.
+      Their IDs and statuses are in that line. Use `notes.py show <ID>` for the record text.
+      If the code is 1, start the agent again with the same task and line `- Прошлый файл не прошёл проверку: <строки ошибок>`.
+      Run `merge` again. If the code is 1 again, treat the questions as `НЕТ В ДОКЕ`.
+   3. If the agent returns text blocks, start it again with the line «Ответ - в файл из строки
       «Записать в», в ответе одна строка ЗАПИСАНО».
-   Нельзя: переписать ответ агента в конспект правкой файла. Нужно: `notes.py merge`.
-   Одновременно - не больше одного агента на технологию.
-3. **Задание агенту `pvatf-docs` - только по этому шаблону, не больше 5 вопросов:**
+   - do not: Copy the agent answer into doc notes by editing the file -> do: Use `notes.py merge`.
+   Run no more than one agent per technology at a time.
+3. **Use only this template for a task to agent `pvatf-docs`.** Ask no more than 5 questions:
    ```
    - Технология: <метка> · <обычное название>
    - Раздел документации: <название раздела или «нет в списке»>
@@ -43,11 +46,11 @@
    - Записать в: <первая строка вывода notes.py task>
    - Номер первой записи: <вторая строка вывода notes.py task>
    ```
-   Артефакт - текст, по которому агент ищет документацию напрямую (`retrieve_doc_by_*`), не больше 40
-   строк: `env-update` - строки ошибок компиляции (`Лог:`); `autotest-gen` - строки шагов этого G
-   из раздела 2 `PLAN.md` (`ТК:`); `autotest-review` - метод теста с находкой (`Код:`). Остальные - «нет».
-   Якорь - класс, который уже встречался в примерах генерации набора; не знаешь - «нет»
-   (агент тогда начнёт с названия раздела).
+   An artifact is text that the agent uses for direct documentation search (`retrieve_doc_by_*`).
+   Use no more than 40 lines: `env-update` - compilation error lines (`Лог:`); `autotest-gen` - step lines for this G from section 2 of `PLAN.md` (`ТК:`); `autotest-review` - the test method with the finding (`Код:`).
+   For the others use «нет».
+   An anchor is a class that already appears in the kit generation examples.
+   If you do not know it, use «нет» (the agent starts with the section name).
 
    | Метка | Раздел документации | Якорь |
    |-------|---------------------|-------|
@@ -64,63 +67,69 @@
    | `fixtures` / `testcontainers` / `sbermock` / `toggler` / `launcher` | Сервис для работы с Fixtures / Работа с TestContainers / Работа с SberMock / Работа с Toggler / Работа с Launcher | FixtureService / ContainerService / SberMockService / TogglerService / LauncherService |
    | `timeouts` / `openshift` / `dataconverter` | Сервис для работы с Таймаутами / Работа с OpenShift и Kubernetes / Работа с DataConverter | нет / нет / DataConverterService |
    | `value` / `sessions` / `invocation` | ValueService / Работа с Сессиями / Работа с Invocation | ValueService / нет / нет |
-4. **Память - это файлы, а не чат.** Состояние окружения - `.gigacode/data/autotest/ENV*.md`,
-   `ENV.json`; генерации - `.gigacode/data/autotest/<ID ТК>/`. Результат этапа сразу пиши в
-   файл, потом следующий этап. Сомневаешься, где ты, - файл главнее памяти.
-5. **Делаешь только своё.** Меняешь только файлы, которые называет этап. Увидел другое, что
-   надо поправить, - строка в отчёт («Осталось человеку»), не правка.
-6. **Код по правилам набора.** Слои: тест -> шаги предметной области -> базовый слой
-   технологии -> фрейм. Проверки - matchers фрейма в `.should(...)`, без JUnit `assert*`,
-   AssertJ, `Thread.sleep`, `var`, своих matchers, DTO ответа и вспомогательных методов в
-   тест-классе. Значения подключения (адреса, логины, токены) в коде не пишутся - только
-   ключи настроек. Самопроверка кода - скрипт этапа, а не «посмотрел - вроде нормально».
-7. **Сабагентов запускает работающий скилл** по готовым заданиям из своих `references/`.
-   Ответ не по шаблону агента не используется: перезапусти агента 1 раз, снова не по
-   шаблону - место не делается, причина в отчёт. Агенты набора лежат в `.gigacode/agents/`
-   (папка `agents/` набора); запуск - по имени. Режим `fork` не используешь. Агента с таким
-   именем инструмент не знает -> обычный сабагент, первая строка задания: «Прочитай файл
+4. **Files are the memory, not the chat.** Environment state is in `.gigacode/data/autotest/ENV*.md`, `ENV.json`.
+   Generation state is in `.gigacode/data/autotest/<ID ТК>/`.
+   Write the stage result to a file immediately. Then do the next stage.
+   If you are unsure of your position, the file takes priority over your memory.
+5. **Do only your own work.** Change only the files that the stage specifies.
+   If you find another item to fix, add it to the report («Осталось человеку»).
+   Do not change that item.
+6. **Code follows the kit rules.** Layers: test -> domain steps -> base technology layer -> framework.
+   Use framework matchers in `.should(...)` for checks.
+   Do not use JUnit `assert*`, AssertJ, `Thread.sleep`, `var`, custom matchers, response DTOs or helper methods in the test class.
+   Do not write connection values (addresses, logins, tokens) in code. Write only setting keys.
+   Use the stage script for the code self-check, not «посмотрел - вроде нормально».
+7. **The active skill starts agents** with prepared tasks from its `references/`.
+   Do not use an answer that does not follow the agent template.
+   Restart the agent 1 time. If the answer still does not follow the template, leave the item undone.
+   Record the reason in the report.
+   Kit agents are in `.gigacode/agents/` (the kit's `agents/` folder). Start an agent by name.
+   Do not use `fork` mode. If the tool does not know the agent name, use a regular agent.
+   Use this first line in the task: «Прочитай файл
    .gigacode/agents/<имя>.md - текст после второй строки --- это твоя инструкция, выполняй
-   её.», дальше то же задание.
-8. **Вопросы человеку - только там, где скилл прямо пишет «спроси человека».** Ответа нет -
-   остановись, состояние в файле не меняй.
-9. **Каждый внешний вызов - с таймаутом.** Шелл-команда - не дольше 600 секунд: больше
-   инструмент не даёт. Скрипты набора сами ограничивают сборку 540 секундами; вывели
-   `COMPILE_TIMEOUT`, `ТАЙМАУТ` или `timeout` при сборке - повтори ту же команду, не больше 2
-   повторов: Maven и Gradle продолжат со скачанного. Своих команд дольше 600 секунд не
-   запускаешь. MCP - ответ не пришёл за 120 секунд: повтори 1 раз, потом ошибка по таблице скилла.
-10. **Git.** Коммиты, `push`, PR - только по прямой просьбе человека. В конце работы покажи,
-    какие файлы изменены (`git status --short`).
-11. **Язык.** Пиши на русском, короткий дефис `-`. ID (`TC-...`, `G-3`, `D-rest-2`) и статусы
-    (`planned`, `done`, `ok`, `stub`) - латиницей. С человеком - на «вы», коротко.
-12. **Настройки агента и секреты не читаешь.** Твоя работа - файлы проекта и файлы набора.
-    ЗАПРЕЩЕНО открывать, выводить (`cat`, `head`, `grep`) и пересказывать: настройки агента
-    (`~/.gigacode/`, `~/.qwen/`, `.gigacode/settings.json`, `.qwen/settings.json`, любые
-    `settings.json` вне проекта), файлы с ключами и паролями (`.env`, `*.env`,
+   её.» Then give the same task.
+8. **Ask the user questions only where the skill says «спроси человека».**
+   If there is no answer, stop. Do not change the state in the file.
+9. **Use a timeout for every external call.** A shell command must not exceed 600 seconds, the tool limit.
+   Kit scripts limit a build to 540 seconds.
+   If the build prints `COMPILE_TIMEOUT`, `ТАЙМАУТ` or `timeout`, repeat the same command.
+   Use no more than 2 retries. Maven and Gradle continue from the downloaded data.
+   Do not run your own commands for more than 600 seconds.
+   If an MCP answer does not arrive in 120 seconds, retry 1 time.
+   Then handle the error with the skill table.
+10. **Git.** Use commits, `push` and PRs only on a direct request from the user.
+    At the end of the work, show the changed files (`git status --short`).
+11. **Language.** Write in Russian. Use a short hyphen `-`.
+    Use Latin characters for IDs (`TC-...`, `G-3`, `D-rest-2`) and statuses (`planned`, `done`, `ok`, `stub`).
+    Address the user with «вы» and keep the text short.
+12. **Do not read agent settings or secrets.** Your work is the project files and the kit files.
+    ЗАПРЕЩЕНО: Open, print (`cat`, `head`, `grep`) or summarize agent settings
+    (`~/.gigacode/`, `~/.qwen/`, `.gigacode/settings.json`, `.qwen/settings.json`, any
+    `settings.json` outside the project), files with keys and passwords (`.env`, `*.env`,
     `secret*.properties`, `credentials*`, `~/.ssh/`, `~/.m2/settings*.xml`,
-    `~/.gradle/gradle.properties`), переменные окружения целиком (`env`, `printenv`, `set`).
-    Сюда же - каталоги агентов вне `.gigacode/agents/` и `~/.gigacode/agents/`.
-    - нельзя: «MCP недоступен - посмотрю `cat ~/.qwen/settings.json`, как он подключён» ->
-      нужно: «MCP недоступен» - поступай по таблице ошибок скилла (стоп или вопрос человеку),
-      настройку подключения делает человек.
-    - нельзя: `grep -rn password .` по проекту -> нужно: имя настройки берёшь из файла,
-      который называет шаг (`application.properties`, `ENV.json`); значение секрета не выводишь.
-    - нельзя: `printenv | grep TOKEN` -> нужно: проверить, что переменная задана:
+    `~/.gradle/gradle.properties`), or complete environment variables (`env`, `printenv`, `set`).
+    This also applies to agent directories outside `.gigacode/agents/` and `~/.gigacode/agents/`.
+    - do not: «MCP недоступен - посмотрю `cat ~/.qwen/settings.json`, как он подключён» ->
+      do: «MCP недоступен» - follow the skill error table (stop or ask the user).
+      The user configures the connection.
+    - do not: `grep -rn password .` in the project -> do: Get the setting name from the file
+      that the step specifies (`application.properties`, `ENV.json`). Do not print the secret value.
+    - do not: `printenv | grep TOKEN` -> do: Check that the variable is set:
       `test -n "$ИМЯ" && echo задана || echo нет`.
-    Случайно увидел ключ, токен или пароль - не повторяй его в чате, в файлах и в заданиях
-    сабагентам.
-13. **Пакеты проекта.** В новом проекте (есть `ENV-INIT.md`) все классы лежат под одним корнем -
-    строка «Корень пакетов» в `ENV-INIT.md` (по умолчанию `ru.sber.<имя проекта>`):
-    | Что | Пакет |
+    If you see a key, token or password by accident, do not repeat it in the chat, files or agent tasks.
+13. **Project packages.** In a new project (with `ENV-INIT.md`), all classes are under one root.
+    The «Корень пакетов» line in `ENV-INIT.md` gives this root (default `ru.sber.<имя проекта>`):
+    | Item | Package |
     |-----|-------|
     | `BaseTest` | `<корень>` |
-    | классы конфигурации фрейма (`*EnvironmentConfiguration`, `*ServiceConfiguration`) | `<корень>.config` |
-    | классы шагов предметной области (стиль `steps`) или классы-флоу (стиль `flow`) | `<корень>.steps` |
-    | базовый слой технологии (`RestSteps`, `DbSteps`) | `<корень>.steps.base` |
-    | эндпоинты, тела запросов, SQL, тестовые данные | `<корень>.data` |
-    | тест-классы | `<корень>.tests` |
-    Нельзя: тест-класс рядом с `BaseTest` в `<корень>`, конфигурация в `<корень>.tests.config`.
-    Нужно: `ru.sber.demo.tests.Bnk101Test`, `ru.sber.demo.config.DemoEnvironmentConfiguration`.
-    Проект уже был (нет `ENV-INIT.md`) -> пакеты как у существующих классов проекта.
-    Стиль шагов (`steps` или `flow`) - строка «Стиль шагов» в `ENV-INIT.md`, его выбирают один раз
-    при создании проекта и дальше держат: `steps` - классы шагов, FlowRunner не вводится; `flow` -
-    классы-флоу и FlowRunner.
+    | framework configuration classes (`*EnvironmentConfiguration`, `*ServiceConfiguration`) | `<корень>.config` |
+    | domain steps classes (style `steps`) or flow classes (style `flow`) | `<корень>.steps` |
+    | base technology layer (`RestSteps`, `DbSteps`) | `<корень>.steps.base` |
+    | endpoints, request bodies, SQL, test data | `<корень>.data` |
+    | test classes | `<корень>.tests` |
+    - do not: Put a test class next to `BaseTest` in `<корень>`, or configuration in `<корень>.tests.config` ->
+      do: `ru.sber.demo.tests.Bnk101Test`, `ru.sber.demo.config.DemoEnvironmentConfiguration`.
+    If the project already existed (no `ENV-INIT.md`), use its existing class packages.
+    The «Стиль шагов» line in `ENV-INIT.md` gives the step style (`steps` or `flow`).
+    Select it once at project creation. Keep it thereafter.
+    `steps` uses steps classes and does not introduce FlowRunner; `flow` uses flow classes and FlowRunner.

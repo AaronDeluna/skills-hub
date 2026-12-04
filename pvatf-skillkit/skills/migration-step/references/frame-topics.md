@@ -1,100 +1,102 @@
-# Разделы документации фрейма PVATF (справочник для запросов)
+# PVATF framework documentation sections (request reference)
 
-Это оглавление документации фрейма: какие разделы в ней есть. Здесь ТОЛЬКО названия
-разделов. Как пользоваться технологией, какие классы, зависимости и настройки - тут нет, это
-берётся только из документации через сабагента.
+This is the table of contents for the framework documentation. It contains section names ONLY.
+It does not describe how to use technologies, classes, dependencies or settings.
+Get that information only from the documentation through an agent.
 
-Зачем список:
-1. **Запросы в документацию.** Название раздела - самая точная формулировка запроса.
-   Передавай его сабагенту в строке «Раздел документации».
-2. **Метки технологий.** Технологии проекта называй метками из этого списка, свои не
-   придумывай, если подходящая есть.
-3. **Есть ли технология во фрейме.** Технологии нет в списке -> возможно, фрейм её не
-   поддерживает. Это НЕ приговор: список мог устареть. Всё равно спроси документацию.
-   Документация про технологию молчит -> решение `keep`: технология не мигрируется и
-   остаётся на старой реализации.
+Use this list as follows:
+1. **Documentation requests.** The section name is the most exact request text.
+   Pass it to the agent in «Раздел документации».
+2. **Technology labels.** Use labels from this list for project technologies.
+   Do not invent a label if a suitable one exists.
+3. **Framework support.** If the technology is absent from this list, the framework may not support it.
+   This is NOT a final conclusion: the list may be outdated. Ask the documentation anyway.
+   If the documentation has no information about the technology, decide `keep`.
+   Do not migrate the technology. Keep its old implementation.
 
-Название раздела пиши в запросе символ в символ, как здесь.
+Write the section name in the request exactly as shown here.
 
-## Якорь технологии - первый запрос в документацию
+## Technology anchor - first documentation request
 
-У каждой технологии во фрейме есть свой сервис. Имя сервиса - это **якорь**: самый первый
-запрос в документацию по технологии состоит только из него. По ответу видно, какими словами
-написана документация (классы, методы, настройки), и дальше вопросы задаются этими словами.
+Each framework technology has a service. The service name is the **anchor**.
+Use only the anchor in the first documentation request for a technology.
+The answer shows the words that the documentation uses (classes, methods, settings).
+Use these words for subsequent questions.
 
-| Метка | Якорь | Откуда известен |
+| Label | Anchor | Source |
 |-------|-------|-----------------|
-| `rest` | `RestService` | из документации |
-| `db` | `DatabaseService` | из документации |
-| `kafka` | `KafkaService` | из документации |
-| `sbermock` | `SberMockService` | предположение по образцу |
-| `grpc` | `GrpcService` | предположение по образцу |
-| `graphql` | `GraphQlService` | предположение по образцу |
-| `websocket` | `WebSocketService` | предположение по образцу |
-| `openshift` | `OpenShiftService` | предположение по образцу |
-| `ragas` | `RagasService` | из документации |
-| остальные | `<Название технологии>Service` | собери сам по образцу |
+| `rest` | `RestService` | from documentation |
+| `db` | `DatabaseService` | from documentation |
+| `kafka` | `KafkaService` | from documentation |
+| `sbermock` | `SberMockService` | assumption from pattern |
+| `grpc` | `GrpcService` | assumption from pattern |
+| `graphql` | `GraphQlService` | assumption from pattern |
+| `websocket` | `WebSocketService` | assumption from pattern |
+| `openshift` | `OpenShiftService` | assumption from pattern |
+| `ragas` | `RagasService` | from documentation |
+| others | `<Название технологии>Service` | form from the pattern |
 
-Якорь - слово ДЛЯ ЗАПРОСА, а не для кода. «Предположение» может не совпасть с настоящим
-именем: тогда якорный запрос вернёт мало или не то - это нормально, второй якорный запрос
-(название раздела) покажет настоящее имя сервиса. В код идёт только имя из ответа
-документации.
 
-## Основные понятия (метка `common`)
+The anchor is a word FOR A REQUEST, not for code. «Предположение» can differ from the actual name.
+If the anchor request returns little or incorrect information, this is normal.
+The second anchor request (the section name) shows the actual service name.
+Use only the name from the documentation answer in code.
 
-| Раздел документации | О чём |
+## Basic concepts (label `common`)
+
+| Documentation section | Content |
 |---------------------|-------|
-| Структура проекта | слои, пакеты, модули проекта автотестов |
-| Что такое Service? | сервисы фрейма - основной строительный блок |
-| Работа с Environment | окружение, конфигурация запуска |
-| Как работает Flow и ConfigurationService | flow-интерфейсы, конфигурации |
-| Exceptions | исключения фрейма |
-| Logging | логирование |
-| Matchers and Conditions | проверки и условия |
+| Структура проекта | test project layers, packages, modules |
+| Что такое Service? | framework services - the main building block |
+| Работа с Environment | environment, run configuration |
+| Как работает Flow и ConfigurationService | flow interfaces, configurations |
+| Exceptions | framework exceptions |
+| Logging | logs |
+| Matchers and Conditions | checks and conditions |
 
-## Сервисы фреймворка
+## Framework services
 
-| Метка | Раздел документации | Что в проекте относится сюда |
+| Label | Documentation section | Related project items |
 |-------|---------------------|------------------------------|
-| `fixtures` | Сервис для работы с Fixtures | подготовка и очистка данных, before/after |
-| `timeouts` | Сервис для работы с Таймаутами | ожидания, ретраи, Awaitility, sleep |
-| `value` | ValueService | подстановка и генерация значений |
+| `fixtures` | Сервис для работы с Fixtures | data preparation and cleanup, before/after |
+| `timeouts` | Сервис для работы с Таймаутами | waits, retries, Awaitility, sleep |
+| `value` | ValueService | value substitution and generation |
 | `rest` | Работа с Rest API | RestAssured, HTTP-клиенты |
 | `kafka` | Работа с Kafka | kafka-clients, producer/consumer |
-| `db` | Работа с Базами Данных | JDBC, sql2o, SQL-запросы |
-| `sup` | Работа с СУП-Параметрами | параметры СУП |
-| `sbermock` | Работа с SberMock | моки, заглушки |
+| `db` | Работа с Базами Данных | JDBC, sql2o, SQL queries |
+| `sup` | Работа с СУП-Параметрами | СУП parameters |
+| `sbermock` | Работа с SberMock | mocks, stubs |
 | `grpc` | Работа с gRPC | io.grpc |
-| `sessions` | Работа с Сессиями | авторизация, сессии, токены |
-| `audit` | Работа с Единым Аудитом | проверка событий аудита |
-| `openshift` | Работа с OpenShift и Kubernetes | поды, деплой, kubernetes-client |
-| `opensearch` | Работа с OpenSearch/ElasticSearch | поиск по логам и индексам |
-| `metrics` | Работа с хранилищем метрик Thanos/Victoria Metrics | метрики, мониторинг |
-| `journals` | Работа с Журналами ЕФС и ППРБ | журналы ЕФС, ППРБ |
+| `sessions` | Работа с Сессиями | authorization, sessions, tokens |
+| `audit` | Работа с Единым Аудитом | audit event checks |
+| `openshift` | Работа с OpenShift и Kubernetes | pods, deployment, kubernetes-client |
+| `opensearch` | Работа с OpenSearch/ElasticSearch | log and index search |
+| `metrics` | Работа с хранилищем метрик Thanos/Victoria Metrics | metrics, monitoring |
+| `journals` | Работа с Журналами ЕФС и ППРБ | ЕФС, ППРБ journals |
 | `ui-selenide` | Работа с UI Selenide | Selenide, Selenium |
 | `ui-playwright` | Работа с UI Playwright | Playwright |
 | `websocket` | Работа с WebSocket | WebSocket |
-| `appium-android` | Работа с Appium Android | мобильные тесты Android |
-| `appium-ios` | Работа с Appium iOS | мобильные тесты iOS |
+| `appium-android` | Работа с Appium Android | mobile tests Android |
+| `appium-ios` | Работа с Appium iOS | mobile tests iOS |
 | `graphql` | Работа с GraphQL | GraphQL |
-| `allure` | Работа с Allure2 | отчётность, шаги, вложения |
-| `invocation` | Работа с Invocation | обёртки вызовов, повторы |
-| `testcontainers` | Работа с TestContainers | контейнеры в тестах |
-| `dataconverter` | Работа с DataConverter | конвертация данных, JSON/XML |
-| `datasource` | Работа с DataSource | источники тестовых данных, Stash |
+| `allure` | Работа с Allure2 | reports, steps, attachments |
+| `invocation` | Работа с Invocation | call wrappers, retries |
+| `testcontainers` | Работа с TestContainers | test containers |
+| `dataconverter` | Работа с DataConverter | data conversion, JSON/XML |
+| `datasource` | Работа с DataSource | test data sources, Stash |
 | `abyss` | Работа с PVM-ABYSS | PVM-ABYSS |
 | `toggler` | Работа с Toggler | feature-toggle |
 | `launcher` | Работа с Launcher | ФП Launcher |
 | `sbercms` | Работа с SberCMS | SberCMS |
-| `scheduler` | Работа с TaskScheduler | планировщик задач |
-| `techbreak` | Работа с TechBreak | техперерывы |
-| `history` | Работа с Историей Операций | история операций |
+| `scheduler` | Работа с TaskScheduler | task scheduler |
+| `techbreak` | Работа с TechBreak | technical breaks |
+| `history` | Работа с Историей Операций | operation history |
 | `smartcare` | Работа с SmartCare | SmartCare |
-| `ragas` | Работа с Ragas - тестирование агентов | тестирование AI-агентов |
+| `ragas` | Работа с Ragas - тестирование агентов | AI agent tests |
 
-## Тестовые фреймворки (метка `runner`)
+## Test frameworks (label `runner`)
 
-| Раздел документации |
+| Documentation section |
 |---------------------|
 | Работа с TestNG |
 | Работа с Cucumber7 |
@@ -103,11 +105,11 @@
 | Работа с Junit4 |
 | Работа с Junit5 |
 
-Раздел выбирай по тест-фреймворку проекта из паспорта.
+Select the section for the project test framework from the passport.
 
-## Дополнительные материалы (метка `common`)
+## Additional materials (label `common`)
 
-| Раздел документации |
+| Documentation section |
 |---------------------|
 | Разметка автотестов (Allure-Annotations) |
 | Пакетная разметка автотестов (Allure-Markup-Tool) |
@@ -119,7 +121,7 @@
 | Часто задаваемые вопросы |
 | Типичные ошибки при сборке |
 
-## Чего в списке нет
+## Items absent from the list
 
-Примеры: OpenTelemetry, RabbitMQ и другие очереди кроме Kafka, файловые хранилища, почта.
-Для них действует пункт 3 сверху: спроси документацию, не нашлось - `keep`.
+Examples: OpenTelemetry, RabbitMQ and queues other than Kafka, file storage, email.
+Apply point 3 above: ask the documentation. If there is no answer, use `keep`.

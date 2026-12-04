@@ -1,44 +1,42 @@
-# Разметка тестов (allure-annotations)
+# Test markup (allure-annotations)
 
-Разметка - аннотации библиотеки `allure-annotations` (`ru.sber.qa`), по которым Allure
-TestOps фильтрует тесты и строит статистику. Документации фрейма она не касается: всё, что
-нужно для разметки, - в этом файле. Других аннотаций разметки не придумывай.
+Markup consists of `allure-annotations` (`ru.sber.qa`) library annotations.
+Allure TestOps uses them to filter tests and build statistics.
+Markup does not use framework documentation. This file contains everything necessary for markup.
+Do not invent other markup annotations.
 
-Кто пользуется файлом:
-- `orchestrator`, отдельная проверка разметки (`references/markup.md`) - проверяет проект и
-  по согласию человека ставит недостающее, без миграции;
-- `migration-map`, Этап 2, шаг 1б - смотрит, размечен ли проект, и собирает значения;
-- `migration-step`, юнит `markup` - ставит аннотации (агент `pvatf-marker`);
-- `migration-review`, пункт `P16` - проверяет, что разметка стоит.
+These skills use this file:
+- `orchestrator`, separate markup check (`references/markup.md`) - checks the project and adds missing markup with user consent, without migration;
+- `migration-map`, Stage 2, step 1б - checks whether the project has markup and collects values;
+- `migration-step`, `markup` migration unit - adds annotations (agent `pvatf-marker`);
+- `migration-review`, item `P16` - checks that markup is present.
 
-## 0. Где искать - только в проекте
+## 0. Search only in the project
 
-Разметка - это пять-семь аннотаций из таблицы раздела 1. Всё, что о них нужно знать, - в
-этом файле. Искать про них нечего.
+Markup consists of five to seven annotations from the section 1 table.
+This file contains everything you need to know about them. Do not search for them elsewhere.
 
-Все команды разметки - из корня проекта, по его файлам (путь `.` или каталог тестов).
-**Запрещено:**
-- выходить за корень проекта: `find /`, `find ~`, `cd ..`, абсолютные пути вне проекта,
-  другие проекты на компьютере;
-- проект фреймворка, его исходники, проект-пример, документация MCP - разметке они не нужны;
-- `~/.m2`, `~/.gradle`, содержимое .jar (`unzip`, `jar tf`, `javap`), декомпиляция,
-  интернет - кроме одного исключения ниже.
-Не нашёл в проекте пакет, версию или значение -> дальше не ищи, это нормальный случай, и
-для него есть правило: пакеты - таблица в разделе 2, п.5; зависимость и версия - только дерево
-зависимостей (раздел 5); значение - вопрос человеку (раздел 4) или `-`.
+Run all markup commands from the project root on project files (path `.` or the test directory).
+**Prohibited:**
+- Go outside the project root: `find /`, `find ~`, `cd ..`, absolute paths outside the project, other projects on the computer.
+- Use the framework project, its source code, the example project or MCP documentation. Markup does not need them.
+- Use `~/.m2`, `~/.gradle`, .jar contents (`unzip`, `jar tf`, `javap`), decompilation or the internet, except as stated below.
+If you do not find a package, version or value in the project, do not search further.
+This is normal. Use the applicable rule: packages - section 2 table, item 5; dependency and version - dependency tree only (section 5); value - ask the user (section 4) or use `-`.
 
-**Одно исключение - jar самой библиотеки allure-annotations.** Когда в сборке её версия 2.x
-(была, подключена с нуля или поднята), можно посмотреть её jar - только чтобы проверить
-аннотацию, которой нет в таблице импортов (раздел 2, п.5; раздел 5, «Пакет и аннотации - из
-jar библиотеки»). Для аннотаций из таблицы jar не нужен. Только этот один
-jar, только командами оттуда: путь - из сборки, `jar tf`, `javap`. Другие jar, остальной
-`~/.m2` и `~/.gradle`, исходники и распаковка - по-прежнему нельзя. Версия ниже 2.x -> jar
-не смотришь.
+**One exception - the allure-annotations library jar itself.**
+If the build uses version 2.x (existing, newly added or upgraded), you can inspect its jar.
+Do this only to check an annotation absent from the import table (section 2, item 5; section 5, «Пакет и аннотации - из
+jar библиотеки»). Annotations in the table do not need a jar check.
+Use only this jar and the commands specified there: path from the build, `jar tf`, `javap`.
+Other jars, the rest of `~/.m2` and `~/.gradle`, source code and unpacking are still prohibited.
+If the version is below 2.x, do not inspect the jar.
 
-**Только Java и Kotlin.** Правила - для тестов на Java и Kotlin. Тесты на Cucumber (файлы
-`.feature`) размечаются тегами `@allure.label.<лейбл>:<значение>` в самих `.feature`: этот набор
-их не размечает. Есть `.feature`-файлы (`find . -name "*.feature" -not -path "*/target/*" -not -path "*/build/*" | head -3`)
--> размечай только Java/Kotlin-тесты, а в отчёт строкой `решить человеку: в проекте есть
+**Java and Kotlin only.** These rules apply to Java and Kotlin tests.
+Cucumber tests (`.feature` files) use `@allure.label.<лейбл>:<значение>` tags in the `.feature` files.
+This kit does not mark them up.
+If `.feature` files exist (`find . -name "*.feature" -not -path "*/target/*" -not -path "*/build/*" | head -3`), mark up only Java/Kotlin tests.
+Add this line to the report: `решить человеку: в проекте есть
 сценарии Cucumber (.feature) - их разметку тегами @allure.label ставит человек`.
 
 ## 1. Обязательные аннотации

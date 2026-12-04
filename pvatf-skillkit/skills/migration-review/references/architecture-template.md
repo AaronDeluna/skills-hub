@@ -1,9 +1,10 @@
-# Шаблон архитектурного плана
+# Architecture plan template
 
-Путь: `.gigacode/data/migration/ARCHITECTURE.md`. Это план того, как проект будет выглядеть
-ПОСЛЕ миграции: какие пакеты, какие классы, какой класс за что отвечает. Его строит
-`migration-map` на Этапе 4, читает `migration-step` перед каждым юнитом. Заполняй только
-`<...>`. Заголовки и названия колонок не меняй.
+Path: `.gigacode/data/migration/ARCHITECTURE.md`.
+This plan describes the project AFTER migration: packages, classes and class responsibilities.
+`migration-map` creates it in Stage 4.
+`migration-step` reads it before each migration unit.
+Fill in only `<...>`. Do not change the headings or column names.
 
 ```markdown
 # Архитектурный план · <имя проекта>
@@ -49,91 +50,94 @@
 |-------|-------|------|------------|-----------------|----------------------------------------------|------|
 ```
 
-## Правила заполнения раздела 3
+## Rules for section 3
 
-Пройди их по КАЖДОЙ строке, прежде чем записать класс в план.
+Check EVERY row against these rules before you write a class in the plan.
 
-1. **Одна ответственность.** Колонка «За что отвечает» - одно предложение с одним глаголом
-   действия. В предложении есть «и», «а также», «разное», «общие», «вспомогательные» ->
-   это два класса или лишний класс: раздели или убери.
-2. **Без повторов.** В плане нет двух классов с одинаковой или пересекающейся
-   ответственностью. Одно действие (запрос к одному API, запрос в одну таблицу, отправка в
-   один топик) живёт в ОДНОМ классе. Нашёл пересечение -> объедини в один класс.
-3. **У класса есть, кто его вызывает.** Колонка «Кто вызывает» не пустая. Вызывать некому ->
-   класс не нужен, не планируй его «на будущее». Для нового класса шагов в ней - те, кто
-   сейчас делает это действие сам (потребители технологии), и на каждого из них на Этапе 5
-   будет `usage`-юнит, который переведёт его на этот класс.
-4. **Имя говорит, что класс делает.** Нельзя: `Utils`, `Helper`, `Common`, `Manager`,
-   `Base...`, `Abstract...` ради общего кода, `...Wrapper` вокруг сервиса фрейма.
-   Исключение - базовый тест-класс (см. правило 8).
-5. **Один класс - одна технология.** Класс шагов работает с одной технологией и одной
-   предметной областью (API заказов; таблицы клиентов). Сценарий, которому нужны две
-   технологии, собирается в тесте из шагов двух классов, а не в классе «всё сразу».
-   Исключение - класс-флоу (стиль `flow`, см. ниже): он ведёт один сценарий и может
-   работать с несколькими технологиями этого сценария.
-6. **Не один класс на всё.** Действий технологии больше 15 или класс выйдет длиннее 500
-   строк -> дели по предметной области заранее, в плане, а не потом.
-7. **Не плоди.** Новый класс планируется, только если его ответственность не закрывает
-   фрейм (тогда класс не нужен вовсе) и не закрывает другой класс плана.
-8. **Базовый тест-класс - есть в плане всегда.** Это класс с аннотациями
-   подключения фрейма (расширение фрейма, конфигурация окружения), от которого наследуются
-   тест-классы, чтобы не повторять аннотации в каждом тесте. Что ещё в нём можно и нельзя -
-   `code-rules.md`, `MR-46`. Один на каждую конфигурацию
-   окружения. В проекте уже есть базовый тест-класс -> в плане он остаётся под своим
-   именем, «Откуда» - `остаётся`, в «За что отвечает» - «подключает фрейм с конфигурацией
-   <имя> для тестов»; всё, что `MR-46` в нём не разрешает, уходит в шаги или удаляется. Нет -> новый
-   `BaseTest` в корневом пакете тестов. Клиентов, методов запросов и проверок в нём нет.
-9. **Сходится с целевой картиной.** Каждый класс из «Слой шагов» и «Что будет» блоков `T`
-   карты есть в разделе 3, и наоборот: в разделе 3 нет класса технологии, которого нет в её
-   блоке `T`.
-10. **Слои без лишнего.** У каждой технологии ровно один класс базового слоя. В плане нет
-   классов-фасадов, которые передают вызовы другому классу, вложенных классов и классов
-   «всё общее» (`...Common`, `...Helper`). Если в проекте уже есть десятки методов с
-   одинаковым телом (один и тот же запрос с разными путями), в плане это один метод
-   базового слоя и тонкие шаги предметной области (`MR-49`).
+1. **One responsibility.** Write one sentence with one action verb in the «За что отвечает» column.
+   If the sentence contains «и», «а также», «разное», «общие» or «вспомогательные», it describes two classes or an unnecessary class.
+   Split or remove the class.
+2. **No duplicates.** The plan has no two classes with identical or overlapping responsibilities.
+   One action (a request to one API, a query to one table, or a message to one topic) belongs in ONE class.
+   If you find an overlap, combine the classes into one.
+3. **A class has a caller.** The «Кто вызывает» column is not empty.
+   If no caller exists, the class is not needed. Do not plan it «на будущее».
+   For a new steps class, list the current callers (technology consumers) in this column.
+   In Stage 5, each caller gets a `usage` migration unit that moves it to this class.
+4. **The name describes the class action.** Do not use `Utils`, `Helper`, `Common`, `Manager`,
+   `Base...` or `Abstract...` for common code, or `...Wrapper` around a framework service.
+   The base test class is an exception (see rule 8).
+5. **One class - one technology.** A steps class works with one technology and one domain (orders API; customer tables).
+   If a scenario needs two technologies, compose it in the test from steps of two classes.
+   Do not compose it in an «всё сразу» class.
+   A flow class is an exception (style `flow`, see below).
+   It runs one scenario and can use more than one technology for that scenario.
+6. **Do not use one class for everything.** If a technology has more than 15 actions or the class exceeds 500 lines, split it by domain.
+   Do this in the plan before implementation.
+7. **Do not create unnecessary classes.** Plan a new class only if the framework does not cover its responsibility.
+   If the framework covers it, no class is necessary.
+   Also check that no other class in the plan covers the responsibility.
+8. **The plan always has a base test class.** This class has the framework connection annotations (framework extension and environment configuration).
+   Test classes inherit it so that annotations do not repeat in each test.
+   For other permitted and prohibited content, see `code-rules.md`, `MR-46`.
+   Use one class per environment configuration.
+   If the project already has a base test class, keep its name in the plan.
+   Set «Откуда» to `остаётся`.
+   Set «За что отвечает» to «подключает фрейм с конфигурацией
+   <имя> для тестов».
+   Move items that `MR-46` does not permit to steps or delete them.
+   If no base test class exists, create a new `BaseTest` in the test root package.
+   Do not put clients, request methods or checks in it.
+9. **Match the target state.** Include each class from «Слой шагов» and «Что будет» in map `T` blocks in section 3.
+   Do the reverse check too: section 3 must not have a technology class absent from its `T` block.
+10. **Keep the layers free of unnecessary classes.** Each technology has exactly one base layer class.
+   The plan has no facade classes that pass calls to another class, nested classes or «всё общее» classes (`...Common`, `...Helper`).
+   If the project already has tens of methods with the same body, plan one base layer method.
+   The same request with different paths is an example of these methods.
+   Plan thin domain steps for those methods (`MR-49`).
 
 ## Если стиль шагов - flow (строка паспорта «Стиль шагов»)
 
-Тесты записываются через FlowRunner фрейма (точные имена - только из записи `D-common-7`).
-Как это устроено:
+Tests use the framework FlowRunner (exact names come only from record `D-common-7`).
+The structure is as follows:
 
-- **Тест** - цепочка именованных шагов: запустить флоу -> шаг «<название>» -> шаг
-  «<название>» -> выполнить. Каждый шаг вызывает ОДИН метод класса-флоу. Своей логики в
-  тесте нет. Названия шагов берутся из старого теста (текст `@Step`, комментарий «Шаг 1»),
-  порядок шагов не меняется.
-- **Класс-флоу** - слой шагов. Он получает клиентов фрейма (один раз, в конструкторе),
-  содержит методы-действия (отправить запрос, выбрать из БД, отправить в Kafka) и
-  методы-проверки (проверка через `.should(...)` того, что получено на предыдущем шаге), и
-  хранит между шагами то, что нужно следующим шагам (валидируемый ответ) - в поле или тем
-  способом, который показывает документация.
+- **Test** - a chain of named steps: start the flow -> step «<название>» -> step
+  «<название>» -> execute. Each step calls ONE flow class method. The test has no custom logic.
+  Take step names from the old test (`@Step` text, comment «Шаг 1»).
+  Do not change the step order.
+- **Flow class** - the steps layer. It receives framework clients once, in the constructor.
+  It contains action methods (send a request, query the DB, send to Kafka).
+  It contains check methods (check the previous step result with `.should(...)`).
+  It stores data for subsequent steps (a validatable response) in a field or as the documentation shows.
 
-- **Флоу собирается как конструктор.** Класс-флоу реализует интерфейс флоу фрейма и
-  подключает нужные части через `implements`:
-  - готовые интерфейсы технологий фрейма (для REST, для БД и другие - список и методы в
-    записи `D-common-8`). Они уже дают готовые шаги: выполнить запрос в БД, запрос из
-    шаблона SQL и так далее. Что даёт фрейм - своим кодом не повторяется;
-  - свои подключаемые части проекта - интерфейс или класс шагов с логикой одной предметной
-    области («действия с API заказов»). Логика пишется в них один раз, и каждый флоу,
-    которому она нужна, её подключает.
-  В разделе 3 плана на каждую свою подключаемую часть - отдельная строка, а у класса-флоу в
-  колонке «За что отвечает» перечисли, что он подключает.
+- **Compose the flow from parts.** The flow class implements the framework flow interface.
+  It connects the necessary parts through `implements`:
+  - Ready framework technology interfaces (REST, DB and others - list and methods in record `D-common-8`).
+    These provide ready steps, including DB queries and requests from SQL templates.
+    Do not repeat framework functions in custom code.
+  - The project's custom attachable parts - a steps interface or class with logic for one domain («действия с API заказов»).
+    Write the logic in these parts once. Each flow that needs this logic connects the part.
+  In plan section 3, add a separate row for each custom attachable part.
+  In the flow class «За что отвечает» column, list the parts it connects.
 
-В разделе 1 плана слой «шаги» запиши как «флоу», в разделе 3 для каждого класса-флоу в
-колонке «За что отвечает» пиши сценарий: «ведёт сценарий создания заказа: запрос в API,
+In plan section 1, write «флоу» for the «шаги» layer.
+In section 3, write the scenario for each flow class in «За что отвечает»:
+«ведёт сценарий создания заказа: запрос в API,
 проверка записи в БД, проверка сообщения в Kafka».
 
-Как продумать, какие флоу нужны:
+To determine the necessary flows:
 
-1. Выпиши сценарии тестов: какие шаги и в каком порядке идут в тест-классах (по 2-3
-   образца на пакет тестов, не читай все).
-2. **Один флоу - одна группа сценариев одной предметной области** (заказы, клиенты,
-   платежи). Тесты одного тест-класса обычно идут в один флоу.
-3. НЕ делай: один флоу на весь проект; отдельный флоу на каждый тест; два флоу с
-   одинаковыми методами; свой класс, который повторяет готовые шаги фрейма. Одинаковое
-   действие нужно двум флоу -> оно выносится в одну подключаемую часть (свой интерфейс или
-   класс шагов), и оба флоу её подключают.
-4. Во флоу больше 15 методов или он длиннее 500 строк -> дели по сценариям.
-5. Флоу, который работает с несколькими технологиями, создаётся в юните ПОСЛЕДНЕЙ из
-   них (как и тесты на несколько технологий).
-6. Тесты без шагов (один запрос - одна проверка) во флоу переводить не обязательно: для
-   них допустим обычный класс шагов. В плане так и запиши.
+1. List the test scenarios: their steps and step order in test classes.
+   Use 2-3 examples per test package. Do not read all tests.
+2. **One flow - one group of scenarios from one domain** (orders, customers, payments).
+   Тесты одного тест-класса обычно идут в один флоу.
+   <!-- STE: not translated, reason: the frequency is not specified more precisely. -->
+3. Do NOT create one flow for the whole project, a separate flow per test, or two flows with identical methods.
+   Do NOT create a custom class that repeats ready framework steps.
+   If two flows need the same action, move it to one attachable part (a custom interface or steps class).
+   Both flows connect this part.
+4. If a flow has more than 15 methods or exceeds 500 lines, split it by scenario.
+5. Create a flow that uses more than one technology in the migration unit for the LAST technology.
+   Apply the same rule to tests that use more than one technology.
+6. You do not have to convert tests without steps (one request - one check) to a flow.
+   A regular steps class is permitted for these tests. Record this in the plan.

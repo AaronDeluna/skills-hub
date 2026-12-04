@@ -1,76 +1,82 @@
-# Общие правила миграции на PVATF
+# General rules for migration to PVATF
 
-Действуют во всех скиллах миграции: `orchestrator`, `migration-map`, `migration-step`,
-`migration-review`. Прочитай этот файл целиком в начале работы скилла. В SKILL.md каждого
-скилла - только то, что касается его одного; при расхождении прав этот файл.
+These rules apply to all migration skills: `orchestrator`, `migration-map`, `migration-step`,
+`migration-review`. Read this whole file at the start of the skill.
+Each SKILL.md contains only the rules for that skill. If rules differ, this file takes priority.
 
-1. **О фрейме знаешь только то, что есть в документации.** Источники по порядку:
-   документация MCP (`get_pv_at_doc`, сервер `...autotest-generation-remote`) -> исходники
-   фрейма -> проект-пример (пути в паспорте карты) -> человек. Документацию и исходники
-   читает сабагент по готовому промпту скилла; сам `get_pv_at_doc` не вызываешь. Версии
-   фрейма - `get_pvat_release_notes`, его вызываешь сам (таймаут 120 секунд; таймаут или
-   ошибка -> повтори 1 раз, снова -> поступай как при недоступном инструменте). **Перед каждым сабагентом
-   документации - поиск по конспекту `scripts/notes.py find`:** что уже изучено, заново не
-   изучается. ЗАПРЕЩЕНО: открывать и
-   распаковывать `.jar`, лазить в `~/.m2`, `.gradle`, кэши IDE, запускать `javap`, `jar`,
-   `unzip`, искать в интернете, писать «по памяти» и «по аналогии». Одно исключение - jar
-   библиотеки allure-annotations по `markup-rules.md`, раздел 0; других исключений нет.
-2. **Не нашёл - не выдумывай.** Пока строится карта - решение по таблице «Документация
-   молчит» или вопрос человеку. Во время юнитов - решение по таблице решений исполнителя
-   или строка `решить человеку` во «Входящие» карты, и работа идёт дальше.
-3. **Память - это файлы, а не чат.** Всё состояние - в `.gigacode/data/migration/`. Любой
-   результат сразу пиши в файл, потом следующий шаг: чат может оборваться. Сомневаешься,
-   где ты, - карта и карточка юнита главнее того, что помнишь.
-4. **Делаешь только своё.** Меняешь только файлы своей задачи (карточки юнита или
-   подшага). Увидел другое, что надо поправить, - строка во «Входящие» карты, не правка.
-5. **Меняется КАК, а не ЧТО.** Тесты проверяют то же, что раньше: те же шаги, данные,
-   проверки. Тесты не удаляются и не отключаются, проверки не ослабляются.
-6. **Цель - чистый проект на фрейме.** Старые обёртки, свои ассерты, DTO ответа, базовые
-   классы с клиентами на фрейм не переезжают и удаляются. Код раскладывается по слоям
-   архитектурного плана: тест -> шаги предметной области -> базовый слой технологии ->
-   фрейм. Технологию, о которой документация молчит целиком, не мигрируют (`keep`).
-7. **Сабагентов запускает тот скилл, который сейчас работает,** только по готовым
-   промптам или заданиям из своих `references/`. Сабагент отвечает по шаблону; ответ не по
-   шаблону не используется. Что сабагенту можно делать (только читать или ещё и менять
-   файлы), написано в промпте или в агенте; сверх этого ему ничего не поручают.
-   **Где скилл говорит «через сабагента» - это ОБЯЗАТЕЛЬНО.** Делать эту работу самому
-   нельзя, даже если кажется быстрее или проще: документация MCP, инвентаризация модулей,
-   разбор технологии и карточки, проверяющий после подшага, ревью кода, исполнитель
-   подшага в режиме менеджера. Сам - только если вызов сабагента вернул ошибку: покажи её
-   в чате и запиши в журнал карты `сабагент не запустился: <ошибка>`.
-   **Агенты набора** `pvatf-docs`, `pvatf-examples`, `pvatf-checker`, `pvatf-executor`,
-   `pvatf-marker`, `pvatf-markup-analyst` (и `pvatf-generator`, `pvatf-reviewer` - для генерации автотестов) лежат в
-   `.gigacode/agents/` (их кладёт человек из папки `agents/` набора). Их инструкция уже внутри агента: ты
-   передаёшь только задание по шаблону скилла. Запуск - по имени: в инструменте запуска
-   сабагентов выбери агента с этим именем. Режим `fork` не используешь никогда: он тащит
-   весь твой контекст и не возвращает ответ. Агента с таким именем инструмент не знает ->
-   обычный сабагент, первая строка задания: «Прочитай файл .gigacode/agents/<имя>.md (нет в проекте - ~/.gigacode/agents/<имя>.md) -
-   текст после второй строки --- это твоя инструкция, выполняй её.», дальше то же задание.
-8. **Вопросы человеку - только на этапе карты.** Пока в разделе 6 карты есть вопрос с
-   `ответ: -`, юниты не выполняются. Карта утверждена - исполнитель вопросов не задаёт.
-9. **Git.** Пока строится карта (скилл `migration-map`, этапы 1-6), git не трогаешь: никаких
-   `git commit`, `git add`, `git checkout`, `git stash`, `git branch`, в том числе для файлов
-   `.gigacode/data/`. История коммитов проекта - не образец для тебя.
-   Нельзя: после этапа карты `git add .gigacode/data && git commit -m "migration stage 3"`.
-   Нужно: записать файлы этапа и сказать человеку, что готово и что дальше.
-   Ветка миграции создаётся перед первым юнитом (`migration-step`); там коммит после каждого
-   подшага и юнита - сам, не спрашивая. `git push`, PR и слияние - только по прямой просьбе человека.
-10. **Язык.** Пиши на русском, короткий дефис `-`. ID (`M-001`, `S-03`, `D-rest-2`, `MR-41`)
-    и статусы (`todo`, `in-progress`, `done`, `blocked`) - латиницей. С человеком - на «вы»,
-    коротко: что сделано, что нужно от него, что дальше.
-11. **Настройки агента и секреты не читаешь.** Твоя работа - файлы проекта и файлы набора.
-    ЗАПРЕЩЕНО открывать, выводить (`cat`, `head`, `grep`) и пересказывать: настройки агента
-    (`~/.gigacode/`, `~/.qwen/`, `.gigacode/settings.json`, `.qwen/settings.json`, любые
-    `settings.json` вне проекта), файлы с ключами и паролями (`.env`, `*.env`,
+1. **Use only the information about the framework in the documentation.** Use the sources in this order:
+   MCP documentation (`get_pv_at_doc`, server `...autotest-generation-remote`) -> framework source code -> example project (paths in the map passport) -> the user.
+   An agent reads the documentation and source code with the skill's prepared prompt.
+   Do not call `get_pv_at_doc` yourself.
+   Call `get_pvat_release_notes` yourself for framework versions.
+   Use a timeout of 120 seconds. If a timeout or error occurs, retry 1 time.
+   If it occurs again, follow the procedure for an unavailable tool.
+   **Before each documentation agent, search the doc notes with `scripts/notes.py find`.**
+   Do not study information again if the doc notes already contain it.
+   ЗАПРЕЩЕНО: Open or unpack `.jar` files, access `~/.m2`, `.gradle` or IDE caches,
+   run `javap`, `jar` or `unzip`, search the internet, or write «по памяти» or «по аналогии».
+   The only exception is the allure-annotations library jar in `markup-rules.md`, section 0.
+   There are no other exceptions.
+2. **If you do not find information, do not invent it.** During map creation, use the «Документация молчит» table or ask the user.
+   During migration units, use the executor's decision table or add `решить человеку` to «Входящие» in the map.
+   Continue the work.
+3. **Files are the memory, not the chat.** All state is in `.gigacode/data/migration/`.
+   Write each result to a file immediately, then do the next step. The chat can end unexpectedly.
+   If you are unsure of your position, the map and migration unit card take priority over your memory.
+4. **Do only your own work.** Change only the files for your task (migration unit card or substep).
+   If you find another item to fix, add a line to «Входящие» in the map.
+   Do not change that item.
+5. **Change HOW, not WHAT.** The tests check the same items as before: the same steps, data and checks.
+   Do not delete or disable tests. Do not weaken checks.
+6. **The goal is a clean project on the framework.** Do not migrate old wrappers, custom asserts, response DTOs or base classes with clients.
+   Delete them. Arrange code in the architecture plan layers: test -> domain steps -> base technology layer -> framework.
+   If the documentation has no information about a technology, do not migrate it (`keep`).
+7. **The active skill starts agents.** Use only prepared prompts or tasks from its `references/`.
+   The agent must use the answer template. Do not use an answer that does not follow the template.
+   The prompt or agent specifies whether the agent can only read files or can also change them.
+   Do not give the agent other work.
+   **Where the skill says «через сабагента», this is ОБЯЗАТЕЛЬНО.**
+   Do not do this work yourself, even if it seems faster or easier.
+   This applies to MCP documentation, module inventory, technology and card analysis, and the checker after a substep.
+   It also applies to code review and the substep executor in manager mode.
+   Do this work yourself only if the agent call returns an error.
+   Show the error in the chat. Write `сабагент не запустился: <ошибка>` in the map log.
+   **Kit agents** `pvatf-docs`, `pvatf-examples`, `pvatf-checker`, `pvatf-executor`,
+   `pvatf-marker`, `pvatf-markup-analyst` (and `pvatf-generator`, `pvatf-reviewer` for test generation) are in
+   `.gigacode/agents/` (the user copies them from the kit's `agents/` folder).
+   The agent already contains its instruction. Pass only the task from the skill template.
+   Start the agent by name: select the agent with this name in the agent tool.
+   Never use `fork` mode. It carries all your context and does not return an answer.
+   If the tool does not know the agent name, use a regular agent.
+   Use this first line in the task: «Прочитай файл .gigacode/agents/<имя>.md (нет в проекте - ~/.gigacode/agents/<имя>.md) -
+   текст после второй строки --- это твоя инструкция, выполняй её.»
+   Follow it with the same task.
+8. **Ask the user questions only during the map stage.**
+   Do not execute migration units while section 6 of the map has a question with `ответ: -`.
+   After map approval, the executor does not ask questions.
+9. **Git.** During map creation (skill `migration-map`, stages 1-6), do not use git.
+   Do not use `git commit`, `git add`, `git checkout`, `git stash` or `git branch`, including for `.gigacode/data/` files.
+   Do not use the project commit history as a model.
+   - do not: After a map stage, run `git add .gigacode/data && git commit -m "migration stage 3"` ->
+     do: Write the stage files and tell the user what is ready and what comes next.
+   Create the migration branch before the first migration unit (`migration-step`).
+   Commit after each substep and migration unit without asking.
+   Use `git push`, a PR or a merge only on a direct request from the user.
+10. **Language.** Write in Russian. Use a short hyphen `-`.
+    Use Latin characters for IDs (`M-001`, `S-03`, `D-rest-2`, `MR-41`) and statuses (`todo`, `in-progress`, `done`, `blocked`).
+    Address the user with «вы». State what is done, what you need from the user, and what comes next.
+11. **Do not read agent settings or secrets.** Your work is the project files and the kit files.
+    ЗАПРЕЩЕНО: Open, print (`cat`, `head`, `grep`) or summarize agent settings
+    (`~/.gigacode/`, `~/.qwen/`, `.gigacode/settings.json`, `.qwen/settings.json`, any
+    `settings.json` outside the project), files with keys and passwords (`.env`, `*.env`,
     `secret*.properties`, `credentials*`, `~/.ssh/`, `~/.m2/settings*.xml`,
-    `~/.gradle/gradle.properties`), переменные окружения целиком (`env`, `printenv`, `set`).
-    Сюда же - каталоги агентов вне `.gigacode/agents/` и `~/.gigacode/agents/`.
-    - нельзя: «MCP недоступен - посмотрю `cat ~/.qwen/settings.json`, как он подключён» ->
-      нужно: «MCP недоступен» - поступай по таблице ошибок скилла (стоп или вопрос человеку),
-      настройку подключения делает человек.
-    - нельзя: `grep -rn password .` по проекту -> нужно: имя настройки берёшь из файла,
-      который называет шаг (`application.properties`, `ENV.json`); значение секрета не выводишь.
-    - нельзя: `printenv | grep TOKEN` -> нужно: проверить, что переменная задана:
+    `~/.gradle/gradle.properties`), or complete environment variables (`env`, `printenv`, `set`).
+    This also applies to agent directories outside `.gigacode/agents/` and `~/.gigacode/agents/`.
+    - do not: «MCP недоступен - посмотрю `cat ~/.qwen/settings.json`, как он подключён» ->
+      do: «MCP недоступен» - follow the skill error table (stop or ask the user).
+      The user configures the connection.
+    - do not: `grep -rn password .` in the project -> do: Get the setting name from the file
+      that the step specifies (`application.properties`, `ENV.json`). Do not print the secret value.
+    - do not: `printenv | grep TOKEN` -> do: Check that the variable is set:
       `test -n "$ИМЯ" && echo задана || echo нет`.
-    Случайно увидел ключ, токен или пароль - не повторяй его в чате, в файлах и в заданиях
-    сабагентам.
+    If you see a key, token or password by accident, do not repeat it in the chat, files or agent tasks.

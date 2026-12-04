@@ -1,87 +1,84 @@
-# Правила кода (MR)
+# Code rules (MR)
 
-Действуют в скиллах `migration-step`, `autotest-gen` и `autotest-review`. Генерация автотестов
-(`autotest-gen`) берёт свой постоянный набор номеров - его выписывает `scripts/at_tools.py rules`.
+These rules apply to `migration-step`, `autotest-gen` and `autotest-review`.
+Test generation (`autotest-gen`) uses its own fixed set of numbers; `scripts/at_tools.py rules` lists them.
 
-Правила про то, КАК писать код. ЧТО писать (какие классы и методы фрейма) - только из
-документации MCP.
+These rules describe HOW to write code. Get WHAT to write (framework classes and methods) only from MCP documentation.
 
-**Этот файл целиком не читай.** Каждому подшагу (юниту) нужны 5-15 правил - их номера стоят
-в поле «Правила подшага» карточки. Их текст вместе с блоком «добавлено человеком» кладёт в
-`.gigacode/data/migration/tmp/rules-now.md` скрипт `scripts/unit.py rules`
-(`references/work.md`, Шаг 5, п.1).
+**Do not read this whole file.** Each substep (migration unit) needs 5-15 rules.
+Their numbers are in the card field «Правила подшага».
+`scripts/unit.py rules` puts their text and «добавлено человеком» in `.gigacode/data/migration/tmp/rules-now.md`
+(`references/work.md`, Step 5, item 1).
 
-**Какие правила какому подшагу** - таблица в `references/substep-rules.md` (одна на весь набор).
-Поле «Правила подшага» в карточке пустое (карта старая) - `unit.py rules` берёт номера
-оттуда сам.
+**Rules for each substep** are in the table in `references/substep-rules.md` (one for the whole kit).
+If the card field «Правила подшага» is empty (an old map), `unit.py rules` gets the numbers from that table.
 
-**Механические правила текстом не читаются** - их ловит «Быстрая самопроверка grep-ом»
-(раздел ниже; выполняет её `scripts/unit.py check`) на Шаге 6 любого подшага, который
-меняет код: `MR-4`, `MR-5`, `MR-6`, `MR-14`, `MR-15`, `MR-17`, `MR-21`, `MR-22`, `MR-33`,
-`MR-34`, `MR-35`, `MR-45`. Скрипт что-то нашёл, а как исправить - непонятно -> найди это
-правило в файле по номеру (`grep -n "MR-<n> ·"`) и прочитай только его.
+**Do not read the mechanical rules as text.** «Быстрая самопроверка grep-ом» finds them
+(section below; `scripts/unit.py check` runs it) in Step 6 of each substep that changes code:
+`MR-4`, `MR-5`, `MR-6`, `MR-14`, `MR-15`, `MR-17`, `MR-21`, `MR-22`, `MR-33`,
+`MR-34`, `MR-35`, `MR-45`. If the script finds an item and the fix is unclear, find the rule by number (`grep -n "MR-<n> ·"`).
+Read only that rule.
 
-**Правила действуют на весь файл юнита, а не только на твои строки.** Открыл файл юнита и
-видишь в нём нарушение `MR-33`, `MR-34`, `MR-35`, `MR-36`, `MR-41`, `MR-42`, `MR-43` или `MR-4` - исправь, даже если эту
-строку писал не ты и миграция её не касается. Не «не заметил» и не «это было до меня». Файлы
-ВНЕ юнита не трогай - нарушение там запиши во «Входящие» карты.
+**The rules apply to the whole migration unit file, not only your lines.**
+If you open a migration unit file and find a violation of `MR-33`, `MR-34`, `MR-35`, `MR-36`, `MR-41`, `MR-42`, `MR-43` or `MR-4`, fix it.
+Fix it even if someone else wrote the line or the migration does not concern it.
+Do not claim «не заметил» or «это было до меня».
+Do not touch files OUTSIDE the migration unit. Record violations there in the map «Входящие».
 
-Приоритет при конфликте: документация фрейма > кодстайл проекта (checkstyle, паспорт карты)
-> блок «добавлено человеком» внизу > правила `MR` ниже.
+Conflict priority: framework documentation > project code style (checkstyle, map passport)
+> «добавлено человеком» below > `MR` rules below.
 
-## Структура класса
+## Class structure
 
-- **MR-1 · Порядок членов класса.** Сверху вниз: константы (`static final`) -> статические
-  поля -> поля экземпляра -> конструкторы -> публичные методы -> `protected` и
-  package-private методы -> **приватные методы в самом конце класса**. Приватный метод между
-  публичными - нарушение. Вложенные классы - после всех методов. Если в классе уже был другой
-  устойчивый порядок и ты добавляешь 1-2 метода - всё равно приватные ставь в конец.
-- **MR-2 · Поля приватные.** Новые поля - `private`, по возможности `final`. Не расширяй
-  видимость существующих членов без необходимости.
-- **MR-3 · Один класс - одно дело.** Не складывай в мигрируемый класс новую ответственность.
-  Новый класс создавай только если он есть в таблице «Файлы юнита» карточки.
+- **MR-1 · Class member order.** From top to bottom: constants (`static final`) -> static
+  fields -> instance fields -> constructors -> public methods -> `protected` and
+  package-private methods -> **private methods at the very end of the class**.
+  A private method between public methods is a violation. Nested classes follow all methods.
+  If the class already has a different established order and you add 1-2 methods, still put private methods last.
+- **MR-2 · Private fields.** Make new fields `private` and `final` when possible.
+  Do not expand existing member visibility without a need.
+- **MR-3 · One class - one responsibility.** Do not add a new responsibility to the class under migration.
+  Create a new class only if the card table «Файлы юнита» lists it.
 
-## Импорты и имена
+## Imports and names
 
-- **MR-4 · Классы через `import`.** Не пиши полное имя класса с пакетом в коде
-  (`ru.sber.qa.x.Foo foo`) - добавь импорт. Исключение - конфликт двух одинаковых имён,
-  например `@ru.sber.qa.allure.system.System("<КЭ>")` в файле, где есть `java.lang.System`
-  (правила разметки, раздел 2, п.5).
-- **MR-5 · Чистые импорты.** Удали импорты, которые после миграции не используются. Не
-  добавляй импорт со звёздочкой, если в проекте так не принято.
-- **MR-6 · Никаких старых импортов.** В файле юнита после миграции не должно остаться
-  импортов, которые карточка велит заменить (grep из «Критериев готовности» пуст).
-- **MR-28 · В `core`-юните режима `in-place` публичные методы не меняются.** Имена, параметры, возвращаемые
-  типы и исключения публичных методов ядра остаются как были - меняется только тело. Иначе
-  сломается код, который их вызывает, а он не в твоём юните. Исключение - карточка с пометкой
-  «сигнатура меняется, вызывающие файлы включены».
-- **MR-7 · Не переименовывай.** Кроме переименования по MR-45 (тестовый метод с `_`), имена классов, методов, тестов, пакетов остаются прежними,
-  если переименование не записано в шагах карточки.
-- **MR-8 · Нет своего кода в пакете фрейма.** Не объявляй классы в `package ru.sber.qa...`.
-  Импортировать `ru.sber.qa` - нормально, объявлять там своё - нельзя.
+- **MR-4 · Use `import` for classes.** Do not write a class's full package name in code (`ru.sber.qa.x.Foo foo`).
+  Add an import. An exception is a conflict between two identical names,
+  for example `@ru.sber.qa.allure.system.System("<КЭ>")` in a file with `java.lang.System`
+  (markup rules, section 2, item 5).
+- **MR-5 · Clean imports.** Remove imports that are unused after migration.
+  Do not add a wildcard import if the project does not use them.
+- **MR-6 · No old imports.** After migration, a migration unit file must not retain imports that the card says to replace.
+  The grep from «Критериев готовности» returns no results.
+- **MR-28 · Do not change public methods in an `in-place` mode `core` migration unit.**
+  Keep the core public method names, parameters, return types and exceptions. Change only the body.
+  Otherwise the change breaks calling code outside your migration unit.
+  The exception is a card marked «сигнатура меняется, вызывающие файлы включены».
+- **MR-7 · Do not rename.** Keep class, method, test and package names unless the card steps specify a rename.
+  MR-45 permits renaming a test method with `_`.
+- **MR-8 · No custom code in the framework package.** Do not declare classes in `package ru.sber.qa...`.
+  You can import `ru.sber.qa`. Do not declare custom code there.
 
-## Смысл тестов
+## Test meaning
 
-- **MR-9 · Тест проверяет то же, что и раньше.** Те же шаги, те же проверки, те же тестовые
-  данные, те же названия/описания для отчёта. Меняется способ записи, а не содержание.
-- **MR-10 · Тесты не пропадают.** Нельзя удалять тесты, ставить `@Disabled`/`@Ignore`,
-  `enabled = false`, комментировать тело теста. Число тестов после >= до.
-- **MR-11 · Проверки не ослабляются.** Нельзя убирать ассерты, заменять точную проверку на
-  более слабую, оборачивать в `try/catch` с пустым `catch`, чтобы тест прошёл.
+- **MR-9 · A test checks the same items as before.** Keep the same steps, checks, test data and report names/descriptions.
+  Change the form, not the content.
+- **MR-10 · Tests remain.** Do not delete tests, add `@Disabled`/`@Ignore` or `enabled = false`, or comment out a test body.
+  The test count after migration must be >= the count before migration.
+- **MR-11 · Do not weaken checks.** Do not remove asserts or replace an exact check with a weaker one.
+  Do not wrap a check in `try/catch` with an empty `catch` to make the test pass.
 
-## Использование фрейма
+## Framework use
 
-- **MR-12 · Только подтверждённое.** Каждое имя из PVATF в коде есть в «Таблице
-  подтверждений» карточки. Нет в таблице - не пишешь.
-- **MR-13 · Не пиши своё там, где фрейм уже даёт.** Не создавай свои утилиты, обёртки,
-  базовые классы, ожидания, если в документации есть готовый механизм. Старую самописную
-  обёртку не «адаптируй», а заменяй на механизм фрейма - если так велит карточка.
-- **MR-14 · Без `Thread.sleep`.** Ожидания - механизмом фрейма из документации. Не нашёл
-  механизм - не добавляй `sleep`: место оставь как было и отложи (`решить человеку` во
-  «Входящие»).
-- **MR-15 · Без хардкода.** Адреса, логины, пароли, таймауты, имена стендов - не в коде.
-  Куда их класть - по документации фрейма (раздел про конфигурацию). Существующий хардкод, о
-  котором нет шага в карточке, не трогай - запиши во «Входящие».
+- **MR-12 · Confirmed items only.** Each PVATF name in code is in the card «Таблице
+  подтверждений». If it is absent from the table, do not write it.
+- **MR-13 · Do not write what the framework already provides.** Do not create custom utilities, wrappers, base classes or waits if the documentation provides them.
+  If the card says so, replace an old custom wrapper with a framework mechanism. Do not «адаптируй» it.
+- **MR-14 · No `Thread.sleep`.** Use a framework wait mechanism from the documentation.
+  If you do not find one, do not add `sleep`. Leave the item unchanged and defer it (`решить человеку` in «Входящие»).
+- **MR-15 · No hardcoded values.** Do not put addresses, logins, passwords, timeouts or test stand names in code.
+  Use the framework documentation configuration section to decide where they go.
+  If existing hardcoded values have no card step, do not change them. Record them in «Входящие».
 - **MR-15а · Константа - только там, где она нужна.** Константа `static final` заводится для:
   тестовых данных ТК (ожидаемые значения, id, тела, пути эндпоинтов - раздел «Константы» плана)
   и значения, которое в файле используется 2 и более раз. Имя заголовка, его значение, путь JSON,
