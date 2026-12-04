@@ -1,60 +1,60 @@
 ---
 name: env-update
-description: 'Обновление фрейма PVATF в проекте автотестов до последней версии: release notes из MCP, замена версии в файлах сборки, компиляция, разбор изменений по changelog и документации, исправление кода после обновления, повторная проверка. Использовать, когда orchestrator выдал ДЕЙСТВИЕ env-update: «обнови окружение», «обнови фрейм», «подними версию PVATF», «продолжи обновление». НЕ использовать для первичной настройки окружения (env-check, режим setup), для миграции со старого фрейма (migration-map) и для обновления сторонних библиотек. Точка входа - /orchestrator.'
+description: 'Update the framework (PVATF) in an autotest project to the latest version: release notes from MCP, version replacement in build files, compilation, change analysis from the changelog and documentation, code fixes, and a repeat check. Use when orchestrator issues ДЕЙСТВИЕ env-update: «обнови окружение», «обнови фрейм», «подними версию PVATF», «продолжи обновление». Do NOT use for initial environment setup (env-check, setup mode), migration from an old framework (migration-map), or third-party library updates. Entry point - /orchestrator.'
 ---
 
-# Обновление фрейма PVATF
+# Update the framework (PVATF)
 
-Скилл запускает `orchestrator`. Работа идёт по этапам 1-9, состояние - в
-`.gigacode/data/autotest/ENV-UPDATE.md`: оборвался чат - следующий продолжает с этапа из шапки.
-Сначала прочитай `references/autotest-rules.md`, потом `references/update.md` - там этапы.
+`orchestrator` starts this skill. The work follows stages 1-9. The state is in
+`.gigacode/data/autotest/ENV-UPDATE.md`. If the chat ends, the next chat continues from the stage in the header.
+First read `references/autotest-rules.md`. Then read `references/update.md` for the stages.
 
-## Когда использовать / когда не использовать
+## When to use / when not to use
 
-| Просьба | Что делаешь |
+| Request | Action |
 |---------|-------------|
-| «обнови окружение», «обнови фрейм до последней версии», «продолжи обновление» | этот скилл, все этапы |
-| «обнови фрейм до <версия>» (версия названа) | этот скилл, на этапе 4 версия - названная, а не из release notes |
-| «откати обновление» | этап 9, ветка «откат» |
-| проект не компилируется ещё до обновления | не этот скилл: `env-check`, режим setup, или человек |
+| «обнови окружение», «обнови фрейм до последней версии», «продолжи обновление» | Use this skill and all stages. |
+| «обнови фрейм до <версия>» (the version is specified) | Use this skill. At stage 4, use the specified version instead of the release notes version. |
+| «откати обновление» | Use stage 9, branch «откат». |
+| The project does not compile before the update | Do not use this skill. Use `env-check`, setup mode, or the user. |
 
-## Предусловия
+## Preconditions
 
-- Запуск из корня проекта; рабочее дерево git без незакоммиченных правок
-  (`git status --porcelain -- . ':!.gigacode'` пусто). Откат возвращает файлы командой
-  `git checkout`, поэтому чужие незакоммиченные правки он бы стёр.
-- Python 3.8+ (команды `python3 ...`; на Windows, где нет `python3`, - `python ...` или `py -3 ...`).
-- MCP-инструменты `get_pvat_release_notes` и `get_pvat_changelog` (сервер автогенерации
-  автотестов) - вызываешь сам; `get_pv_at_doc` - только через агента `pvatf-docs`.
-- Скрипт проверки окружения из скилла `env-check` (этапы 1, 7, 8).
+- Start from the project root. The git working tree has no uncommitted changes
+  (`git status --porcelain -- . ':!.gigacode'` is empty). Rollback restores files with
+  `git checkout`. It would erase other uncommitted changes.
+- Python 3.8+ (commands `python3 ...`; on Windows without `python3`, use `python ...` or `py -3 ...`).
+- MCP tools `get_pvat_release_notes` and `get_pvat_changelog` (the autotest generation server). Call them yourself. Call `get_pv_at_doc` only through agent `pvatf-docs`.
+- The environment check script from skill `env-check` (stages 1, 7, 8).
 
-**Скрипты лежат в `.gigacode/skills/env-update/scripts/` и `.gigacode/skills/env-check/scripts/`.**
-Скрипта по этому пути нет -> найди один раз:
-`find . ~/.gigacode -path "*env-*/scripts/env_*.py" 2>/dev/null | head -2` - и подставляй найденное.
+**The scripts are in `.gigacode/skills/env-update/scripts/` and `.gigacode/skills/env-check/scripts/`.**
+If a script is not at this path, find it once:
+`find . ~/.gigacode -path "*env-*/scripts/env_*.py" 2>/dev/null | head -2`. Use the path found.
 
-## Шаги
+## Steps
 
-1. Прочитай шапку `.gigacode/data/autotest/ENV-UPDATE.md`. Файла нет -> создай по шаблону
-   `references/report-template.md`, `update_stage: 1`. Есть и `update_status: in-progress` ->
-   продолжай с этапа `update_stage`. Просят откатить и статус `in-progress`, `done` или
-   `failed` -> не продолжай этапы: сразу этап 9, ветка «откат», `reset` не запускай. Иначе статус другой (`done`, `failed`, `rolled-back`) ->
-   переименуй файл в `ENV-UPDATE-<from>-<to>.md`, запусти
-   `python3 .gigacode/skills/env-update/scripts/env_update.py reset` (стирает копии файлов
-   сборки прошлого обновления, ждёт `СБРОШЕНО`) и создай новый файл по шаблону, `update_stage: 1`.
-2. Выполняй этапы `references/update.md` по порядку, от текущего до 9. После каждого этапа
-   обнови в шапке `update_stage` и допиши строку в раздел «Журнал».
-3. Этап закончился ошибкой из таблицы «Обработка ошибок» -> поступай по таблице, дальше не иди.
-4. После этапа 9 покажи итог по шаблону из раздела «Контракт».
+1. Read the header of `.gigacode/data/autotest/ENV-UPDATE.md`. If the file does not exist, create it from
+   `references/report-template.md`, with `update_stage: 1`. If it exists and has `update_status: in-progress`,
+   continue from stage `update_stage`. If the user requests rollback and the status is `in-progress`, `done`, or
+   `failed`, do not continue the stages. Go directly to stage 9, branch «откат». Do not run `reset`.
+   Otherwise, if the status is different (`done`, `failed`, `rolled-back`), rename the file to
+   `ENV-UPDATE-<from>-<to>.md`. Run
+   `python3 .gigacode/skills/env-update/scripts/env_update.py reset`. This deletes the build file copies
+   from the previous update. Wait for `СБРОШЕНО`. Create a new file from the template with `update_stage: 1`.
+2. Do the stages in `references/update.md` in order, from the current stage to 9. After each stage,
+   update `update_stage` in the header. Add a line to section «Журнал».
+3. If a stage ends with an error from the Error handling table, follow the table. Do not continue.
+4. After stage 9, show the result from the template in the Contract section.
 
-## Контракт «вход -> выход»
+## Contract input -> output
 
-Вход: просьба человека; необязательно - целевая версия.
+Input: the user's request; target version, if specified.
 
-Выход:
-- изменённые файлы сборки (версия фрейма) и исправленный код - в рабочем дереве, без коммита;
-- `.gigacode/data/autotest/ENV-UPDATE.md` по шаблону, `update_status: done | failed | rolled-back`;
-- `.gigacode/data/autotest/env-update/` - заголовки релизов из release notes, changelog диапазона, список имён, копии файлов сборки;
-- ответ в чате строго по шаблону:
+Output:
+- changed build files (framework version) and corrected code in the working tree, without a commit;
+- `.gigacode/data/autotest/ENV-UPDATE.md` from the template, with `update_status: done | failed | rolled-back`;
+- `.gigacode/data/autotest/env-update/` - release titles from release notes, changelog for the range, name list, build file copies;
+- chat response strictly from the template:
 
 ```
 Обновление фрейма: <было> -> <стало> · <done | failed | rolled-back>
@@ -66,27 +66,27 @@ description: 'Обновление фрейма PVATF в проекте авто
 Дальше: <`done` -> «проверьте изменения: git diff; после обновления - /orchestrator проверь зависимости: новая версия фрейма могла подменить транзитивные версии»; иначе - что осталось на человеке>
 ```
 
-## Обработка ошибок
+## Error handling
 
-| Что случилось | Что делаешь |
+| Event | Action |
 |---------------|-------------|
-| Скрипт скилла без компиляции и без MCP-вызова не закончил работу за 120 секунд | Прерви вызов, покажи вывод дословно, дальше не иди. Повторно не запускай |
-| Этап 1: компиляция failed до обновления | `update_status: failed`, причина «проект не компилировался до обновления». Предложи `/orchestrator настрой окружение`. Версию не трогай |
-| MCP-инструмент не найден или ошибка | Повтори вызов 1 раз. Снова ошибка -> `update_status: failed`, причина - текст ошибки дословно, версию не трогай |
-| Release notes без номеров версий (`ВЕРСИЙ НЕТ`) | Спроси человека номер версии одной строкой. Ответа нет - остановись, `update_stage` не меняй |
-| Новая версия не новее текущей | `update_status: done`, «уже последняя версия <n>» |
-| До этапа 1 (файла `ENV-UPDATE.md` ещё нет): `git status --porcelain -- . ':!.gigacode'` вывел строки | Этапы не начинай, файл не создавай. Скажи: «В проекте есть незакоммиченные изменения: <файлы>. Закоммитьте их и повторите запрос» |
-| Компиляция не прошла после 3 кругов исправлений (этап 8) | Этап 9, ветка «откат» |
-| Этап 7: `COMPILE_TIMEOUT` (компиляция не уложилась в 540 секунд) | Повтори этап 7, не больше 2 раз; снова `COMPILE_TIMEOUT` - откат |
-| В changelog и документации нет замены удалённому имени | Это место не правь. Запиши в «Осталось человеку» файл, строку и имя |
-| Этап 6: `bump` вывел `УЖЕ:` (код 1) | Версия заменена прошлым запуском: переходи к этапу 7 |
-| Этап 6: `bump` вывел `НЕ ЗАМЕНЕНО:` | Эту строку - в «Осталось человеку», файл сборки руками не правь; строк `ИЗМЕНЕНО` нет ни одной -> `update_status: failed` |
+| A skill script without compilation or an MCP call does not finish in 120 seconds | Interrupt the call. Show the output verbatim. Do not continue or run it again. |
+| Stage 1: compilation failed before the update | Set `update_status: failed`, reason «проект не компилировался до обновления». Suggest `/orchestrator настрой окружение`. Do not change the version. |
+| An MCP tool is absent or returns an error | Repeat the call 1 time. If it fails again, set `update_status: failed`. Use the error text verbatim as the reason. Do not change the version. |
+| Release notes have no version numbers (`ВЕРСИЙ НЕТ`) | Ask the user for the version number in one line. If there is no answer, stop. Do not change `update_stage`. |
+| The new version is not newer than the current version | Set `update_status: done`, «уже последняя версия <n>». |
+| Before stage 1 (there is no `ENV-UPDATE.md` yet): `git status --porcelain -- . ':!.gigacode'` prints lines | Do not start the stages or create the file. Say: «В проекте есть незакоммиченные изменения: <файлы>. Закоммитьте их и повторите запрос». |
+| Compilation fails after 3 rounds of fixes (stage 8) | Go to stage 9, branch «откат». |
+| Stage 7: `COMPILE_TIMEOUT` (compilation exceeds 540 seconds) | Repeat stage 7 at most 2 times. If `COMPILE_TIMEOUT` occurs again, roll back. |
+| The changelog and documentation have no replacement for a removed name | Do not change this location. Write the file, line, and name in «Осталось человеку». |
+| Stage 6: `bump` prints `УЖЕ:` (code 1) | The previous run replaced the version. Go to stage 7. |
+| Stage 6: `bump` prints `НЕ ЗАМЕНЕНО:` | Put this line in «Осталось человеку». Do not edit the build file by hand. If there are no `ИЗМЕНЕНО` lines, set `update_status: failed`. |
 
-## Чек-лист проверки
+## Checklist
 
-- [ ] Версия взята из ответа `get_pvat_release_notes` скриптом `env_update.py latest` или названа в просьбе человека, не по памяти.
-- [ ] `env_update.py bump` вывел `ИЗМЕНЕНО` по каждому объявлению текущей версии.
-- [ ] Каждое изменение кода опирается на changelog или запись `D-<tech>-<n>` конспекта.
-- [ ] Последний запуск `env_check.py` - после всех правок; компиляция `ok`.
-- [ ] Шапка `ENV-UPDATE.md`: `update_status` не `in-progress`; ответ в чате - по шаблону.
-- [ ] Коммит не сделан: изменения показаны человеку.
+- [ ] `env_update.py latest` takes the version from the `get_pvat_release_notes` response, or the user specifies it. Do not use memory.
+- [ ] `env_update.py bump` prints `ИЗМЕНЕНО` for each declaration of the current version.
+- [ ] Each code change has a basis in the changelog or doc notes entry `D-<tech>-<n>`.
+- [ ] The last `env_check.py` run occurs after all changes; compilation is `ok`.
+- [ ] In the `ENV-UPDATE.md` header, `update_status` is not `in-progress`. The chat response follows the template.
+- [ ] There is no commit. The user sees the changes.
