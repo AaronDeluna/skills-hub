@@ -1,37 +1,38 @@
 ---
 name: env-check
-description: 'Проверка, настройка и создание с нуля окружения проекта автотестов на фрейме PVATF: каркас нового проекта (режим init), сравнение версии фрейма с самой новой из release notes, файл сборки, каталог тестов, обязательные зависимости фрейма, конфигурация окружения, плагины, компиляция тестов, окружение под тест-кейс перед генерацией (модули фрейма, драйвер JDBC, сервисы, подключения из ТК). Использовать, когда orchestrator выдал ДЕЙСТВИЕ env-check, env-setup или env-init: «проверь окружение», «настрой окружение», «создай проект автотестов», «почему не компилируется», перед генерацией автотестов. НЕ использовать для обновления версии фрейма (это env-update), для миграции со старого фрейма (migration-map) и для генерации тестов (autotest-plan, autotest-gen). Точка входа - /orchestrator.'
+description: 'Check, set up, and create an autotest project environment for the framework (PVATF). Create a project skeleton in init mode. Compare the framework version with the latest version in release notes. Check the build file, test directory, required dependencies, environment configuration, plugins, and test compilation. Check the test case (TC) environment before generation: framework modules, JDBC driver, services, and TC connections. Use when orchestrator gives ДЕЙСТВИЕ env-check, env-setup, or env-init: «проверь окружение», «настрой окружение», «создай проект автотестов», «почему не компилируется», or before autotest generation. Do NOT use for a framework version update (env-update), migration from an old framework (migration-map), or test generation (autotest-plan, autotest-gen). The entry point is /orchestrator.'
 ---
 
-# Проверка и настройка окружения PVATF
+# Check and set up the PVATF environment
 
-Скилл запускает `orchestrator`. Сам ты код тестов не пишешь и версию фрейма не меняешь (два исключения - `references/setup.md`, раздел 3:
-новый проект без версии и `FRAME_VERSION_UNKNOWN`).
-Режим приходит от оркестратора: `check` (только проверить), `setup` (проверить и
-доставить недостающее), `setup <ключ ТК>` (то же и ещё окружение под этот тест-кейс перед
-генерацией) или `init` (создать каркас нового проекта, потом `setup`). Сначала прочитай `references/autotest-rules.md` - общие правила окружения и генерации.
+`orchestrator` starts this skill. Do not write test code or change the framework version.
+Two exceptions are in `references/setup.md`, section 3: a new project without a version and `FRAME_VERSION_UNKNOWN`.
+The orchestrator supplies the mode. `check` only checks. `setup` checks and installs missing items.
+`setup <ключ ТК>` also prepares the environment for this test case (TC) before generation.
+`init` creates a new project skeleton, then runs `setup`.
+First, read `references/autotest-rules.md` for the common environment and generation rules.
 
-## Когда использовать / когда не использовать
+## When to use / when not to use
 
-| Просьба | Режим |
+| Request | Mode |
 |---------|-------|
-| «проверь окружение», «готов ли проект», перед генерацией автотестов | `check` |
+| «проверь окружение», «готов ли проект», before autotest generation | `check` |
 | «настрой окружение», «подключи фрейм», «почини окружение по отчёту» | `setup` |
-| ДЕЙСТВИЕ `env-setup <ключ>` от оркестратора: генерация автотеста, окружение под ТК не готово | `setup <ключ>` |
-| «создай проект автотестов», «новый проект с нуля», в каталоге нет файла сборки | `init` |
-| «обнови фрейм», «обнови окружение» | не этот скилл - `env-update` |
+| ДЕЙСТВИЕ `env-setup <ключ>` from the orchestrator: autotest generation, TC environment is not ready | `setup <ключ>` |
+| «создай проект автотестов», «новый проект с нуля», no build file in the directory | `init` |
+| «обнови фрейм», «обнови окружение» | not this skill - `env-update` |
 
-## Предусловия
+## Preconditions
 
-- Запуск из корня проекта автотестов (там, где `pom.xml` / `build.gradle(.kts)` и `.gigacode/`);
-  режим `init` - из пустого каталога будущего проекта.
-- Python 3.8+ (команды `python3 ...`; на Windows, где нет `python3`, - `python ...` или `py -3 ...`).
-- Maven или Gradle (или обёртка `mvnw` / `gradlew` в корне) - для проверки E6.
-- Режим `setup`: агент `pvatf-docs` (из папки `agents/` набора); документация MCP - только через него.
+- Start from the autotest project root, which contains `pom.xml` / `build.gradle(.kts)` and `.gigacode/`.
+  For `init`, start from the empty directory of the future project.
+- Python 3.8+ is required. Use `python3 ...`. On Windows without `python3`, use `python ...` or `py -3 ...`.
+- Maven or Gradle, or the wrapper `mvnw` / `gradlew` in the root, is required for check E6.
+- For `setup`, agent `pvatf-docs` from the kit `agents/` directory is required. Access MCP documentation only through this agent.
 
-**Скрипты лежат в `.gigacode/skills/env-check/scripts/`.** Скрипта по этому пути нет -> найди
-один раз: `find . ~/.gigacode -path "*env-check/scripts/env_check.py" 2>/dev/null | head -1` -
-и подставляй найденный путь.
+**The scripts are in `.gigacode/skills/env-check/scripts/`.** If the script is not at this path, find it once:
+`find . ~/.gigacode -path "*env-check/scripts/env_check.py" 2>/dev/null | head -1`.
+Use the path that the command finds.
 
 ## Шаги
 
