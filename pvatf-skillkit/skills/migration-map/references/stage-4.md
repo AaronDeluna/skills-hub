@@ -1,61 +1,28 @@
-# Этап 4 - Проблемы архитектуры (раздел 3 карты) и архитектурный план
+# Stage 4 - Architecture problems (section 3 of the map) and the architecture plan
 
-Часть скилла `migration-map`. Общие правила - `references/core-rules.md`, правила карты и порядок этапов - `SKILL.md`.
+This is part of the `migration-map` skill. For general rules, see `references/core-rules.md`. For map rules and stage order, see `SKILL.md`.
 
-Целевая архитектура - **та, что описана в документации фрейма** (разделы про структуру
-проекта и слои). Сначала посмотри запись `D-common-3` в `doc-notes/common.md`. Не хватает -
-запусти сабагента документации (технология `common`) с вопросами: «какие слои и пакеты
-должны быть в проекте автотестов», «где должна лежать логика шагов - отправка запросов,
-запросы в БД - в тест-классе или в отдельном слое (Flow, steps), пример», «что в каком слое лежит», «кто кого может вызывать»,
-«что фрейм запрещает в структуре проекта»; ответы в `doc-notes/common.md` переносит
-`notes.py merge common migration/doc-notes "этап 4"` (порядок - `references/subagents.md`, раздел 1). Целевую
-архитектуру выпиши в 5-10 строк в начало раздела 3 карты. Сравни с ней проект и запиши отклонения. Что искать и
-какими командами - в `references/inventory-guide.md`, раздел «Архитектура».
+The target architecture is **the architecture in the framework documentation** (the sections about project structure and layers). First, read entry `D-common-3` in `doc-notes/common.md`. If it is incomplete, start a documentation agent (technology `common`) with these questions: «какие слои и пакеты должны быть в проекте автотестов», «где должна лежать логика шагов - отправка запросов, запросы в БД - в тест-классе или в отдельном слое (Flow, steps), пример», «что в каком слое лежит», «кто кого может вызывать», «что фрейм запрещает в структуре проекта». `notes.py merge common migration/doc-notes "этап 4"` moves the answers to `doc-notes/common.md` (for the order, see `references/subagents.md`, section 1). Write the target architecture in 5-10 lines at the start of section 3 of the map. Compare the project with it and record the differences. For what to find and the commands, see `references/inventory-guide.md`, section «Архитектура».
 
-На каждую проблему строка `A-<n>`: что не так -> где (модули, число файлов, 1-2 примера) ->
-как должно быть -> основание (`D-<tech>-<n>` или `нет в доке - на решение человека`) -> когда
-чинить: `вместе` (исчезает сама, когда код переводится на PVATF по документации) или `после`
-(отдельная работа после миграции). Архитектуру чиним ПОСЛЕ миграции, срока `до` не бывает.
-Если проблема, по-твоему, мешает мигрировать - это вопрос человеку в раздел 6.
+For each problem, write one line `A-<n>`: what is wrong -> where (modules, number of files, 1-2 examples) -> what is correct -> basis (`D-<tech>-<n>` or `нет в доке - на решение человека`) -> when to fix it: `вместе` (it disappears when the code is moved to PVATF per the documentation) or `после` (separate work after migration). Fix the architecture AFTER migration. The deadline `до` is not permitted. If you think a problem prevents migration, add a question for the user in section 6.
 
-Плохая архитектура - это тоже работа по миграции: каждая `A-<n>` обязана попасть в юниты на
-Этапе 5. Проблему без основания в документации в юнит НЕ превращай - вынеси вопросом в
-раздел 6, решает человек.
+Bad architecture is also migration work: each `A-<n>` must be in a migration unit at Stage 5. Do NOT make a migration unit for a problem without a basis in the documentation. Add a question in section 6. The user makes the decision.
 
-**Архитектурный план - файл `.gigacode/data/migration/ARCHITECTURE.md`.** Это продуманная
-архитектура проекта ПОСЛЕ миграции: слои, дерево пакетов и таблица классов - какой класс за
-что отвечает. По нему исполнитель юнитов решает, где какой код лежит, и не плодит лишние
-классы. Строй его здесь, после блоков `T` всех технологий:
-1. Прочитай `references/architecture-template.md` - шаблон и правила.
-2. Раздел 1 (слои) и раздел 2 (дерево пакетов) - по целевой архитектуре из начала раздела 3
-   карты. Стиль шагов в паспорте `flow` -> слой шагов в плане - это классы-флоу: строй
-   раздел 3 по части шаблона «Если стиль шагов - flow» и продумай, какие флоу нужны, по
-   сценариям тестов (какие шаги идут подряд в одном тесте), а не по старым классам. Пакеты, которые в проекте уже есть и подходят, оставь с их именами; новый пакет
-   заводи, только если слою негде лежать.
-3. Раздел 3 (классы) - собери из блоков `T` («Что будет», «Слой шагов», «Данные проекта») и
-   из проблем `A`: все новые классы, все классы, которые остаются, тест-классы и данные -
-   строкой на пакет. По КАЖДОЙ строке пройди 10 правил из шаблона: одна ответственность, без
-   повторов, есть кто вызывает, говорящее имя, одна технология, не один класс на всё, не
-   плоди, базовый тест-класс, сходится с блоком `T`, слои без лишнего (один базовый класс
-   на технологию, без фасадов и вложенных классов).
-4. План разошёлся с блоком `T` (класс лишний, двух классов на одно дело) -> поправь блок `T`
-   и план так, чтобы они совпали.
-5. Не можешь решить, как делить классы шагов (по API, по сущности, по сервису), - сначала
-   посмотри, как это сделано в проекте сейчас и в записи `D-common-3`; вопрос человеку -
-   только после фильтра вопросов.
+**Architecture plan - file `.gigacode/data/migration/ARCHITECTURE.md`.** This is the planned project architecture AFTER migration: layers, package tree, and a table of classes and their responsibilities. The agent that executes migration units uses it to decide where code belongs and to prevent unnecessary classes. Build it here, after the `T` blocks for all technologies:
+1. Read `references/architecture-template.md` for the template and rules.
+2. Build section 1 (layers) and section 2 (package tree) from the target architecture at the start of section 3 of the map. If the step style in the passport is `flow`, the step layer in the plan uses flow classes. Build section 3 with the template part «Если стиль шагов - flow». Decide which flows are necessary from the test scenarios (which steps occur consecutively in one test), not from the old classes. Keep the names of existing packages that fit. Create a new package only if there is no place for the layer.
+3. Build section 3 (classes) from the `T` blocks («Что будет», «Слой шагов», «Данные проекта») and the `A` problems. Include all new classes, all classes that stay, test classes, and data, with one line per package. Apply the 10 template rules to EACH line: one responsibility, no duplicates, a caller, a clear name, one technology, not one class for everything, no unnecessary classes, a base test class, agreement with the `T` block, and no unnecessary items in layers (one base class per technology, no facades or nested classes).
+4. If the plan differs from the `T` block (an unnecessary class or two classes for one task), correct the `T` block and the plan to make them agree.
+5. If you cannot decide how to divide step classes (by API, entity, or service), first examine the current project and entry `D-common-3`. Ask the user only after the question filter.
 
-**Остановка по размеру** - её объявляет `map.py done 4` строкой `СТОП`.
+**Size stop** - `map.py done 4` announces it with the line `СТОП`.
 
-Проверь: файл `ARCHITECTURE.md` создан, в разделе 3 у каждой строки заполнены «За что
-отвечает» и «Кто вызывает». Закрой этап:
+Check that `ARCHITECTURE.md` exists. Check that each line in section 3 has «За что отвечает» and «Кто вызывает». Close the stage:
 
-**Закрытие этапа - скриптом** (таймаут 60 секунд):
+**Close the stage with the script** (timeout 60 seconds):
 ```
 python3 .gigacode/skills/migration-map/scripts/map.py done 4
 ```
-- Код 0, строка `ОК: Этап 4 отмечен` -> этап закрыт. Есть строка `СТОП` -> скажи
-  пользователю текст из неё и закончи чат: следующий этап - в новом чате.
-- Код 1 -> скрипт перечислил, чего не хватает. Доделай каждый пункт и запусти снова.
-Нельзя: поставить `[x]` и `map_stage` правкой карты. Нужно: `map.py done 4` - он сам
-отмечает этап, только когда ворота пройдены.
-
+- Exit code 0 and line `ОК: Этап 4 отмечен` -> the stage is closed. If there is a `СТОП` line, tell the user its text and end the chat. The next stage starts in a new chat.
+- Exit code 1 -> the script lists missing items. Complete each item and run it again.
+Do not set `[x]` and `map_stage` by an edit to the map. Use `map.py done 4`. It marks the stage only when the gates pass.

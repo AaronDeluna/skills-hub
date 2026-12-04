@@ -1,102 +1,102 @@
-# Этап 5 - Разбей работу на юниты (раздел 4 карты + карточки)
+# Stage 5 - Divide the work into migration units (section 4 of the map + cards)
 
-Часть скилла `migration-map`. Общие правила - `references/core-rules.md`, правила карты и порядок этапов - `SKILL.md`.
+This is part of the `migration-map` skill. For general rules, see `references/core-rules.md`. For map rules and stage order, see `SKILL.md`.
 
-**Все вопросы - сейчас, а не во время работы.** После утверждения карты исполнитель
-вопросов не задаёт: человек может поставить пачку юнитов и уйти. Поэтому до того, как
-писать карточки, пройди по каждой технологии `migrate` и закрой развилки сам (по проекту и
-документации) или вопросом в раздел 6 - сейчас:
-1. «Данные подключения» и «Как проект пользуется технологией сейчас» в блоке `T`
-   заполнены; в `CONNECTIONS.md` у технологии заполнена таблица «Перенос в фрейм» - у
-   каждого ключа есть значение или запись в «Чего фрейму не хватает»; каждое действие из
-   «Что вызывается и кем» есть в конспекте (фрейм это умеет);
-2. на каждый ВИД проверки, который есть в инвентаризации этой технологии (поле равно,
-   число, дата, null, размер, ячейка БД, массив против таблицы), в конспекте есть matcher -
-   или записано решение «стандартный ассерт» / «цикл с `.shouldSoft` по элементам». Ищешь
-   скриптом `notes.py find <tech> <слова>`, файл конспекта не открываешь
-   (`references/subagents.md`, «Файл конспекта целиком не открываешь никогда»);
-3. каждый метод, который разбирает ответ в DTO, есть в подшаге `usage` с шагом «метод
-   возвращает валидируемый объект, DTO <имя> удалить, вызывающие <файлы> перевести на
-   `.should(...)`» (`MR-41`);
-4. команда показательного теста и быстрый тест выбраны; тесты нельзя запустить локально -
-   так и записано в паспорте (исполнитель закроет подшаги по компиляции);
-5. вопросы, которые остались после этого, - в раздел 6 сейчас, одним списком.
+**Resolve all questions now, before the work.** After approval of the map, the agent does not ask questions. The user can start a batch of migration units and leave. Before you write cards, examine each `migrate` technology. Resolve each decision yourself from the project and documentation, or add a question in section 6 now:
+1. Fill «Данные подключения» and «Как проект пользуется технологией сейчас» in the `T` block. Fill the technology's «Перенос в фрейм» table in `CONNECTIONS.md`. Each key has a value or an entry in «Чего фрейму не хватает». Each action from «Что вызывается и кем» is in the doc notes (the framework can do it).
+2. For each TYPE of check in the technology inventory, find a matcher in the doc notes. The types include field equality, number, date, null, size, database cell, and array against table. Alternatively, record the decision «стандартный ассерт» / «цикл с `.shouldSoft` по элементам». Search with `notes.py find <tech> <слова>`. Do not open the doc notes file (`references/subagents.md`, «Файл конспекта целиком не открываешь никогда»).
+3. Put each method that parses a response into a DTO in a `usage` substep. Include the step «метод возвращает валидируемый объект, DTO <имя> удалить, вызывающие <файлы> перевести на `.should(...)`» (`MR-41`).
+4. Select a representative test command and a fast test. If tests cannot run locally, record this in the passport. The agent will close the substeps by compilation.
+5. Put remaining questions in section 6 now, as one list.
 
-**Ворота перед Этапом 5: сначала ответы, потом юниты.** Юниты не создаются, пока в разделе 6
-карты есть хоть один вопрос с `ответ: -`. Иначе карточки придётся переписывать после
-ответов.
-1. Перечитай раздел 6. Каждый вопрос без ответа прогони через «Фильтр вопросов» ещё раз.
-   Вопрос не прошёл фильтр -> реши его сам, как велит фильтр, и удали из раздела 6.
-2. Вопросов без ответа не осталось -> иди дальше, создавай юниты.
-3. Вопросы остались -> **СТОП, юниты не создавай.** `map_stage` оставь `5`, этап не отмечай.
-   Покажи человеку эти вопросы списком, у каждого - варианты ответа из карты (без вариантов
-   «Другое», «Укажу своё значение»: поле для своего ответа в окне вопроса есть всегда), и вежливо скажи:
-   «Чтобы продолжить, нужны ваши ответы на вопросы ниже. После этого разобью работу на
-   юниты». Человек ответил в этом же чате -> впиши ответы в раздел
-   6, поправь по ним строки `G`, `L`, `T` и таблицу технологий, вернись к пункту 1. Не
-   ответил - на этом чат заканчивается.
+**Gate before Stage 5: answers first, then migration units.** Do not create migration units while section 6 of the map has a question with `ответ: -`. Otherwise, the cards need changes after the answers.
+1. Read section 6 again. Apply the «Фильтр вопросов» again to each unanswered question. If a question fails the filter, resolve it as the filter instructs. Remove it from section 6.
+2. If no unanswered questions remain, continue and create migration units.
+3. If questions remain, **СТОП, do not create migration units.** Leave `map_stage` at `5`. Do not mark the stage. Show the user a list of these questions, each with the answer options from the map. Omit «Другое» and «Укажу своё значение»: the question window always has a field for a custom answer. Politely say: «Чтобы продолжить, нужны ваши ответы на вопросы ниже. После этого разобью работу на
+   юниты». If the user answers in the same chat, enter the answers in section 6. Update rows `G`, `L`, `T` and the technology table from the answers. Return to item 1. If the user does not answer, end the chat.
 
 
-Юнит - законченный кусок работы. Юнитов немного: на мелких юнитах исполнитель больше
-записывает, чем делает, а между юнитами теряет нить.
 
-- **Технология `migrate` - это ОДИН юнит типа `tech`.** Вся работа по REST - один юнит, по
-  БД - другой. Внутри юнита работа разбита на **подшаги** `S-<nn>`: разбор -> `env` ->
-  `core` -> `usage` -> `cleanup` -> `review`. Подшаги выполняются строго по порядку, все подряд в одном чате.
-  Если чат оборвался - юнит остаётся `in-progress`, следующий чат продолжает с первого
-  несделанного подшага.
-- Остальные юниты - маленькие, на один чат: `env` фазы 1 (Java 17, зависимости), `arch`
-  (фаза 3), `cleanup` фазы 4.
 
-Подшаг - кусок работы, после которого проект компилируется.
 
-**Как читать этот этап.** `env`, `core`, `usage`, `cleanup`, `review` в фазе 2 - это ВИДЫ
-ПОДШАГОВ внутри юнита `tech`, отдельных юнитов этих типов в фазе 2 нет. Там, где ниже про
-технологию написано «файлы юнита», читай «файлы подшага».
 
-**Размер (жёстко):**
 
-| Тип юнита или вид подшага | Лимит |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+A migration unit is a complete piece of work. Keep the number of migration units small. With small migration units, the agent writes more than it does and loses the thread between units.
+
+- **A `migrate` technology is ONE `tech` migration unit.** All REST work is one migration unit. Database work is another. Each migration unit has **substeps** `S-<nn>`: разбор -> `env` -> `core` -> `usage` -> `cleanup` -> `review`. Execute the substeps in strict order, consecutively in one chat. If the chat ends early, the migration unit stays `in-progress`. Continue from the first incomplete substep in the next chat.
+- Other migration units are small and fit in one chat: phase 1 `env` (Java 17, dependencies), `arch` (phase 3), and phase 4 `cleanup`.
+
+A substep is a piece of work after which the project compiles.
+
+**How to read this stage.** Phase 2 `env`, `core`, `usage`, `cleanup`, and `review` are SUBSTEP TYPES within a `tech` migration unit. Phase 2 has no separate migration units of these types. Where the text below says «файлы юнита» for a technology, read «файлы подшага».
+
+**Size (strict limits):**
+
+| Migration unit type or substep type | Limit |
 |-----------|-------|
-| `env`, `core`, `arch` | не больше 6 изменяемых файлов И не больше 1000 строк исходников суммарно |
-| `review` | не больше 15 файлов (их читают сабагенты, а не исполнитель); файлов больше - несколько подшагов `review` подряд |
-| `usage` | не больше 3 файлов И не больше 600 строк суммарно - здесь код переписывается, а не правится, поэтому подшаг меньше |
-| `cleanup` | свой лимит - см. ниже (удаляемые файлы читать не надо) |
+| `env`, `core`, `arch` | At most 6 files to change AND at most 1000 source lines in total |
+| `review` | At most 15 files (agents read them, not the agent that executes the unit); for more files, use consecutive `review` substeps |
+| `usage` | At most 3 files AND at most 600 lines in total - the substep is smaller because it rewrites code |
+| `cleanup` | Its own limit - see below (do not read files for deletion) |
 
-Сомневаешься, влезет ли подшаг, - дели. Подшагов в юните технологии может быть сколько
-угодно: 30 маленьких подшагов лучше, чем 8 больших. Файл длиннее 600 строк - отдельный
-подшаг из одного этого файла; лимит строк `usage` к такому подшагу не применяется. Не влезает - дели (по пакету, по подпакету, по алфавиту классов). А вот юнитов на
-технологию - ровно один: не дели технологию на несколько юнитов.
+If you are not sure that a substep fits, divide it. A technology migration unit can have any number of substeps: 30 small substeps are better than 8 large ones. Put a file longer than 600 lines in a separate substep with only that file. The `usage` line limit does not apply to that substep. If a substep does not fit, divide it by package, subpackage, or class name alphabetically. Use exactly one migration unit per technology. Do not divide a technology into multiple migration units.
 
-**Слои.** Каждый файл со старым кодом относится к одному из двух слоёв. Определяй так:
+**Layers.** Each file with old code belongs to one of two layers. Use these criteria:
 
-| Признак файла | Слой |
+| File criterion | Layer |
 |---------------|------|
-| Импортирует пакет старой технологии (из матрицы `G`) и в нём НЕТ `@Test` - клиенты, базовые классы, хелперы, утилиты, обёртки, свои ассерты, конфигурация | старое ядро |
-| В нём есть `@Test`; ИЛИ он сам старую технологию не импортирует, а вызывает классы старого ядра (шаги, сценарии, тесты) | верхний уровень |
+| Imports an old technology package (from the `G` matrix) and has NO `@Test` - clients, base classes, helpers, utilities, wrappers, custom assertions, configuration | old core |
+| Has `@Test`; OR does not import the old technology but calls old core classes (steps, scenarios, tests) | upper level |
 
-**Что происходит с каждым слоем (режим `core_mode` в карточке подшага `core`).** Режим
-выбирается по `scope` из шапки карты, один на всю карту:
+**What happens to each layer (`core_mode` in the `core` substep card).** Select one mode for the whole map from `scope` in the map header:
 
-| `scope` | `core_mode` | Старое ядро | Верхний уровень |
-|---------|-------------|-------------|-----------------|
-| `full` (обычная миграция) | `new` | **НЕ переводится и не правится.** Оно доживает как есть, пока тесты с него не уйдут, и удаляется в `cleanup`. | подшаги `usage` переписывают шаги и тесты по целевой картине `T-<tech>`: напрямую на механизмы фрейма, проверки - на matchers. На старое ядро они больше не ссылаются. |
-| `core` (только ядро, тесты не трогаем) | `in-place` | Внутренности классов ядра заменяются на вызовы фрейма, публичные методы (имена, параметры, возвращаемые типы) сохраняются. | Не трогается, продолжает вызывать ядро. |
+| `scope` | `core_mode` | Old core | Upper level |
+|---------|-------------|----------|-------------|
+| `full` (standard migration) | `new` | **Do NOT migrate or change it.** It stays as is until tests no longer use it. Delete it in `cleanup`. | `usage` substeps rewrite steps and tests to the target picture `T-<tech>`: directly to framework mechanisms, checks to matchers. They no longer reference the old core. |
+| `core` (core only, do not change tests) | `in-place` | Replace the internals of core classes with framework calls. Keep public methods (names, parameters, return types). | Do not change it. It continues to call the core. |
 
-Что такое подшаг `core` в режиме `new`: он создаёт **новое основание технологии по целевой
-картине** - то, что должно существовать ДО переписывания первого теста: классы конфигурации
-и настройки сервиса фрейма, **классы шагов технологии** (слой шагов из `T-<tech>`: методы
-действий, которые обращаются к фрейму и возвращают валидируемый объект), и переносит данные
-проекта (эндпоинты, DTO тел запросов, запросы) туда, где
-им место по `T-<tech>`. Он создаёт новые файлы и НЕ трогает старое ядро. Если по
-документации для технологии ничего, кроме конфигурации из подшага `env`, создавать не надо и
-классы шагов уже есть -
-подшагов `core` у неё нет, так и запиши. Класс шагов большой -> несколько подшагов `core`, по
-группе действий на подшаг; каждый следующий дописывает методы в тот же класс.
+A `core` substep in `new` mode creates **the new technology foundation from the target picture**. This must exist BEFORE the first test is rewritten: configuration and setup classes for the framework service, and **technology step classes**. The step layer in `T-<tech>` has action methods that call the framework and return an object that can be validated. The substep also moves project data (endpoints, request body DTOs, requests) to their locations in `T-<tech>`. It creates new files and does NOT change the old core. The documentation may require no new items except the configuration from `env`, and step classes may already exist. In this case, the technology has no `core` substeps. Record this. If a step class is large, use multiple `core` substeps, one group of actions per substep. Each subsequent substep adds methods to the same class.
 
-Запрещено в режиме `new` (проверь каждую карточку): шаг вида «перевести `RestHelper` на
+In `new` mode, these steps are forbidden (check each card): «перевести `RestHelper` на
 PVATF», «заменить в `BaseApiTest` RestAssured на клиент фрейма», «создать класс-обёртку над
-сервисом фрейма с прежними методами». Старые классы-прослойки стоят только в `cleanup`.
+сервисом фрейма с прежними методами». Old intermediary classes belong only in `cleanup`.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 **Фазы и порядок (сверху вниз, так и выполняется). Порядок менять нельзя.**
 
