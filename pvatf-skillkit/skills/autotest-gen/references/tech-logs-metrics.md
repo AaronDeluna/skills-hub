@@ -1,35 +1,32 @@
-# Справка: logs_metrics (Единый Аудит, журналы ЕФС и ППРБ, PVM-ABYSS, метрики, СУП)
+# Reference: logs_metrics (Unified Audit, ЕФС and ППРБ journals, PVM-ABYSS, metrics, СУП)
 
-Для агента `pvatf-generator`. Имена фрейма - только из конспекта (`D-audit-`, `D-journal-`,
-`D-abyss-`, `D-metrics-`, `D-sup-`) или кода проекта.
+For the agent `pvatf-generator`. Get framework names only from the doc notes (`D-audit-`, `D-journal-`,
+`D-abyss-`, `D-metrics-`, `D-sup-`) or project code.
 
-## Что искать в конспекте
+## What to find in the doc notes
 
-| Что нужно | Имена из примеров набора |
+| What is needed | Names from the kit examples |
 |-----------|--------------------------|
-| аудит | `AuditService`, `AuditFlow`, `auditFlow.unifiedAudit("<клиент>")`, `getValues(...)` |
-| журналы | `JournalService`, `JournalFlow` (`ufs`, `pprb`), `JournalSearchRequest.Condition` |
+| Audit | `AuditService`, `AuditFlow`, `auditFlow.unifiedAudit("<клиент>")`, `getValues(...)` |
+| Journals | `JournalService`, `JournalFlow` (`ufs`, `pprb`), `JournalSearchRequest.Condition` |
 | PVM-ABYSS | `UnofficialPvmAbyssClient`, `UnofficialPvmAbyssClientConfiguration.Builder`, `getRequiredValues(...)` |
-| метрики | `MetricService`, `MetricsFlow`, `metricsService("<клиент>")`, `getMetrics(...)` |
-| результат | `ValidatableJson` и его проверки (`filter(...)`, matchers из конспекта) |
-| условия | `NumberConditions.equalTo(...)`, `TextConditions` |
+| Metrics | `MetricService`, `MetricsFlow`, `metricsService("<клиент>")`, `getMetrics(...)` |
+| Result | `ValidatableJson` and its checks (`filter(...)`, matchers from the doc notes) |
+| Conditions | `NumberConditions.equalTo(...)`, `TextConditions` |
 
-## Как писать
+## How to write
 
-1. Поиск записи - по значению из прошлого шага (id заказа, rqUID) - переменная плана, не литерал.
-2. Ожидание появления записи - механизм фрейма (условие количества записей, таймаут из
-   конспекта), не `Thread.sleep` и не цикл.
-3. Проверки полей записи - у `ValidatableJson` способом из конспекта. `assertThat(response).isNotNull()` - нельзя:
-   пустой результат ловит само условие поиска.
-4. Имена клиентов (`"audit"`, `"ufs"`, `"esa"`) - из настроек проекта; нет - `blocked`.
-5. Записи аудита и журнала не превращаются в объект (`AuditRecord` с `@Data` - нельзя).
+1. Find the record by a value from a previous step (order ID, rqUID). Use a variable from the plan, not a literal.
+2. Use the framework mechanism to wait for a record (record count condition, timeout from the doc notes). Do not use `Thread.sleep` or a loop.
+3. Check record fields on `ValidatableJson` by the method in the doc notes. Do not use `assertThat(response).isNotNull()`. The search condition detects an empty result.
+4. Get client names (`"audit"`, `"ufs"`, `"esa"`) from the project settings. If the settings have no names, use `blocked`.
+5. Do not convert audit and journal records into an object. Do not use `AuditRecord` with `@Data`.
 
-## Нельзя -> нужно
+## Do not -> do
 
-- Нельзя: `assertThat(response).isNotNull(); response.filter("...").isNotEmpty();`.
-  Нужно: проверка у `ValidatableJson` matcher из конспекта, одной цепочкой.
+- do not: `assertThat(response).isNotNull(); response.filter("...").isNotEmpty();` -> do: check `ValidatableJson` with a matcher from the doc notes in one chain.
 
-## Пример фрагмента (имена - условные, проверь по конспекту)
+## Fragment example (names are placeholders, check them against the doc notes)
 
 ```java
 // Шаг 5: Проверить запись аудита о смене статуса заказа

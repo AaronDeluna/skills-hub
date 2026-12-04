@@ -1,37 +1,30 @@
-# Справка: kafka
+# Reference: kafka
 
-Для агента `pvatf-generator`. Имена ниже - что искать в конспекте; в код - только то, что
-подтверждено записью `D-kafka-<n>` или кодом проекта.
+For the agent `pvatf-generator`. The names below show what to find in the doc notes.
+Use only items confirmed by a `D-kafka-<n>` record or project code in the code.
 
-## Что искать в конспекте
+## What to find in the doc notes
 
-| Что нужно | Имена из примеров набора |
+| What is needed | Names from the kit examples |
 |-----------|--------------------------|
-| сервис | `KafkaService`, `getService(KafkaService.class)` |
-| отправка | `kafkaService.producerClient("<продюсер из настроек>").sendRecord(<топик>, <ключ>, <значение>)` |
-| чтение | `kafkaService.consumerClient("<консьюмер из настроек>").subscribe(<топик>)` |
-| проверки | `.should(KafkaMatchers.haveRecordsCount(NumberConditions.greaterThan(0)))`, другие `KafkaMatchers` |
+| Service | `KafkaService`, `getService(KafkaService.class)` |
+| Send | `kafkaService.producerClient("<продюсер из настроек>").sendRecord(<топик>, <ключ>, <значение>)` |
+| Read | `kafkaService.consumerClient("<консьюмер из настроек>").subscribe(<топик>)` |
+| Checks | `.should(KafkaMatchers.haveRecordsCount(NumberConditions.greaterThan(0)))`, other `KafkaMatchers` |
 
-## Как писать
+## How to write
 
-1. Топик - константа `TOPIC_*` (источник `PROPERTIES_FILE`): имя топика читается из
-   настроек ключом из конспекта, строкой в коде не пишется.
-2. Имя продюсера и консьюмера - имя клиента из настроек фрейма проекта (`*.properties`
-   рядом с конфигурацией окружения). Нет в проекте - `blocked`, вопрос «как объявить
-   продюсер и консьюмер Kafka в настройках».
-3. Тело сообщения из ТК - файл `TESTDATA_FILE_REF` или строка из шаблона тела; объект-
-   событие (`OrderCreatedEvent` с `@Data`) не создаётся.
-4. Проверка сообщения: подписка до действия, которое порождает сообщение, если так требует
-   конспект; поиск записи по ключу или полю - matcher из конспекта, ожидание - механизм
-   фрейма, не цикл с `sleep`.
+1. Use a `TOPIC_*` constant for the topic (source `PROPERTIES_FILE`). Read the topic name from the settings with the key from the doc notes. Do not write the name as a string in the code.
+2. Use the client names from the project framework settings for the producer and consumer (`*.properties` next to the environment configuration). If the project has no names, use `blocked`. Ask «как объявить продюсер и консьюмер Kafka в настройках».
+3. Use the file `TESTDATA_FILE_REF` or a string from the body template for the message body from the test case (TC). Do not create an event object (`OrderCreatedEvent` with `@Data`).
+4. If the doc notes require it, subscribe before the action that creates the message. To find a record by key or field, use the matcher from the doc notes. To wait, use the framework mechanism. Do not use a loop with `sleep`.
 
-## Нельзя -> нужно
+## Do not -> do
 
-- Нельзя: `/* TODO: bind consumerName */`. Нужно: имя из настроек или `blocked`.
-- Нельзя: `ConsumerRecords<String,String> r = consumer.poll(...); assertTrue(r.count() > 0)`.
-  Нужно: `.subscribe(TOPIC_ORDERS).should(KafkaMatchers.haveRecordsCount(NumberConditions.greaterThan(0)))`.
+- do not: `/* TODO: bind consumerName */` -> do: use the name from the settings or `blocked`.
+- do not: `ConsumerRecords<String,String> r = consumer.poll(...); assertTrue(r.count() > 0)` -> do: `.subscribe(TOPIC_ORDERS).should(KafkaMatchers.haveRecordsCount(NumberConditions.greaterThan(0)))`.
 
-## Пример фрагмента (имена - условные, проверь по конспекту)
+## Fragment example (names are placeholders, check them against the doc notes)
 
 ```java
 // Шаг 2: Отправить сообщение о заказе в топик orders.created

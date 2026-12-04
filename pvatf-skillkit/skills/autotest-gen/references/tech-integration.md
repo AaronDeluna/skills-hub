@@ -1,41 +1,34 @@
-# Справка: integration (REST, gRPC, GraphQL, WebSocket)
+# Reference: integration (REST, gRPC, GraphQL, WebSocket)
 
-Для агента `pvatf-generator`. Имена ниже - что искать в конспекте; в код - только то, что
-подтверждено записью `D-<tech>-<n>` или кодом проекта.
+For the agent `pvatf-generator`. The names below show what to find in the doc notes.
+Use only items confirmed by a `D-<tech>-<n>` record or project code in the code.
 
-## Что искать в конспекте
+## What to find in the doc notes
 
-| Что нужно | Имена из примеров набора |
+| What is needed | Names from the kit examples |
 |-----------|--------------------------|
-| сервис REST | `RestService`, `Environment.getForCurrentThread().getService(RestService.class)` |
-| запрос | `restService.restClient().post(spec -> spec.header(...).body(...), "<путь>")`, `.get(...)`, `.put(...)`, `.delete(...)` |
-| проверки ответа | `.should(haveStatusCode(<код>), haveBodyJsonValueEqualTo("<путь>", <значение>))` |
+| REST service | `RestService`, `Environment.getForCurrentThread().getService(RestService.class)` |
+| Request | `restService.restClient().post(spec -> spec.header(...).body(...), "<путь>")`, `.get(...)`, `.put(...)`, `.delete(...)` |
+| Response checks | `.should(haveStatusCode(<код>), haveBodyJsonValueEqualTo("<путь>", <значение>))` |
 | WebSocket | `WebSocketService` |
-| gRPC / GraphQL | в примерах набора нет - только конспект |
+| gRPC / GraphQL | Not in the kit examples - use only the doc notes |
 
-## Как писать
+## How to write
 
-1. Класс шагов: `<Предметная область>Steps` (или класс из задания). Сервис - поле класса.
-2. Метод шага = один запрос + проверки этого запроса, возвращает валидируемый ответ фрейма
-   (тип - как в конспекте), если значение из ответа нужно следующим шагам.
-3. Путь запроса - константа `PATH_*` из плана; базовый адрес - из настроек фрейма (ключ из
-   конспекта), не строкой в коде.
-4. Тело запроса из ТК (`BODY_*`, источник `TESTDATA_FILE_REF`) - файл
-   `src/test/resources/<значение>`; поля `__имя__` в нём - подстановка переменных способом из
-   конспекта (шаблон тела). Нет способа в конспекте - `blocked`.
-5. Шаг «Проверить значение поля» по ответу прошлого шага - вызов `.should(...)` у ответа из
-   переменной, не новый запрос.
-6. Валидация по схеме (JSON Schema): matcher из конспекта; схема - файл в
-   `src/test/resources/schemas/`. Адрес сервиса валидации из ТК в код не пишется.
+1. Use `<Предметная область>Steps` for the steps class, or use the class from the task. Make the service a class field.
+2. Make each step method contain one request and its checks. If subsequent steps need a response value, return the framework's validatable response. Use the type from the doc notes.
+3. Use the `PATH_*` constant from the plan for the request path. Get the base address from the framework settings with the key from the doc notes. Do not write the address as a string in the code.
+4. Use the file `src/test/resources/<значение>` for the request body from the test case (TC) (`BODY_*`, source `TESTDATA_FILE_REF`). Replace its `__имя__` fields with variables by the method in the doc notes (body template). If the doc notes have no method, use `blocked`.
+5. For the step «Проверить значение поля» on the previous step's response, call `.should(...)` on the response from the variable. Do not send a new request.
+6. For schema validation (JSON Schema), use the matcher from the doc notes. Put the schema in a file in `src/test/resources/schemas/`. Do not write the validation service address from the TC in the code.
 
-## Нельзя -> нужно
+## Do not -> do
 
-- Нельзя: `assertEquals(200, response.statusCode())`. Нужно: `.should(haveStatusCode(EXPECTED_STATUS_200))`.
-- Нельзя: `restService.getRestHistory().getLast().response().jsonPath()` (MR-48). Нужно: одно
-  значение достаётся у валидируемого ответа способом из конспекта.
-- Нельзя: `.header("Authorization", "Bearer eyJ...")`. Нужно: токен - переменная из шага авторизации.
+- do not: `assertEquals(200, response.statusCode())` -> do: `.should(haveStatusCode(EXPECTED_STATUS_200))`.
+- do not: `restService.getRestHistory().getLast().response().jsonPath()` (MR-48) -> do: get one value from the validatable response by the method in the doc notes.
+- do not: `.header("Authorization", "Bearer eyJ...")` -> do: use a variable from the authorization step for the token.
 
-## Пример фрагмента (имена - условные, проверь по конспекту)
+## Fragment example (names are placeholders, check them against the doc notes)
 
 ```java
 // Шаг 1: Отправить запрос POST /productList
