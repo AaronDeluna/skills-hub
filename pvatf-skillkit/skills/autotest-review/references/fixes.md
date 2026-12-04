@@ -1,81 +1,78 @@
-# Как делать правку каждого типа
+# How to make each type of fix
 
-Справка агента `pvatf-generator` для заданий «ПРАВКА» скилла `autotest-review`. Читай только
-раздел, который назван в задании. Каждая правка меняет только то место, которое названо в
-строке «Где», и только файлы из задания. Смысл теста не меняется (правила `MR-9`, `MR-10`,
-`MR-11`): те же шаги, те же данные, те же проверки.
+This reference is for the agent `pvatf-generator` and the «ПРАВКА» tasks of the skill `autotest-review`.
+Read only the section named in the task.
+Each fix changes only the location named in «Где» and only the files in the task.
+Do not change the meaning of the test (rules `MR-9`, `MR-10`, `MR-11`). Keep the same steps, data, and checks.
 
 ## MR
 
-Нарушение правила кода. Номер правила - в строке «Правка». Прочитай текст правила в «Правилах
-кода» (`grep -n "MR-<n> ·"`) и исправь строку из «Где».
+This is a code rule violation. The rule number is in «Правка».
+Read the rule text in «Правилах кода» (`grep -n "MR-<n> ·"`). Correct the line in «Где».
 
-| Правило | Как исправить | Нельзя -> нужно |
+| Rule | How to fix | Do not -> do |
 |---------|---------------|-----------------|
-| `MR-33` | явный тип из объявления метода, который вернул значение | `var user = steps.user();` -> `User user = steps.user();` |
-| `MR-29` | matcher фрейма из конспекта в `.should(...)`; matcher нет в конспекте -> статус `blocked`, вопрос «каким matcher проверить <что>» | `assertEquals(200, code)` -> `.should(<matcher из D-rest-n>)` |
-| `MR-4` | `import` в начало файла, в коде - простое имя | `new java.util.ArrayList<>()` -> `import java.util.ArrayList;` и `new ArrayList<>()` |
-| `MR-14` | ожидание фрейма из конспекта; нет в конспекте -> `blocked`, вопрос «как дождаться <чего> в <технологии>» | `Thread.sleep(1000);` -> ожидание из `D-timeouts-n` |
-| `MR-15` | ключ настроек способом из конспекта; нет -> `blocked` | `"https://host/api"` -> значение из ключа настроек `D-env-n` |
-| `MR-41`, `MR-48` | проверка по ответу фрейма без DTO и разбора руками, matcher из конспекта | `response.as(User.class).getName()` -> `.should(<matcher по полю из D-rest-n>)` |
-| `MR-42` | метод из тест-класса переносится в класс шагов этой технологии, в тесте остаётся вызов | `private Response sendPay()` в тесте -> `PaySteps.sendPay()` |
-| `MR-43` | строку логирования удали: фрейм пишет запросы в отчёт сам | `log.info("ответ " + body);` -> строки нет |
-| `MR-45` | переименуй в lowerCamelCase и все использования в этом файле | `user_id` -> `userId` |
-| `MR-47` | чтение настроек - способом фрейма из конспекта; нет -> `blocked` | `System.getProperty("url")` -> способ из `D-env-n` |
+| `MR-33` | Use the explicit type from the declaration of the method that returned the value. | `var user = steps.user();` -> `User user = steps.user();` |
+| `MR-29` | Use the framework matcher from the doc notes in `.should(...)`. If the matcher is not in the doc notes, use status `blocked` and ask «каким matcher проверить <что>». | `assertEquals(200, code)` -> `.should(<matcher из D-rest-n>)` |
+| `MR-4` | Put the `import` at the start of the file. Use the simple name in the code. | `new java.util.ArrayList<>()` -> `import java.util.ArrayList;` and `new ArrayList<>()` |
+| `MR-14` | Use the framework wait from the doc notes. If it is not in the doc notes, use `blocked` and ask «как дождаться <чего> в <технологии>». | `Thread.sleep(1000);` -> wait from `D-timeouts-n` |
+| `MR-15` | Use the settings key in the way specified in the doc notes. If it is not there, use `blocked`. | `"https://host/api"` -> value from the settings key `D-env-n` |
+| `MR-41`, `MR-48` | Check the framework response without DTO or manual parsing. Use the matcher from the doc notes. | `response.as(User.class).getName()` -> `.should(<matcher по полю из D-rest-n>)` |
+| `MR-42` | Move the method from the test class to the steps class for this technology. Keep the call in the test. | `private Response sendPay()` in the test -> `PaySteps.sendPay()` |
+| `MR-43` | Delete the log line. The framework writes requests to the report. | `log.info("ответ " + body);` -> no line |
+| `MR-45` | Rename to lowerCamelCase. Rename all uses in this file. | `user_id` -> `userId` |
+| `MR-47` | Read the settings in the framework way from the doc notes. If it is not there, use `blocked`. | `System.getProperty("url")` -> way from `D-env-n` |
 
 ## SQL
 
-Значение подставляется в текст SQL склейкой строк. Перепиши запрос с параметрами тем
-способом, который даёт фрейм (запись конспекта про запросы с параметрами, метка `db`). Записи
-нет -> статус `blocked`, вопрос «как выполнить запрос с параметрами в DatabaseService».
-Нельзя: `"SELECT name FROM pay WHERE id = '" + id + "'"`. Нужно: текст запроса с
-параметром и значение отдельным аргументом - способом из `D-db-n`. `SELECT *` не пишешь:
-перечисли колонки, которые тест проверяет.
+The code uses string concatenation to put a value in the SQL text.
+Rewrite the query with parameters in the way that the framework provides.
+Use the doc note about queries with parameters, with the `db` tag.
+If there is no note, use status `blocked` and ask «как выполнить запрос с параметрами в DatabaseService».
+Do not: `"SELECT name FROM pay WHERE id = '" + id + "'"`. Do: use query text with a parameter and the value as a separate argument, in the way from `D-db-n`.
+Do not write `SELECT *`. List the columns that the test checks.
 
 ## MR-22
 
-Пустой `catch` глушит ошибку. Если исключение не ожидается тестом - убери `try/catch`, пусть
-тест падает. Если тест проверяет, что исключение есть, - проверка способом фрейма из
-конспекта; нет -> `blocked`. Нельзя: `catch (Exception e) {}`. Нужно: без `try/catch`.
+An empty `catch` suppresses the error. If the test does not expect the exception, remove `try/catch`. Let the test fail.
+If the test checks that the exception occurs, use the framework check from the doc notes. If it is not there, use `blocked`.
+Do not: `catch (Exception e) {}`. Do: use no `try/catch`.
 
 ## CONST
 
-Литерал выносится в константу тест-класса (правило `MR-42` разрешает константы тестовых
-данных в тест-классе). Задание даёт объявление; `<ИМЯ>` - имя придумываешь ты по смыслу
-значения в этом месте (правило `MR-40`): UPPER_SNAKE_CASE, 1-4 слова, не совпадает с
-именами в файле. Объявление ставь к остальным `private static final` в начале класса
-(правило `MR-1`), литерал во всех строках из «Где» замени именем.
-Нельзя: `private static final int VALUE_1 = 1500;`. Нужно: `private static final int PAY_AMOUNT = 1500;`.
+Move the literal to a constant in the test class. Rule `MR-42` permits test data constants in the test class.
+The task gives the declaration. Choose `<ИМЯ>` from the meaning of the value at this location (rule `MR-40`).
+Use UPPER_SNAKE_CASE and 1-4 words. Do not use a name that is already in the file.
+Put the declaration with the other `private static final` declarations at the start of the class (rule `MR-1`).
+Replace the literal with the name in all lines from «Где».
+Do not: `private static final int VALUE_1 = 1500;`. Do: `private static final int PAY_AMOUNT = 1500;`.
 
 ## SHARED-CONST
 
-Литерал есть в тест-классе и ещё в 2 и более тестах. Константа - в общий класс констант:
-1. Класс констант в проекте уже есть (`*Constants`, `*TestData` в пакете тестов) - добавь
-   константу туда. Нет - создай `<Предметная область>Constants` в пакете
-   `<пакет теста без последней части>.constants`: `public final class`, приватный конструктор,
-   поля `public static final`.
-2. Замени литерал именем константы в тест-классе (строки из «Где») и в зависимых тестах из
-   задания - только если они перечислены в строке «Зависимые тесты, которые эта правка тоже
-   меняет». Строка `-` или «НЕ меняй» -> меняешь только тест-класс.
-3. Добавь `import` константы в каждый изменённый файл.
+The literal occurs in the test class and in 2 or more other tests. Put the constant in a shared constants class:
+1. If a constants class exists in the project (`*Constants`, `*TestData` in the test package), add the constant there.
+   If it does not exist, create `<Предметная область>Constants` in `<пакет теста без последней части>.constants`.
+   Use `public final class`, a private constructor, and `public static final` fields.
+2. Replace the literal with the constant name in the test class (lines from «Где»).
+   Replace it in dependent tests from the task only if «Зависимые тесты, которые эта правка тоже меняет» lists them.
+   If the line is `-` or «НЕ меняй», change only the test class.
+3. Add an `import` for the constant to each changed file.
 
 ## DUP
 
-Блок из 5 и более строк повторяется. Вынеси его в метод класса шагов (правило `MR-42`: в
-тест-классе вспомогательных методов нет; правило `MR-39`: дублей нет):
-1. Класс шагов этой технологии уже есть в проекте - добавь метод в него. Нет - создай
-   `<Предметная область>Steps` в пакете `<пакет теста без последней части>.steps`.
-2. Имя метода - что делает блок (правило `MR-40`), параметры - значения, которыми повторы
-   отличаются. Существующие методы проекта не меняй и не переименовывай.
-3. Замени каждый повтор в тест-классе вызовом метода. Зависимые тесты - как в п.2 раздела
-   «SHARED-CONST».
-Нельзя: `private void doStuff()` в тест-классе. Нужно: `PaySteps.payAndConfirm(PHONE, AMOUNT)`.
+A block of 5 or more lines occurs more than once. Move it to a method in a steps class.
+Rule `MR-42` prohibits helper methods in the test class. Rule `MR-39` prohibits duplicates.
+1. If a steps class for this technology exists in the project, add the method there.
+   If it does not exist, create `<Предметная область>Steps` in `<пакет теста без последней части>.steps`.
+2. Name the method for the action of the block (rule `MR-40`). Use the values that differ between the copies as parameters.
+   Do not change or rename existing project methods.
+3. Replace each copy in the test class with a method call. For dependent tests, follow item 2 of «SHARED-CONST».
+Do not: `private void doStuff()` in the test class. Do: `PaySteps.payAndConfirm(PHONE, AMOUNT)`.
 
 ## FIX
 
-Прошлый `check` нашёл ошибки после правок: новое нарушение правила кода (строка
-`MR-<n> <файл>:<строка>`) или ошибку компиляции (строка `КОМПИЛЯЦИЯ ...`). Исправь каждую
-строку из «Что сделать» в названном файле и месте: нарушение - по разделу «MR» этой справки,
-ошибку компиляции - по тексту ошибки (нет `import`, опечатка в имени, неверный тип). Менять
-можно только файлы, которые уже изменила эта проверка. Ошибку не исправить без смены смысла
-теста -> статус `failed` с этой строкой в причине.
+The previous `check` found errors after the fixes.
+These are a new code rule violation (line `MR-<n> <файл>:<строка>`) or a compilation error (line `КОМПИЛЯЦИЯ ...`).
+Fix each line from «Что сделать» at the named location in the named file. For a violation, use section «MR» of this reference.
+For a compilation error, use the error text (missing `import`, a typo in a name, or an incorrect type).
+Change only files that this check has already changed. If you cannot fix the error without a change to the meaning of the test, use status `failed`. Put this line in the reason.
