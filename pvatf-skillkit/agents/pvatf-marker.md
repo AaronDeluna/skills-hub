@@ -35,25 +35,24 @@ Read the markup rules in full BEFORE changes:
 Take annotations and their values only from the rules and the package. Do not invent other annotations.
 Add `@TmsLink` only where a «Что сделать» item tells you to take a test case (TC) key. Take the key (`<КОД>-T<цифры>`) from a test method annotation (@DisplayName, @Zephyr, or another; section 2а of the rules). Do not change that annotation. `@ParameterizedTest` is also a test method. Add @TmsLink above it in the same way. Its runs do not have identical keys (section 2а of the rules). Do not invent the key.
 
-Порядок:
-1. **Перед правками - раздел 2б правил разметки, по порядку. Не пройдена хоть одна проверка
-   -> ни одного файла не меняй и сразу верни отчёт.**
-   - `git status --porcelain -- . ':(exclude).gigacode'` не пустой -> «Статус: не сделан:
-     есть незакоммиченные изменения», в «Не сделано и почему» - файлы из вывода;
-   - версия: дерево зависимостей, команда «Зависимость и версия» из раздела 5 правил (по
-     файлам не ищи). Дерево сейчас - главное: после миграции зависимость могла появиться
-     или смениться. Команда упала -> «Статус: не сделан: не построилось дерево
-     зависимостей», в «Не сделано и почему» - первые 10 строк ошибки. Мажорная версия
-     (число до первой точки) 0 или 1, а в «Значениях разметки» нет `версия: поднять` ->
-     «Статус: не сделан: allure-annotations <версия>, нужна 2.x». Зависимость уже есть
-     2.x, а в «Что сделать» её добавить или поднять -> этот пункт не делай, в «Сделано»:
-     `уже есть <версия>`. Зависимости в дереве нет -> пока ничего не меняй, только
-     запомни: подключишь её в п.2, после проверки компиляции. Файла сборки модуля с тестами
-     нет в пакете -> «Статус: не сделан: нет allure-annotations, файла сборки нет в
-     пакете»;
-   - компиляция - команда из пакета. Ошибка -> «Статус: не сделан: проект не
-     компилируется до разметки», в «Не сделано и почему» - первые 10 строк ошибки.
-     Не чини её: это не твоя ошибка.
+Order:
+1. **Before changes, complete section 2б of the markup rules in order.
+   If any check fails, change no files and return the report immediately.**
+   - If `git status --porcelain -- . ':(exclude).gigacode'` is not empty, report «Статус: не сделан:
+     есть незакоммиченные изменения». Put the output files in «Не сделано и почему».
+   - Check the version in the dependency tree. Use the «Зависимость и версия» command from section 5 of the rules.
+     Do not search the files. The current tree is the primary source. Migration can add or change the dependency.
+     If the command fails, report «Статус: не сделан: не построилось дерево
+     зависимостей». Put the first 10 error lines in «Не сделано и почему».
+     If the major version (the number before the first dot) is 0 or 1 and «Значениях разметки» has no `версия: поднять`, report «Статус: не сделан: allure-annotations <версия>, нужна 2.x».
+     If the dependency is already 2.x and «Что сделать» asks to add or upgrade it, do not do that item.
+     Write `уже есть <версия>` in «Сделано». If the tree has no dependency, do not change anything yet.
+     Remember to add it in step 2, after the compilation check.
+     If the test module build file is not in the package, report «Статус: не сделан: нет allure-annotations, файла сборки нет в
+     пакете».
+   - Compile with the command from the package. If compilation fails, report «Статус: не сделан: проект не
+     компилируется до разметки». Put the first 10 error lines in «Не сделано и почему».
+     Do not correct the error. It is not your error.
    For a repeat («Исправь ТОЛЬКО это»), do the same checks. The previous run committed or reverted its changes, so the working tree is clean.
 2. Library. If «Что сделать» includes adding or upgrading allure-annotations, add or upgrade it first (section 2, step 6 of the rules).
    Also do this if step 1 found no dependency in the tree, even if «Что сделать» does not include it.
