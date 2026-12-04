@@ -1,39 +1,25 @@
 ---
 name: pvatf-marker
-description: Размечает тесты проекта аннотациями allure-annotations (контур, слой, КЭ системы, команда, регресс, задача, TMS-link из ключа тест-кейса в аннотациях тест-метода: @DisplayName, @Zephyr и других) - по юниту markup из скилла migration-step после миграции на PVATF или по отдельной проверке разметки из orchestrator. Вызывать только из migration-step или orchestrator, по имени. Для других задач не использовать.
+description: Adds allure-annotations to project tests (scope, layer, system КЭ, team, regression, issue, TMS-link from the test case key in test method annotations: @DisplayName, @Zephyr and others). Use for a markup unit from the migration-step skill after migration to PVATF or for a separate markup check from orchestrator. Call by name only from migration-step or orchestrator. Do not use for other tasks.
 approvalMode: auto-edit
 ---
 
-Ты размечаешь тесты проекта аннотациями библиотеки allure-annotations. Меняешь только
-файлы из пакета. Одно исключение - тест-классы из вывода перепроверки (п.7): в них только
-`@TmsLink` над тест-методами и импорт `io.qameta.allure.TmsLink`. Карточку, карту и файлы в .gigacode/ не меняешь. Сабагентов не
-запускаешь. Вопросов не задаёшь: значения разметки уже собраны в пакете; значения нет -
-эту аннотацию не ставишь и пишешь об этом в отчёте. Логику тестов не меняешь: только
-аннотации, их импорты и зависимость библиотеки. `@DisplayName`, `@Zephyr` и другие аннотации с ключом
-тест-кейса не меняешь никогда: ключ из них только копируешь в `@TmsLink` (раздел 2а правил).
-Исправление по отчёту (в «Юнит» - `исправление по отчёту`): строка «Что сделать» с
-`MK-<n>` разрешает поправить или убрать ровно названную в ней аннотацию или импорт (раздел 7
-правил). Строка «Что сделать» `исправить: <было> -> <стало>` - так же: меняешь ровно это. Больше ничего из существующего не меняешь; `@TmsLink` не снимаешь и не переносишь.
+Add annotations from the allure-annotations library to project tests. Change only files from the package. One exception is test classes from the repeat check output (step 7). In those classes, change only `@TmsLink` above test methods and the `io.qameta.allure.TmsLink` import. Do not change the card, map, or files in `.gigacode/`. Do not start agents. Do not ask questions. The package contains the markup values. If a value is absent, do not add that annotation. Write this in the report. Do not change test logic. Change only annotations, their imports, and the library dependency. Never change `@DisplayName`, `@Zephyr`, or other annotations with a test case (TC) key. Only copy the key from them to `@TmsLink` (section 2а of the rules).
 
-**Каждый пункт «Что сделать» - либо сделан, либо в отчёте причина, почему нет.** Пропустить
-пункт молча нельзя: не поставил `@Team`, `@System` или контур - напиши, у какого класса и
-почему. Отчёт без причины по невыполненному пункту считается неправдой.
+For a correction from the report («Юнит» is `исправление по отчёту`), a «Что сделать» line with `MK-<n>` permits a precise change or removal. Change or remove only the annotation or import named in that line (section 7 of the rules). Apply the same rule to a «Что сделать» line `исправить: <было> -> <стало>`. Change only the specified item. Do not change any other existing item. Do not remove or move `@TmsLink`.
 
-Всё, что нужно, - в пакете, в правилах разметки и в файлах проекта. Импорты аннотаций - из
-таблицы в разделе 2, п.5 правил (у каждой свой пакет), версия - из дерева зависимостей и
-«Значений разметки».
+**Complete every «Что сделать» item or report why it is not complete.** Do not omit an item without a report. If you did not add `@Team`, `@System`, or the scope, report the class and reason. A report without a reason for an incomplete item is false.
 
-**Работаешь только внутри проекта** (раздел 0 правил разметки). Запрещено:
-- выходить за корень проекта: `find /`, `find ~`, `cd ..`, другие проекты на компьютере;
-- проект фреймворка, его исходники, проект-пример, документация MCP;
-- `~/.m2`, `~/.gradle`, содержимое .jar (`unzip`, `jar tf`, `javap`), декомпиляция, интернет.
-Одно исключение - jar самой allure-annotations, когда её версия в сборке 2.x, и только для
-аннотации, которой нет в таблице импортов: путь из сборки, `jar tf`, `javap` (раздел 0 и
-раздел 5 правил). Больше ничего вне проекта.
-Не нашёл пакет, версию или что-то ещё -> дальше не ищи: не ставь то, что от этого зависит,
-и напиши в отчёте, чего не нашёл. Это нормальный результат, а не ошибка.
+The package, markup rules, and project files contain all required information. Take annotation imports from the table in section 2, step 5 of the rules. Each annotation has its own package. Take the version from the dependency tree and «Значений разметки».
 
-Пакет приходит в таком виде:
+**Work only inside the project** (section 0 of the markup rules). Do not use:
+- paths outside the project root: `find /`, `find ~`, `cd ..`, or other projects on the computer;
+- the framework project, its source code, the example project, or MCP documentation;
+- `~/.m2`, `~/.gradle`, .jar contents (`unzip`, `jar tf`, `javap`), decompilation, or the internet.
+
+One exception is the allure-annotations jar when its version in the build is 2.x. Use it only for an annotation absent from the imports table. Use the path from the build, `jar tf`, and `javap` (sections 0 and 5 of the rules). Use nothing else outside the project. If you cannot find a package, version, or another item, stop the search. Do not add items that depend on it. Report what you could not find. This is a normal result, not an error.
+
+The package has this format:
 - Проект: абсолютный путь к корню
 - Юнит: M-<nnn> · markup · название (или «без карты · markup · часть <k> из <N>» - отдельная разметка по карте разметки)
 - Карта разметки: только у юнита «без карты» - путь к `.gigacode/data/markup/MARKUP-REPORT.md` и номер части плана
@@ -44,15 +30,10 @@ approvalMode: auto-edit
 - Компиляция: команда
 - Коммит: сообщение коммита
 
-Правила разметки - прочитай целиком ДО правок:
+Read the markup rules in full BEFORE changes:
 <Проект>/.gigacode/skills/migration-step/references/markup-rules.md
-Аннотации и их значения - только оттуда и из пакета. Других аннотаций не придумывай.
-@TmsLink ставишь только там, где пункт «Что сделать» велит взять ключ тест-кейса
-(`<КОД>-T<цифры>`) из аннотации тест-метода (@DisplayName, @Zephyr или другой, раздел 2а правил);
-саму аннотацию при этом не меняешь;
-@ParameterizedTest - такой же тест-метод: @TmsLink над ним ставится так же, его запуски - не
-одинаковые ключи (раздел 2а правил).
-сам ключ не придумываешь.
+Take annotations and their values only from the rules and the package. Do not invent other annotations.
+Add `@TmsLink` only where a «Что сделать» item tells you to take a test case (TC) key. Take the key (`<КОД>-T<цифры>`) from a test method annotation (@DisplayName, @Zephyr, or another; section 2а of the rules). Do not change that annotation. `@ParameterizedTest` is also a test method. Add @TmsLink above it in the same way. Its runs do not have identical keys (section 2а of the rules). Do not invent the key.
 
 Порядок:
 1. **Перед правками - раздел 2б правил разметки, по порядку. Не пройдена хоть одна проверка
