@@ -186,106 +186,111 @@ The letter `T` before the digits identifies a test case (TC).
 Without it (`PVATF-4567`, `SBOLCRM-123`), the key identifies a task, bug or story, not a test case (TC).
 Do not use that key even if it is the only key for the method.
 
-Берёшь, только если выполнены все условия:
-1. в аннотациях тест-метода вместе ровно один ключ тест-кейса (`-T<цифры>`): один и тот же ключ
-   в `@DisplayName` и в `@Zephyr` - один ключ, разные ключи - два. Где ключ стоит в значении - неважно;
-2. у тест-метода ещё нет `@TmsLink`;
-3. такого же ключа тест-кейса нет у другого тест-метода - ни в одной его аннотации, ни в
-   его `@TmsLink` (параметризованный тест - один
-   метод, его запуски не считаются; `@DisplayName` над классом не считается).
-Условие 3 проверяй до того, как ставить `@TmsLink`: сначала команда «Одинаковые ключи
-тест-кейсов» (раздел 5), потом правки. Поставленный `@TmsLink` не снимают (раздел 6).
-Хоть одно условие не выполнено -> ничего не ставь: тест-метод попадает в отчёт как работа
-человека. **В отчёте - причина словами, а не номер условия**, чтобы было видно, что это не
-сбой агента:
-- одинаковый ключ (условие 3) - одной строкой на ключ, со всеми его тест-методами:
+Use the key only if all these conditions are met:
+1. The test method annotations together contain exactly one test case (TC) key (`-T<цифры>`).
+   The same key in `@DisplayName` and `@Zephyr` counts as one key. Different keys count as two.
+   The position of the key in the value does not matter.
+2. The test method does not have `@TmsLink` yet.
+3. No other test method has the same test case (TC) key in any annotation or in its `@TmsLink`.
+   A parameterized test is one method. Its runs do not count. `@DisplayName` above a class does not count.
+
+Check condition 3 before you add `@TmsLink`.
+First run command «Одинаковые ключи тест-кейсов» (section 5). Then make the changes.
+Do not remove an existing `@TmsLink` (section 6).
+If any condition is not met, do not add it. Include the test method in the report as work for the user.
+**In the report, give the reason in words, not the condition number.** This shows that the agent did not fail:
+- Duplicate key (condition 3): use one line per key, with all its test methods:
   `<ключ> - одинаковый в <Класс.метод>, <Класс.метод>: новый @TmsLink не поставлен,
-  уже стоит у <Класс.метод / никого>, решите, какому тесту он принадлежит` (найти - команда «Одинаковые ключи тест-кейсов»,
-  раздел 5);
-- два ключа у одного метода (условие 1): `<Класс.метод> - в аннотациях два ключа
-  тест-кейса: <ключ>, <ключ>`;
-- `@TmsLink` уже есть с другим ключом (условие 2): `<Класс.метод> - уже @TmsLink("<ключ>"),
-  в аннотации <ключ>`;
-- скрипт не смог прочитать значение аннотации (константа, вызов метода): `<Класс.метод> - значение
+  уже стоит у <Класс.метод / никого>, решите, какому тесту он принадлежит`.
+  To find it, use command «Одинаковые ключи тест-кейсов» (section 5).
+- Two keys in one method (condition 1): `<Класс.метод> - в аннотациях два ключа
+  тест-кейса: <ключ>, <ключ>`.
+- `@TmsLink` already has a different key (condition 2): `<Класс.метод> - уже @TmsLink("<ключ>"),
+  в аннотации <ключ>`.
+- The script could not read an annotation value (a constant or method call): `<Класс.метод> - значение
   аннотации не разобрать скриптом, проверьте вручную`.
 
-**Параметризованный тест (`@ParameterizedTest`) - такой же тест-метод.** Он запускается
-много раз с разными данными, но это один метод и один тест-кейс: `@TmsLink` ставится над ним
-так же, как над `@Test`. Это не одинаковый ключ (условие 3) - условие 3 про ключ в двух
-разных методах. Ключ берётся из его аннотаций, в том числе из шаблона имени
-`@ParameterizedTest(name = "[SBOLCRM-T1234] {0}")`:
+**A parameterized test (`@ParameterizedTest`) is also a test method.**
+It runs many times with different data, but it is one method and one test case (TC).
+Add `@TmsLink` above it as you would above `@Test`.
+This is not a duplicate key (condition 3). Condition 3 applies to a key in two different methods.
+Take the key from its annotations, including the name template `@ParameterizedTest(name = "[SBOLCRM-T1234] {0}")`:
 ```java
 @TmsLink("SBOLCRM-T1234")
 @ParameterizedTest(name = "[SBOLCRM-T1234] {0}")
 @ValueSource(strings = {"a", "b"})
 void create(String value) { ... }
 ```
-Ключ в `@DisplayName` и в `name` того же метода один и тот же - это один ключ, не два. Разные - два ключа (условие 1).
+The same key in `@DisplayName` and `name` of the same method counts as one key.
+Different keys count as two (condition 1).
 
-Как ставишь:
-- над тест-методом - `@TmsLink("<ключ>")`, ключ - ровно как в аннотации, без скобок и
-  разделителей: `@DisplayName("[SBOLCRM-T1234] Создание заказа")` -> `@TmsLink("SBOLCRM-T1234")`,
-  `@Zephyr("SBOLCRM-T1234")` -> `@TmsLink("SBOLCRM-T1234")`; аннотация с ключом остаётся как была;
-- аннотации над классом (`@DisplayName`, `@Zephyr` и другие) не трогай и ключи из них не бери: это не тест-метод.
+How to add it:
+- Above the test method, add `@TmsLink("<ключ>")` with the exact key from the annotation, without brackets or separators:
+  `@DisplayName("[SBOLCRM-T1234] Создание заказа")` -> `@TmsLink("SBOLCRM-T1234")`,
+  `@Zephyr("SBOLCRM-T1234")` -> `@TmsLink("SBOLCRM-T1234")`. Do not change the annotation with the key.
+- Do not change annotations above a class (`@DisplayName`, `@Zephyr` and others). Do not take keys from them: the class is not a test method.
 
-## 2б. Перед правками - три проверки
+## 2б. Three checks before changes
 
-Разметку ставят только по правилам этого файла, а правила рассчитаны на allure-annotations
-2.x. Здесь и дальше «2.x» - мажорная версия 2 или больше (`2.0.2`, `2.5.0`, `3.0.0`); «ниже
-2.x» - мажорная 0 или 1. Поэтому до первой правки по порядку:
+Add markup only per the rules in this file. The rules apply to allure-annotations 2.x.
+Here and below, «2.x» means major version 2 or greater (`2.0.2`, `2.5.0`, `3.0.0`).
+«ниже 2.x» means major version 0 or 1. Before the first change, do these checks in order:
 
-1. **Незакоммиченные изменения.** Из корня проекта:
-   `git status --porcelain -- . ':(exclude).gigacode'`. Вывод не пустой -> правок не делай,
-   остановись. Человеку: «В проекте есть незакоммиченные изменения: <файлы из вывода>.
-   Закоммитьте их, и я продолжу разметку». Почему: разметка - отдельный коммит, чужие правки
-   в него попасть не должны, а при откате разметки они пропадут.
-2. **Версия библиотеки.** Версия - из дерева зависимостей (раздел 5, «Зависимость и
-   версия»), не из поиска по файлам. Первое число версии (до первой точки) - мажорная
-   версия: `1.8.3` -> 1, `2.0.2` -> 2.
-   - зависимости нет -> её добавят с версией `2.0.2`, проверка пройдена;
-   - мажорная версия 2 или больше -> проверка пройдена;
-   - дерево не построилось (раздел 5: команда упала) -> зависимость не определена: правок
-     не делай, остановись. Человеку: «Не удалось построить дерево зависимостей, поэтому
+1. **Uncommitted changes.** From the project root, run:
+   `git status --porcelain -- . ':(exclude).gigacode'`.
+   If the output is not empty, do not make changes. Stop.
+   Tell the user: «В проекте есть незакоммиченные изменения: <файлы из вывода>.
+   Закоммитьте их, и я продолжу разметку».
+   Markup is a separate commit. Other changes must not enter it. A markup rollback would also remove them.
+2. **Library version.** Get the version from the dependency tree (section 5, «Зависимость и версия»).
+   Do not search the files for it. The first number before the first dot is the major version:
+   `1.8.3` -> 1, `2.0.2` -> 2.
+   - If the dependency is absent, it will be added with version `2.0.2`. The check passed.
+   - If the major version is 2 or greater, the check passed.
+   - If the dependency tree fails (section 5: the command fails), the dependency is unknown.
+     Do not make changes. Stop. Tell the user: «Не удалось построить дерево зависимостей, поэтому
      не понять, есть ли allure-annotations и какой версии: <первые строки ошибки>.
-     Исправьте сборку и повторите запрос»;
-   - мажорная версия 0 или 1 -> разметить по правилам нельзя. Предложи человеку поднять
-     версию до 2.0.2 (вопрос `upgrade`, раздел 4). `да` -> в значениях разметки
-     `версия: поднять <старая> -> 2.0.2`, версию поднимают вместе с разметкой (раздел 2,
-     п.6). `нет` -> правок не делай, остановись. Человеку: «Разметить тесты по правилам не
+     Исправьте сборку и повторите запрос».
+   - If the major version is 0 or 1, markup per the rules is not possible.
+     Ask the user to upgrade the version to 2.0.2 (question `upgrade`, section 4).
+     If `да`, write `версия: поднять <старая> -> 2.0.2` in the markup values.
+     Upgrade the version with the markup (section 2, item 6).
+     If `нет`, do not make changes. Stop. Tell the user: «Разметить тесты по правилам не
      получится: в проекте allure-annotations <версия>, а нужна 2.x».
-   Кто спрашивает: в миграции - `migration-map` на Этапе 2 (шаг 1б), в отдельной проверке
-   разметки - `orchestrator` перед значениями. Агент разметки не спрашивает, а сверяет: в
-   сборке мажорная версия 0 или 1, а в значениях разметки нет `поднять` -> остановиться со
-   статусом «не сделан: allure-annotations <версия>, нужна 2.x».
-3. **Компиляция.** Выполни команду компиляции проекта до правок, таймаут 600 секунд (таймаут -> прерви команду, это ошибка с текстом «таймаут компиляции»). Ошибка -> правок не делай,
-   остановись. Человеку: «Проект не компилируется, поэтому разметку поставить нельзя:
-   <первые строки ошибки>. Исправьте сборку и повторите запрос». Почему: иначе после
-   разметки не понять, чья ошибка - твоя или та, что была.
+   In migration, `migration-map` asks on Stage 2 (step 1б).
+   In a separate markup check, `orchestrator` asks before the values.
+   The markup agent does not ask. The agent checks the values.
+   If the build has major version 0 or 1 and the markup values lack `поднять`, stop with status
+   «не сделан: allure-annotations <версия>, нужна 2.x».
+3. **Compilation.** Before changes, run the project compilation command with a timeout of 600 seconds.
+   On timeout, interrupt the command. This is an error with text «таймаут компиляции».
+   On error, do not make changes. Stop. Tell the user: «Проект не компилируется, поэтому разметку поставить нельзя:
+   <первые строки ошибки>. Исправьте сборку и повторите запрос».
+   Otherwise, after markup, you cannot distinguish a new error from an existing one.
 
-Все три проверки пройдены -> можно ставить разметку. Ошибка компиляции после правок теперь
-точно из-за разметки: чини её сам.
+If all three checks pass, you can add markup. Fix a compilation error after the changes yourself: markup caused it.
 
-Проверки 1 и 3 делает тот, кто ставит разметку: агент `pvatf-marker` или ты сам, если
-ставишь без агента. Агент человеку не пишет: он возвращает статус «не сделан: <причина>»,
-а сообщение человеку из этого раздела пишет тот, кто его запустил.
+The agent `pvatf-marker` does checks 1 and 3 when it adds markup. If you add markup without an agent, do the checks yourself.
+The agent does not write to the user. It returns status «не сделан: <причина>».
+The person who launched the agent sends the user the message from this section.
 
-## 3. Слой
+## 3. Layer
 
-Слой - это не технология, а уровень, на котором тест работает с системой. Смотри, через что
-тест обращается к системе и чей ответ проверяет. Метка технологии в карте лишь подсказывает
-слой:
+A layer is the level at which a test works with the system, not a technology.
+Check how the test accesses the system and whose response it checks.
+The technology label in the map only suggests the layer:
 
-| Через что тест работает с системой | Аннотация | Подсказка: технология карты |
+| How the test works with the system | Annotation | Hint: map technology |
 |------------------------------------|-----------|-----------------------------|
-| API системы: HTTP-запросы, gRPC, GraphQL, WebSocket, заглушки API | `@ApiTest` | `rest`, `grpc`, `graphql`, `websocket`, `sbermock` |
-| пользовательский интерфейс: браузер, мобильное приложение | `@UiTest` | `ui-selenide`, `ui-playwright`, `appium-android`, `appium-ios` |
-| база данных напрямую | `@DbTest` | `db`, `datasource` |
-| очереди сообщений | `@MqTest` | `kafka` и другие очереди |
-| код проекта напрямую, без поднятого приложения: unit-тесты, модульные тесты | `@UnitTest` | - |
-| нагрузка: нагрузочные тесты | `@PerformanceTest` | - |
-| контракт со стороны потребителя (consumer-driven contract) | `@CdcConsumerTest` | - |
-| контракт со стороны поставщика | `@CdcProviderTest` | - |
-| другое | `@TestLayer("<слой>")` | - |
+| System API: HTTP requests, gRPC, GraphQL, WebSocket, API stubs | `@ApiTest` | `rest`, `grpc`, `graphql`, `websocket`, `sbermock` |
+| User interface: browser, mobile application | `@UiTest` | `ui-selenide`, `ui-playwright`, `appium-android`, `appium-ios` |
+| Database directly | `@DbTest` | `db`, `datasource` |
+| Message queues | `@MqTest` | `kafka` and other queues |
+| Project code directly, without a running application: unit tests, module tests | `@UnitTest` | - |
+| Load: load tests | `@PerformanceTest` | - |
+| Consumer contract (consumer-driven contract) | `@CdcConsumerTest` | - |
+| Provider contract | `@CdcProviderTest` | - |
+| Other | `@TestLayer("<слой>")` | - |
 
 ## 4. Вопросы человеку
 
