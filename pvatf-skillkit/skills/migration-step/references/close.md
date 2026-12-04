@@ -1,42 +1,43 @@
-# Запись результата и сводка: Шаги 7-8
+# Record the result and summary: Steps 7-8
 
-Часть скилла `migration-step`. Главные правила и порядок чтения - в `SKILL.md`.
-«Если упёрся» и «Таблица решений по умолчанию» - `references/stuck.md`.
+This file is part of the `migration-step` skill. For the main rules and reading order, see `SKILL.md`.
+For «Если упёрся» and «Таблица решений по умолчанию», see `references/stuck.md`.
 
-## Шаг 7 - Запиши результат и закоммить
+## Step 7 - Record the result and commit
 
-**Юнит `tech`:** подшаг закрывается и коммитится по разделу «Юнит технологии» (`references/tech-flow.md`, п.4), запись
-в карту в конце чата - по его п.6, закрытие юнита - по п.7. Пункты ниже для него
-выполняются один раз - когда сошлись все чекпоинты юнита.
+**Unit `tech`:** Close and commit the substep as specified in «Юнит технологии» (`references/tech-flow.md`, п.4).
+Record the result in the map at the end of the chat as specified in п.6.
+Close the unit as specified in п.7.
+Do the steps below once, when all checkpoints of the unit agree.
 
-1. **Запиши, что изменилось.** Допиши в конец раздела «8. Что уже изменилось» карты по
-   одной строке на каждую замену этого юнита: юнит, технология, что было, что стало, как
-   теперь вызывать (короткий образец или путь к файлу-образцу). Пиши так, чтобы человек,
-   не видевший этот чат, понял, как теперь принято. Без этой записи юнит не закрывается.
-2. Все критерии готовности `[x]` -> в карточке `status: done`; в таблице раздела 4 карты -
-   `done`. Не все -> оставь `in-progress` и заполни «Где остановился» точно: какой шаг
-   карточки сделан последним, что осталось, какая ошибка.
-3. Закоммить ТОЛЬКО файлы юнита (не `git add .`). Не спрашивай разрешения - ты в ветке
-   миграции (проверь: `git branch --show-current` совпадает с веткой из паспорта; не
-   совпадает -> не коммить, СТОП, сообщи пользователю):
+1. **Record what changed.** Add one line for each replacement in this unit at the end of section «8. Что уже изменилось» of the map.
+   Include the unit, technology, previous state, new state, and how to call it now (a short example or a path to an example file).
+   Write so that a user who did not see this chat can understand the current practice.
+   Do not close the unit without this record.
+2. If all readiness criteria are `[x]`, set `status: done` in the card and `done` in the table in section 4 of the map.
+   If not all criteria are `[x]`, leave `in-progress`.
+   Fill in «Где остановился» with the last completed card step, remaining work, and error.
+3. Commit ONLY the files of the unit (not `git add .`). Do not ask for permission.
+   You are in the migration branch.
+   Check that `git branch --show-current` matches the branch in the passport.
+   If it does not match, do not commit. СТОП. Tell the user.
    ```
    git add <файлы юнита>
    git commit -m "<сообщение по конвенции проекта, с ID юнита M-nnn>"
    ```
-   Хэш коммита впиши в карточку. Коммить и незаконченный юнит - если проект компилируется.
-   Не компилируется -> не коммить, оставь в рабочем дереве, опиши в «Где остановился».
-4. Допиши одну строку в конец раздела «7. Журнал сессий» карты, обнови `updated` в шапке.
+   Write the commit hash in the card. If the project compiles, also commit an unfinished unit.
+   If the project does not compile, do not commit. Leave the changes in the worktree.
+   Describe the state in «Где остановился».
+4. Add one line to the end of section «7. Журнал сессий» of the map. Update `updated` in the header.
 
-## Шаг 8 - СТОП и сводка
+## Step 8 - СТОП and summary
 
-Не бери следующий юнит (в пачке - не бери юниты сверх переданного списка). Покажи
-пользователю (для пачки - по каждому юниту):
-- юнит `M-<nnn>`, название, итоговый статус (`done` / `in-progress` / `blocked`);
-- изменённые файлы;
-- проверки: компиляция, **показательный тест** (какой, команда, итог - честно), остатки
-  старого, `MR`;
-- какое legacy удалено (классы, зависимости, конфиги);
-- что добавил во «Входящие», отдельно - все строки `решить человеку` (их человек
-  посмотрит, когда вернётся);
-- прогресс: `done` X из N;
-- что дальше: **«Откройте новый чат и напишите: `/orchestrator Продолжи миграцию`»**.
+Do not take the next unit. For a batch, do not take units outside the supplied list.
+Show the user the following for each unit in a batch:
+- unit `M-<nnn>`, name, and final status (`done` / `in-progress` / `blocked`);
+- changed files;
+- checks: compilation, **representative test** (which test, command, and actual result), remnants of the old implementation, `MR`;
+- legacy items removed (classes, dependencies, configurations);
+- items added to «Входящие», with all `решить человеку` lines separate (the user will review them on return);
+- progress: `done` X of N;
+- next action: **«Откройте новый чат и напишите: `/orchestrator Продолжи миграцию`»**.

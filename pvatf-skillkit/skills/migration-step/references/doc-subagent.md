@@ -1,101 +1,102 @@
-# Сабагент документации (для migration-step)
+# Documentation agent (for migration-step)
 
-Нужен на Шаге 3 и при ошибках компиляции на Шаге 6. Этот файл - только про сабагентов
-«документация» и «примеры»: они достают справку и код не меняют. Остальные сабагенты
-исполнителя и их полномочия - в `SKILL.md` (главное правило 12) и в их файлах: «проверяющий» -
-`references/check.md`, «ревью» - `references/review-subagent.md`, «исполнитель подшага» -
-`references/manager.md`. Все они обязательны там, где скилл их называет.
+This agent is required in Step 3 and for compilation errors in Step 6.
+This file describes only the «документация» and «примеры» agents.
+They retrieve reference material and do not change code.
+For the other executor agents and their authority, see `SKILL.md` (main rule 12) and their files.
+These are «проверяющий» - `references/check.md`, «ревью» - `references/review-subagent.md`, and «исполнитель подшага» - `references/manager.md`.
+All agents are mandatory where the skill names them.
 
-## Как устроена документация (важно понять)
+## How the documentation works
 
-Документация фрейма лежит в **векторной базе**. Инструмент `get_pv_at_doc` принимает
-текстовый запрос и возвращает куски документации, похожие на этот запрос. В самой базе
-оглавления нет; список разделов документации лежит в `references/frame-topics.md`.
-Поэтому:
-- один и тот же вопрос, заданный разными словами, возвращает РАЗНЫЕ куски;
-- одна формулировка может ничего не дать, хотя ответ в документации есть;
-- вопрос надо задавать несколькими формулировками и собирать ответ из всех кусков.
+The framework (PVATF) documentation is in a **vector database**.
+The `get_pv_at_doc` tool accepts a text query and returns documentation excerpts that match it.
+The database has no table of contents. The documentation section list is in `references/frame-topics.md`.
+Therefore:
+- The same question in different words returns DIFFERENT excerpts.
+- One wording can return nothing even when the documentation has the answer.
+- Ask each question with multiple wordings. Collect the answer from all excerpts.
 
-Этим занимается сабагент. Твоё дело - дать ему конкретные вопросы и записать ответ.
+The agent does this work. Give the agent specific questions and record the answer.
 
-## Обязательное требование
+## Mandatory requirement
 
-Любое обращение к документации фрейма (инструмент `get_pv_at_doc`) выполняется **ТОЛЬКО
-через сабагента**. Сам, в своём контексте, ты этот инструмент НЕ вызываешь - это **нарушение
-протокола**. Причина: на каждый вопрос нужно несколько запросов, ответы большие, и если
-читать их самому, контекст закончится раньше, чем работа. Сабагент делает запросы у себя и
-возвращает тебе только короткий ответ по шаблону.
+Use an agent for ALL access to the framework (PVATF) documentation (the `get_pv_at_doc` tool).
+Do NOT call this tool in your own context. This is a **protocol violation**.
+Each question needs multiple queries. The answers are large.
+If you read them yourself, the context will end before the work is complete.
+The agent makes the queries in its own context and returns only a short answer in the template.
 
-Это правило часто пытаются пропустить («быстрее сам», «один вопрос») - не пропускай.
+This rule is often skipped («быстрее сам», «один вопрос»). Do not skip it.
 
-Единственное исключение: инструмент запуска сабагентов (Task/Agent) физически отсутствует в
-твоём окружении (ответ сабагента `MCP НЕДОСТУПЕН` сюда не относится: это СТОП). Только
-тогда вызывай `get_pv_at_doc` сам - по инструкции из `.gigacode/agents/pvatf-docs.md` (несколько
-формулировок на вопрос), сразу выписывай нужное в конспект и явно напиши в журнале
-карты/карточки «сабагенты недоступны, документация прочитана напрямую». Больше исключений нет.
+The only exception is when the agent launch tool (Task/Agent) is physically absent from your environment.
+An agent answer `MCP НЕДОСТУПЕН` is not an exception: it is СТОП.
+Only in that case, call `get_pv_at_doc` yourself as instructed in `.gigacode/agents/pvatf-docs.md`.
+Use multiple wordings for each question. Record the necessary information in the doc notes immediately.
+Write «сабагенты недоступны, документация прочитана напрямую» in the map or card log.
+There are no other exceptions.
 
-## Сначала конспект, потом сабагент
+## Doc notes first, then the agent
 
-Всё, что сабагент уже достал, лежит в конспекте:
-`.gigacode/data/migration/doc-notes/<технология>.md` (общее про фрейм - `doc-notes/common.md`).
-Одна запись конспекта = один вопрос и ответ на него, ID вида `D-<tech>-<n>` (`D-rest-3`).
+All information that the agent already retrieved is in the doc notes:
+`.gigacode/data/migration/doc-notes/<технология>.md` (general framework information is in `doc-notes/common.md`).
+One doc notes entry contains one question and its answer. Its ID has the form `D-<tech>-<n>` (`D-rest-3`).
 
-Порядок всегда один. **Сабагента документации без шага 1 не запускай никогда** - иначе он
-заново изучает то, что уже изучено:
-1. По КАЖДОМУ вопросу поищи в конспекте скриптом - двумя наборами слов: словами вопроса и
-   словами документации (имя класса или сервиса фрейма, раздел, ключевые слова из второй
-   строки конспекта). Латиницей ищется надёжнее:
+Always use this order. **Never launch the documentation agent without step 1.**
+Otherwise the agent studies information that is already known again.
+1. For EACH question, search the doc notes with the script and two sets of words.
+   Use the words of the question and the words from the documentation.
+   These include the framework class or service name, section, and keywords from the second line of the doc notes.
+   Searches with Latin characters are more reliable:
    ```
    python3 .gigacode/skills/migration-step/scripts/notes.py find <tech> <слова>
    python3 .gigacode/skills/migration-step/scripts/notes.py show <D-id>
    ```
-   (`notes.py list <tech>` - оглавление всего конспекта, одна строка на запись.)
-   Нашлась запись со статусом `найден`, и она про то же -> бери её, сабагента НЕ запускай.
-2. Ничего не нашлось, запись `найден частично` или `НЕТ В ДОКЕ` -> запусти сабагента с этим
-   вопросом. В задание, в строку «Уже есть в конспекте», вставь вывод `notes.py find`: что
-   уже известно и какие формулировки ничего не дали, - чтобы сабагент спросил ИНАЧЕ и не
-   повторял найденное.
-3. Ответ сабагента СРАЗУ переносится в конспект скриптом `notes.py merge` (порядок - раздел
-   «Задание агенту `pvatf-docs`» ниже), вместе со всеми формулировками запросов. Потом работай по записи.
-4. Запись со статусом `НЕТ В ДОКЕ`, у которой меньше 8 формулировок, - не приговор: запусти
-   сабагента ещё раз, передав уже испробованные формулировки. 8 и больше формулировок и всё
-   ещё `НЕТ В ДОКЕ` -> документация этого не знает. Не подбирай ответ сам и не лезь в jar.
-   Иди по лестнице источников (раздел 2 этого файла): исходники фрейма, проект-пример,
-   потом место откладывается (вопрос человеку исполнитель не задаёт).
-   (Технологии, про которые документация молчит целиком, в юниты не попадают: карта ставит
-   им решение `keep`, и они остаются на старой реализации.)
+   (`notes.py list <tech>` gives the table of contents of all doc notes, with one line per entry.)
+   If an entry has status `найден` and answers the same question, use it. Do NOT launch the agent.
+2. If no entry is found, or the status is `найден частично` or `НЕТ В ДОКЕ`, launch the agent with this question.
+   Put the output of `notes.py find` in the task line «Уже есть в конспекте».
+   Include what is known and which wordings returned nothing.
+   The agent must ask in DIFFERENT words and not repeat the findings.
+3. Transfer the agent answer to the doc notes IMMEDIATELY with `notes.py merge`.
+   Follow the order in «Задание агенту `pvatf-docs`» below. Include all query wordings.
+   Then use the entry for the work.
+4. If an entry has status `НЕТ В ДОКЕ` and fewer than 8 wordings, launch the agent again.
+   Give the agent the wordings already tried.
+   If 8 or more wordings still give `НЕТ В ДОКЕ`, the documentation does not have the answer.
+   Do not invent the answer or inspect a jar.
+   Follow the source ladder (section 2 of this file): framework source, example project, then defer the location.
+   The executor does not ask the user a question.
+   If the documentation says nothing about a technology, do not include it in units.
+   The map sets its decision to `keep`, and it stays on the old implementation.
 
-## Как формулировать вопросы
+## How to formulate questions
 
-- **Конкретно и про одно.** Не «как работает Kafka», а «как отправить сообщение в топик»,
-  «как прочитать сообщение из топика и проверить его», «какая зависимость нужна для модуля
-  Kafka», «как настроить подключение к брокеру (адрес, сертификаты)».
-- **Про действие, а не про старый класс.** Документация не знает ваших старых классов. Не
-  «чем заменить KafkaHelper», а «как <то, что делает KafkaHelper>» - например «как дождаться
-  сообщения в топике по ключу».
-- **Про настройку - отдельным вопросом:** «как сконфигурировать ...», «какие параметры ...»,
-  «в каком файле задаётся ...».
-- **Дай якорь и ключевые слова.** У каждой технологии во фрейме свой сервис (`RestService`,
-  `DatabaseService`, `KafkaService` ...). Имя сервиса - лучший первый запрос: по нему база
-  возвращает куски, в которых видно, какими словами написана документация. В задание впиши
-  «Якорь технологии» из `references/frame-topics.md`. В конспекте технологии уже есть строка
-  «Ключевые слова» -> впиши её в задание, тогда якорный запрос сабагент пропустит.
-- **Вопросы пиши словами документации, а не своими.** Когда в конспекте уже есть ключевые
-  слова (имена классов и методов), используй их в тексте вопроса: не «как прочитать
-  сообщение из очереди», а «как через `KafkaConsumerClient` прочитать запись из топика».
-- **Назови раздел документации.** Перед запуском агента открой
-  `references/frame-topics.md`, найди раздел своей технологии и впиши его название в строку
-  задания «Раздел документации» символ в символ. Раздела нет - впиши `нет в списке`.
-- Называй технологию так, как она называется в проекте, И общим словом (например: «Kafka,
-  брокер сообщений»; «PostgreSQL, база данных»; «OpenShift, контейнерная платформа»).
+- **Make each question specific and about one thing.** Use «как отправить сообщение в топик», «как прочитать сообщение из топика и проверить его», «какая зависимость нужна для модуля Kafka», or «как настроить подключение к брокеру (адрес, сертификаты)». Do not use «как работает Kafka».
+- **Ask about an action, not an old class.** The documentation does not know your old classes.
+  Use «как <то, что делает KafkaHelper>», for example «как дождаться сообщения в топике по ключу».
+  Do not use «чем заменить KafkaHelper».
+- **Ask a separate question about configuration:** «как сконфигурировать ...», «какие параметры ...», or «в каком файле задаётся ...».
+- **Give an anchor and keywords.** Each technology in the framework has its own service (`RestService`, `DatabaseService`, `KafkaService` ...).
+  The service name is the best first query.
+  The database returns excerpts that show the words used in the documentation.
+  Put «Якорь технологии» from `references/frame-topics.md` in the task.
+  If the technology doc notes have a «Ключевые слова» line, put it in the task.
+  The agent then skips the anchor query.
+- **Use the words from the documentation in questions.** If the doc notes have keywords (class and method names), use them in the question.
+  Use «как через `KafkaConsumerClient` прочитать запись из топика», not «как прочитать сообщение из очереди».
+- **Name the documentation section.** Before you launch the agent, open `references/frame-topics.md`.
+  Find the section for the technology. Copy its name exactly into the task line «Раздел документации».
+  If the section is absent, write `нет в списке`.
+- Name the technology as it is named in the project AND with a general term.
+  Examples: «Kafka, брокер сообщений»; «PostgreSQL, база данных»; «OpenShift, контейнерная платформа».
 
-Лимит на один запуск сабагента: не больше 5 вопросов. Больше - несколько запусков по очереди.
+One agent launch has a limit of 5 questions. For more questions, launch the agent multiple times in sequence.
 
-## Задание агенту `pvatf-docs` (подставь <...>, больше ничего не добавляй)
+## Task for agent `pvatf-docs` (replace <...>, add nothing else)
 
-Как искать в документации и в каком виде отвечать, написано в самом агенте
-(`.gigacode/agents/pvatf-docs.md`). Ты передаёшь только задание. Как запускать агента по
-имени - `references/core-rules.md`, правило 7.
+The agent instructions describe how to search the documentation and format the answer (`.gigacode/agents/pvatf-docs.md`).
+Supply only the task. For how to launch an agent by name, see `references/core-rules.md`, rule 7.
 
 ```
 Технология: <метка и обычное название, напр. kafka - Kafka, брокер сообщений>
@@ -111,33 +112,33 @@
 - Номер первой записи: <вторая строка вывода notes.py task>
 ```
 
-**Ответ агент пишет в файл сам, к тебе он не приходит.** Так текст ответа не ложится в твой
-контекст дважды. Порядок на каждый запуск агента:
-1. До запуска: `python3 .gigacode/skills/migration-step/scripts/notes.py task <tech> migration/doc-notes`.
-   Обе строки вывода впиши в конец задания дословно.
-2. Запусти агента. Одновременно - не больше одного агента на технологию (у технологии один
-   файл ответа); агенты разных технологий можно запускать параллельно.
-3. Агент вернул строку `ЗАПИСАНО: ...` -> запусти
+**The agent writes the answer to a file. It does not send the answer to you.**
+This prevents the answer text from entering your context twice. Use this order for each agent launch:
+1. Before launch, run `python3 .gigacode/skills/migration-step/scripts/notes.py task <tech> migration/doc-notes`.
+   Copy both output lines exactly to the end of the task.
+2. Launch the agent. Run no more than one agent per technology at a time (each technology has one answer file).
+   Agents for different technologies can run in parallel.
+3. If the agent returns `ЗАПИСАНО: ...`, run
    `python3 .gigacode/skills/migration-step/scripts/notes.py merge <tech> migration/doc-notes <этап карты или юнит M-nnn>`
-   (таймаут 60 секунд).
-   - Код 0, строка `ОК: ...` - записи уже в конспекте, ID и статусы - в этой строке. Текст
-     нужной записи - `notes.py show <ID>`. Файл ответа и конспект целиком не читаешь.
-   - Код 1 - запусти агента ещё раз с тем же заданием и строкой
-     `- Прошлый файл не прошёл проверку: <строки ошибок из вывода>`, потом снова `merge`.
-     Снова 1 -> строка в журнал карты «конспект <tech> не записан: <ошибки>», вопросы считай
-     `НЕТ В ДОКЕ`.
-4. Агент вернул блоки текстом вместо строки `ЗАПИСАНО` -> не переписывай их сам: запусти
-   агента ещё раз с тем же заданием и строкой «Ответ - в файл из строки «Записать в», в ответе
-   одна строка ЗАПИСАНО».
-   Нельзя: скопировать блоки из ответа агента в конспект правкой файла. Нужно: `notes.py merge`.
+   with a timeout of 60 seconds.
+   - For code 0 and line `ОК: ...`, the entries are in the doc notes. The line contains their IDs and statuses.
+     Use `notes.py show <ID>` for the text of the required entry. Do not read the answer file or the full doc notes.
+   - For code 1, launch the agent again with the same task and the line
+     `- Прошлый файл не прошёл проверку: <строки ошибок из вывода>`. Then run `merge` again.
+     If the code is 1 again, write «конспект <tech> не записан: <ошибки>» in the map log.
+     Treat the questions as `НЕТ В ДОКЕ`.
+4. If the agent returns text blocks instead of `ЗАПИСАНО`, do not copy them yourself.
+   Launch the agent again with the same task and «Ответ - в файл из строки «Записать в», в ответе одна строка ЗАПИСАНО».
+   Do not copy blocks from the agent answer into the doc notes by editing the file. Use `notes.py merge`.
 
-## Как выглядит конспект
+## Doc notes format
 
-Файл `.gigacode/data/migration/doc-notes/<технология>.md` пишет только `notes.py merge`, сам
-его не правишь. Первая строка файла: `# Конспект документации PVATF: <технология>`. Вторая
-строка: `Ключевые слова: <слова через запятую>` - словарь документации по технологии (имена
-классов, методов, настроек, заголовки); `merge` дописывает в неё новые слова из ответа
-агента. Записи только дописываются в конец, номера идут по порядку.
+Only `notes.py merge` writes `.gigacode/data/migration/doc-notes/<технология>.md`. Do not edit it yourself.
+The first line is `# Конспект документации PVATF: <технология>`.
+The second line is `Ключевые слова: <слова через запятую>`.
+It contains the documentation vocabulary for the technology (class names, method names, settings, and headings).
+`merge` adds new words from the agent answer to this line.
+Entries are only appended, and their numbers are sequential.
 
 ```markdown
 ### D-<tech>-<n> · <вопрос>
@@ -152,40 +153,38 @@
 - Записано: <ГГГГ-ММ-ДД> · <этап карты или юнит M-nnn>
 ```
 
-## Что делать с ответом
+## What to do with the answer
 
-Статусы записей - в строке `ОК: ...` вывода `merge`.
-- `найден` -> используй. ID записи - это и есть док-основание.
-- `найден частично` -> на то, чего не хватило (`notes.py show <ID>`, поле «Чего не хватило»),
-  задай сабагенту отдельный, более узкий вопрос.
-- `НЕТ В ДОКЕ` -> действуй по п.4 раздела «Сначала конспект» (формулировки уже в записи).
-- `MCP НЕДОСТУПЕН` -> СТОП, сообщи пользователю.
+The `ОК: ...` line in the `merge` output contains the entry statuses.
+- `найден` -> use the entry. The entry ID is the documentation basis.
+- `найден частично` -> ask the agent a separate, narrower question about the missing information (`notes.py show <ID>`, field «Чего не хватило»).
+- `НЕТ В ДОКЕ` -> follow step 4 of «Сначала конспект» (the entry contains the wordings).
+- `MCP НЕДОСТУПЕН` -> СТОП, tell the user.
 
-# 2. Когда документации не хватило (лестница источников)
+# 2. When the documentation is insufficient (source ladder)
 
-Документация из MCP - первый и главный источник. Но она бывает неполной: процесс описан не
-до конца, непонятно, как что-то вызвать или донастроить. Тогда НЕ выдумывай и НЕ бросай, а
-иди по лестнице сверху вниз:
+The MCP documentation is the first and primary source. It can be incomplete.
+For example, a process can be incomplete or a call or configuration can be unclear.
+Do NOT invent an answer or abandon the work. Follow the ladder from top to bottom:
 
-| Ступень | Что делаешь | Нужен человек |
+| Level | Action | User required |
 |---------|-------------|---------------|
-| 1 | Сабагент документации, как обычно (до 8 формулировок на вопрос - правила выше) | нет |
-| 2 | В паспорте заполнена строка «Исходники фрейма» -> СНАЧАЛА документация внутри исходников: `find <исходники> -path "*docs*" -name "*.md"`, затем `grep -rln "<ключевые слова>" <исходники>/docs` и прочитай найденные куски сам (это та же документация, только файлами). Не нашлось - запусти сабагента примеров на этот путь: тесты и примеры модуля технологии, потом классы `.java` | нет |
-| 3 | В паспорте карты заполнена строка «Проект-пример» -> запусти сабагента примеров на этот путь (задание ниже) | нет |
-| 3а | Человек в чате дал путь к файлу или папке документации -> читай её сам (`grep`, потом нужные куски) и запиши найденное записью конспекта с источником `файл <путь>`. Путь к папке `docs` исходников впиши в паспорт рядом с «Исходники фрейма» | нет |
-| 4 | Ответа всё ещё нет -> исполнитель (`migration-step`) НЕ спрашивает: откладывает место (`references/stuck.md`, «Если упёрся», способ 2) и работает дальше. Текст вопроса ниже - только для этапа карты (`migration-map`), когда вопросы ещё задаются | нет |
+| 1 | Use the documentation agent as above (up to 8 wordings per question). | no |
+| 2 | If «Исходники фрейма» in the passport has a value, start with documentation in the source: `find <исходники> -path "*docs*" -name "*.md"`. Then run `grep -rln "<ключевые слова>" <исходники>/docs` and read the excerpts yourself (this is the same documentation in files). If nothing is found, launch the examples agent on this path: tests and examples of the technology module, then `.java` classes. | no |
+| 3 | If «Проект-пример» in the map passport has a value, launch the examples agent on this path (task below). | no |
+| 3а | If the user gives a path to a documentation file or folder in chat, read it yourself (`grep`, then the necessary excerpts). Record the finding in a doc notes entry with source `файл <путь>`. Write the path to the source `docs` folder in the passport next to «Исходники фрейма». | no |
+| 4 | If there is still no answer, the executor (`migration-step`) does NOT ask. Defer the location (`references/stuck.md`, «Если упёрся», method 2) and continue work. The question below is only for the map stage (`migration-map`), when questions are still asked. | no |
 
-Ступени 2 и 3 пропускай, если соответствующая строка паспорта пустая (`-`).
+Skip levels 2 and 3 if the corresponding passport line is empty (`-`).
 
-**Пути - из паспорта карты.** Исходники фрейма и проект-пример находит `migration-map` на
-Этапе 1. Сам по диску их не ищи; `~/.m2`, `.gradle`, распаковка и декомпиляция `.jar` -
-запрещены. Строка паспорта «Исходники фрейма» пустая, а карта построена до этого правила ->
-один раз выполни п.6 Этапа 1 скилла `migration-map` (поиск git-клонов и `git pull`) и
-впиши путь в паспорт.
+**Get paths from the map passport.** `migration-map` finds the framework source and example project in Stage 1.
+Do not search the disk for them yourself. `~/.m2`, `.gradle`, extraction and decompilation of `.jar` are prohibited.
+If «Исходники фрейма» is empty and the map predates this rule, do step 6 of Stage 1 of `migration-map` once.
+This step searches for git clones and runs `git pull`. Write the path in the passport.
 
-## Текст вопроса человеку (ступень 4, копируй, подставь <...>)
+## Question to the user (level 4, copy and replace <...>)
 
-Пиши вежливо, на «вы», без упрёков.
+Write politely in the formal «вы» form, without blame.
 
 ```
 В документации фрейма не удалось найти: <что именно непонятно, 1-2 строки> (технология <метка>).
@@ -196,23 +195,18 @@
 Или напишите в ответе, как это делается.
 ```
 
-Запиши этот вопрос в раздел 6 карты (этот вариант - в поле «Варианты ответа»). Что
-делать с ответом:
-- `1` и объяснение -> запиши объяснение человека записью конспекта со статусом `найден` и
-  источником `человек`; работай по ней;
-- `2` и путь -> впиши путь в паспорт карты (строка «Проект-пример») - он пригодится и в
-  следующих чатах; запусти сабагента примеров. В примере ответа не нашлось -> задай вопрос
-  ещё раз, уже только с вариантом 1;
-- человек сам написал «не мигрировать это» / «оставить как есть» -> отметь это место в карте
-  как «остаётся как есть», в юниты не включай;
-- человек дал путь к исходникам фрейма -> впиши в строку паспорта «Исходники фрейма» и
-  запусти сабагента примеров на него.
+Record this question in section 6 of the map (put this option in the «Варианты ответа» field).
+Use the answer as follows:
+- For `1` and an explanation, record the user's explanation in a doc notes entry with status `найден` and source `человек`. Use the entry.
+- For `2` and a path, write the path in the map passport (line «Проект-пример»). It will also be useful in later chats.
+  Launch the examples agent. If the example has no answer, ask the question again with only option 1.
+- If the user writes «не мигрировать это» / «оставить как есть», mark the location «остаётся как есть» in the map. Do not include it in units.
+- If the user gives the framework source path, write it in «Исходники фрейма» in the passport. Launch the examples agent on that path.
 
-## Задание агенту `pvatf-examples` (подставь <...>, больше ничего не добавляй)
+## Task for agent `pvatf-examples` (replace <...>, add nothing else)
 
-Как искать и в каком виде отвечать, написано в самом агенте
-(`.gigacode/agents/pvatf-examples.md`). Как запускать агента по имени -
-`references/core-rules.md`, правило 7.
+The agent instructions describe how to search and format the answer (`.gigacode/agents/pvatf-examples.md`).
+For how to launch an agent by name, see `references/core-rules.md`, rule 7.
 
 ```
 Путь: <полный путь из паспорта карты>
@@ -223,11 +217,10 @@
 2. <вопрос>
 ```
 
-Ответ агента - блоки `### Вопрос <номер>: ...` с полями `Статус` (найден | найден частично |
-НЕТ В ПРИМЕРЕ), `Что использовать`, `Как подключить`, `Как настроить`, `Пример`, `Откуда`,
-`Чего не хватило`, `Какие слова искал`.
+The agent answer contains `### Вопрос <номер>: ...` blocks with these fields:
+`Статус` (найден | найден частично | НЕТ В ПРИМЕРЕ), `Что использовать`, `Как подключить`, `Как настроить`, `Пример`, `Откуда`, `Чего не хватило`, `Какие слова искал`.
 
-Ответ сабагента примеров записывай в конспект той же записью `D-<tech>-<n>`, что и ответы
-документации, с дополнительной строкой `- Источник: проект-пример <путь к файлу>:<строки>`
-(или `исходники фрейма ...`). Такая запись - полноценное док-основание. Если документация и
-пример расходятся - права документация, расхождение запиши в ту же запись.
+Record the examples agent answer in the same doc notes entry `D-<tech>-<n>` as the documentation answers.
+Add the line `- Источник: проект-пример <путь к файлу>:<строки>` (or `исходники фрейма ...`).
+This entry is a full documentation basis. If the documentation and example disagree, the documentation is correct.
+Record the discrepancy in the same entry.
