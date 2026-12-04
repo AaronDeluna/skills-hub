@@ -1,59 +1,35 @@
-# Этап 2 - Паспорт и инвентаризация проекта
+# Stage 2 - Project passport and inventory
 
-Часть скилла `migration-map`. Общие правила - `references/core-rules.md`, правила карты и порядок этапов - `SKILL.md`.
+This is part of the `migration-map` skill. For common rules, see `references/core-rules.md`. For map rules and the stage order, see `SKILL.md`.
 
-Прочитай `references/inventory-guide.md` и действуй по нему. Что получить:
+Read `references/inventory-guide.md` and follow it. Obtain the results below.
 
-0. **Технологии проекта** (таблица в паспорте). Сначала прочитай
-   `references/frame-topics.md` - это список разделов документации фрейма с метками
-   технологий (`rest`, `kafka`, `db`, `openshift` ...). Дальше одна из двух веток:
-   - **Ветка А - пользователь САМ назвал технологии** (в запросе или их передал
-     оркестратор): бери его список как есть, сабагента технологий НЕ запускай. В колонку
-     «Откуда» пиши `от пользователя`.
-   - **Ветка Б - технологии не названы:** запусти сабагента технологий проекта по
-     `references/inventory-subagents.md` (раздел 2), промпт дословно. Его отчёт запиши как есть в
-     `.gigacode/data/migration/inventory/technologies.md`. Список технологий бери из отчёта.
-     В колонку «Откуда» пиши `сабагент`. Сам по проекту технологии не выискивай.
+0. **Project technologies** (table in the passport). First read `references/frame-topics.md`. It lists framework documentation sections with technology labels (`rest`, `kafka`, `db`, `openshift` ...). Then use one of these branches:
+   - **Branch A - the user named the technologies** in the request or through the orchestrator. Use the list as given. Do NOT start the technology agent. Write `от пользователя` in the «Откуда» column.
+   - **Branch B - no technologies were named:** Start the project technology agent per `references/inventory-subagents.md` (section 2). Use the prompt verbatim. Write its report as given to `.gigacode/data/migration/inventory/technologies.md`. Take the technology list from the report. Write `сабагент` in the «Откуда» column. Do not search the project for technologies yourself.
 
-   По каждой технологии заполни строку таблицы «Технологии проекта» в паспорте:
-   - **Метка** - из `frame-topics.md`. Технологии в списке нет -> придумай метку сам
-     латиницей (напр. `otel`, `db-oracle`). Метка дальше используется везде. Общее, не про
-     одну технологию, - `common`.
-   - **Раздел документации** - название раздела из `frame-topics.md` или `нет в списке`.
-   - **Решение** - пока `migrate`. Окончательно его ставит Этап 3: документация про
-     технологию молчит -> `keep` (правило карты 4).
-   - **Порядок** - номер, в котором технологии будут мигрироваться (правило карты 6). Пользователь
-     назвал порядок - бери его. Иначе расставь так, пропуская то, чего в проекте нет:
+   For each technology, complete a row in the «Технологии проекта» table in the passport:
+   - **Метка** - take it from `frame-topics.md`. If the technology is absent from the list, create a label in Latin letters (for example, `otel`, `db-oracle`). Use this label everywhere after this. Use `common` for general items that do not concern one technology.
+   - **Раздел документации** - the section name from `frame-topics.md` or `нет в списке`.
+   - **Решение** - use `migrate` for now. Stage 3 sets the final decision. If the documentation does not cover the technology, use `keep` (map rule 4).
+   - **Порядок** - the number that sets the migration order for technologies (map rule 6). If the user named an order, use it. Otherwise use the order below. Skip items that are absent from the project:
      1) `rest`; 2) `db`, `datasource`; 3) `kafka`; 4) `graphql`, `websocket`; 5) `grpc`;
-     6) остальные сервисы фрейма (`sbermock`, `sessions`, `audit`, `opensearch`, `metrics`,
-     `journals` и прочие); 7) `ui-selenide`, `ui-playwright`, `appium-android`,
-     `appium-ios`; 8) `openshift`, `testcontainers` - последними.
-1. **Паспорт** (раздел 1 карты): система сборки и раннер (wrapper или системный), модули,
-   язык(и), тест-фреймворк (по импортам `@Test`, не по зависимостям), основная ветка,
-   команды компиляции и запуска тестов, можно ли вообще запускать тесты локально (или нужен
-   стенд), кодстайл/checkstyle, конвенция веток и коммитов.
-   **Режим исполнения** (строка паспорта): `менеджер` по умолчанию - каждый подшаг делает
-   отдельный сабагент-исполнитель с чистым контекстом, а основной чат ведёт карточку,
-   проверяет и коммитит. `сам` - только если человек попросил («подшаги делай сам», «без
-   сабагентов»). Если сабагенты GigaCode не умеют менять файлы, исполнитель сам переключит
-   режим на первом подшаге - здесь это не проверяй.
-   **Версия Java - обязательно.** Фрейм требует Java 17 или выше. Найди, какая версия
-   задана в сборке и ГДЕ (все места), и запиши в паспорт:
+     6) other framework services (`sbermock`, `sessions`, `audit`, `opensearch`, `metrics`,
+     `journals` and others); 7) `ui-selenide`, `ui-playwright`, `appium-android`,
+     `appium-ios`; 8) `openshift`, `testcontainers` last.
+1. **Passport** (section 1 of the map): Record the build system and runner (wrapper or system), modules, languages, and test framework. Identify the test framework from `@Test` imports, not dependencies. Record the main branch, compile and test commands, and whether tests can run locally or need a test stand. Record the code style/checkstyle and the branch and commit conventions.
+   **Execution mode** (passport row): `менеджер` is the default. A separate executor agent with clean context does each substep. The main chat maintains the card, checks, and commits. Use `сам` only if the user asked for it («подшаги делай сам», «без сабагентов»). If GigaCode agents cannot change files, the executor changes the mode at the first substep. Do not check this here.
+   **Java version - mandatory.** The framework requires Java 17 or higher. Find the version set in the build and ALL places where it is set. Write them in the passport:
    ```
    grep -rnE "maven\.compiler\.(source|target|release)|<java\.version>|<source>|<target>|<release>|sourceCompatibility|targetCompatibility|languageVersion|jvmTarget|JavaVersion\." --include=pom.xml --include=*.gradle --include=*.kts --include=gradle.properties .
    java -version 2>&1 | head -1
    ```
-   - версия в сборке 17 или выше -> запиши `Java <n> - менять не надо`;
-   - версия ниже 17 (8, 11 ...) -> запиши `Java <n> -> нужно 17` и список мест. На Этапе 5
-     это становится ПЕРВЫМ юнитом карты (см. фазу 1). Это обязательно, не вопрос человеку;
-   - локально установленный JDK (`java -version`) ниже 17 -> вопрос человеку в раздел 6:
-     «нужен JDK 17, сейчас установлен <n>» - без него проект не соберётся.
-   **Стиль шагов - `flow` или `steps` (строка паспорта «Стиль шагов»).** Во фрейме есть
-   FlowRunner: тест записывается цепочкой именованных шагов, а действия и проверки лежат в
-   классе-флоу. Для тестов ИФТ и для тестов, которые уже написаны по шагам, это
-   рекомендованный способ. Реши так, человека не спрашивай:
-   - человек сам сказал, как писать («через FlowRunner», «без флоу») -> как сказал;
-   - иначе посчитай:
+   - If the build version is 17 or higher, write `Java <n> - менять не надо`.
+   - If the version is below 17 (8, 11 ...), write `Java <n> -> нужно 17` and list the locations. In Stage 5, this becomes the FIRST migration unit in the map (see phase 1). This is mandatory. Do not ask the user.
+   - If the locally installed JDK (`java -version`) is below 17, add a question to the user in section 6: «нужен JDK 17, сейчас установлен <n>». The project cannot compile without it.
+   **Step style - `flow` or `steps` (passport row «Стиль шагов»).** The framework has FlowRunner. A test uses a chain of named steps. Actions and checks are in a flow class. This is the recommended method for ИФТ tests and tests already written as steps. Decide as follows. Do not ask the user:
+   - If the user specified how to write («через FlowRunner», «без флоу»), follow that instruction.
+   - Otherwise, calculate:
      ```
      grep -rliE "ифт|[^a-z]ift[^a-z]" --include=*.properties --include=*.yml --include=*.yaml --include=pom.xml --include=*.gradle --include=*.md --include=Jenkinsfile . | grep -v "/target/\|/build/\|\.gigacode" | head
      grep -rlE "@Step|Allure\.step\(|[^A-Za-z]step\(\"|// *(Шаг|Step|шаг) *[0-9]" --include=*.java --include=*.kt <каталог тестов> | wc -l
