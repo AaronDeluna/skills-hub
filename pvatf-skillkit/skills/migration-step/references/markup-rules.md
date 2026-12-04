@@ -359,92 +359,96 @@ For migration, record the answer in the map passport, in the «Разметка�
 For an answer `-`, do not add the annotation. Record that decision.
 Do not ask about `@TmsLink`. The user adds manual test keys.
 
-### Команда и ФОС
+### Team and ФОС
 
-`@Team` пишется так: `@Team("<команда> (<ФОС>)")`, например `@Team("uwptext (00CG0000)")`.
-ФОС - код команды: две цифры, буква, буква или цифра, дальше цифры
-(`[0-9]{2}[a-zA-Z][a-zA-Z0-9][0-9]+`, пример `00CG0000`).
+Write `@Team` as `@Team("<команда> (<ФОС>)")`, for example `@Team("uwptext (00CG0000)")`.
+ФОС is the team code: two digits, a letter, a letter or digit, then digits
+(`[0-9]{2}[a-zA-Z][a-zA-Z0-9][0-9]+`, example `00CG0000`).
 
-1. `@Team` уже стоит в проекте (команда «Проверка, что размечено», раздел 5) -> значение
-   бери оттуда, вопросов `teams`, `team`, `fos` нет.
-2. `@Team` нет -> **первый вопрос о значениях - `teams`**: «Сколько команд пишут автотесты в
+1. If the project already has `@Team` (command «Проверка, что размечено», section 5), take its value.
+   Do not ask `teams`, `team` or `fos`.
+2. If `@Team` is absent, **the first question about values is `teams`**: «Сколько команд пишут автотесты в
    этом проекте: одна или несколько?».
-3. `несколько` -> вопрос `team`, второй текст (таблица выше): какие команды и чьи тесты.
-   ФОС каждой команды - в том же ответе, отдельный вопрос `fos` не задаётся. Перед вопросом
-   найди ФОС в проекте командой из п.4; нашлось -> допиши к вопросу строку «В проекте
-   найдено: 1) <ФОС> - <файл>; 2) <ФОС> - <файл>». У команды в ответе нет ФОС или он не
-   похож на ФОС (шаблон выше) -> переспроси ФОС этой команды 1 раз; снова нет -> тесты этой
-   команды без `@Team`, в отчёт: `желательно: @Team нет у <классы> - нет ФОС команды <команда>`.
-   Значение `team: <команда> (<ФОС>) - <тест-классы, модуль или каталог>; <команда> (<ФОС>) - <...>`;
-   в `@Team` - `<команда> (<ФОС>)`. Куда
-   ставить - как `@System` при нескольких КЭ (подраздел «КЭ», п.5): все наследники базового
-   класса одной команды -> над базовым классом, иначе - над каждым тест-классом своей
-   команды. Тесты, про которые человек не сказал, чьи они, - без `@Team`, в отчёт:
-   `желательно: @Team нет у <классы> - команда не названа`.
-4. `одна` -> вопрос `team` (название), затем `fos`. Перед `fos` найди ФОС в проекте, из
-   корня:
+3. For `несколько`, ask `team`, second text (table above): which teams and whose tests.
+   The same answer gives the ФОС of each team. Do not ask `fos` separately.
+   Before the question, find ФОС in the project with the command in item 4.
+   If found, add «В проекте
+   найдено: 1) <ФОС> - <файл>; 2) <ФОС> - <файл>» to the question.
+   If a team has no ФОС in the answer or it does not match the pattern above, ask once more.
+   If it is still absent, leave that team's tests without `@Team`.
+   Add to the report: `желательно: @Team нет у <классы> - нет ФОС команды <команда>`.
+   The value is `team: <команда> (<ФОС>) - <тест-классы, модуль или каталог>; <команда> (<ФОС>) - <...>`.
+   Put `<команда> (<ФОС>)` in `@Team`.
+   Use the placement rule for `@System` with multiple КЭ (subsection «КЭ», item 5).
+   If all descendants of a base class belong to one team, add it above the base class.
+   Otherwise, add it above each test class of that team.
+   Leave tests without `@Team` if the user did not identify their team.
+   Add to the report: `желательно: @Team нет у <классы> - команда не названа`.
+4. For `одна`, ask `team` (name), then `fos`.
+   Before `fos`, find ФОС in the project from the root:
    `grep -rnowE "[0-9]{2}[a-zA-Z][a-zA-Z0-9][0-9]+" --include='*.java' --include='*.kt' --include='*.properties' --include='*.yml' --include='*.yaml' --include='*.xml' --include='*.md' --include='Jenkinsfile*' . | grep -v "/target/\|/build/\|\.gigacode" | head -20`
-   Строка вывода - `<файл>:<строка>:<ФОС>`. Одинаковые - один ФОС. Сам ФОС из вывода не
-   выбирай и в разметку без ответа не ставь: под этот шаблон попадают и посторонние строки.
-   - ничего не нашлось -> вопрос `fos`, первый текст;
-   - нашлось -> вопрос `fos`, второй текст - найденные ФОС пунктами, каждый на своей строке:
+   An output line is `<файл>:<строка>:<ФОС>`. Identical values count as one ФОС.
+   Do not select a ФОС from the output or add it without an answer: unrelated strings also match this pattern.
+   - If nothing is found, ask `fos`, first text.
+   - If values are found, ask `fos`, second text, with each found ФОС on a separate line:
      ```
      Какой ФОС у команды? В проекте найдено:
      1) <ФОС> - <файл>
      2) <ФОС> - <файл>
      ```
-     Ответ - номер пункта или ФОС. Человек написал свой ФОС -> бери его.
-   Ответ не похож на ФОС (шаблон выше) -> повтори вопрос `fos` один раз.
-5. Значение: `team: <команда> (<ФОС>)` - его агент и ставит в `@Team`, ровно так: название,
-   пробел, ФОС в круглых скобках. Без скобок или без ФОС - ошибка, и при одной команде, и при нескольких. Ответ `-` на `team`
-   или `fos` -> `team: -`, `@Team` не ставят.
+     The answer is an item number or a ФОС. If the user gives another ФОС, use it.
+   If the answer does not match the ФОС pattern above, repeat question `fos` once.
+5. The value is `team: <команда> (<ФОС>)`.
+   The agent puts it in `@Team` exactly like this: name, space, ФОС in parentheses.
+   Missing parentheses or ФОС is an error for one team and for multiple teams.
+   For answer `-` to `team` or `fos`, use `team: -`. Do not add `@Team`.
 
-### КЭ: поиск, несколько КЭ в проекте
+### КЭ: search and multiple КЭ in a project
 
-В одном проекте может быть несколько КЭ (2-4 - это нормально). Каждый тест-класс
-размечается КЭ той системы, к которой он относится.
+A project can have multiple КЭ (2-4 is normal).
+Each test class gets the КЭ of its system.
 
-1. Найди все КЭ, из корня проекта:
+1. Find all КЭ from the project root:
    `grep -rnowE "CI[0-9]+" --include='*.java' --include='*.kt' --include='*.properties' --include='*.yml' --include='*.yaml' --include='*.xml' --include='*.gradle' --include='*.kts' --include='*.md' --include='Jenkinsfile*' . | grep -v "/target/\|/build/\|\.gigacode"`
-   Строка вывода - `<файл>:<строка>:<КЭ>`. Одинаковые КЭ - один КЭ.
-2. Принадлежность. КЭ относится к тест-классу, если найден явно там, где этот класс:
-   - в файле тест-класса (`@System`, константа, комментарий, URL, строка) -> этот тест-класс;
-   - в файле базового класса -> все его наследники;
-   - в настройках или файле сборки модуля (`<модуль>/src/test/resources/`, `<модуль>/pom.xml`,
-     `<модуль>/build.gradle`) -> все тест-классы этого модуля.
-   Ближнее место главнее: файл класса, потом базовый класс, потом модуль. КЭ в README,
-   Jenkinsfile, корневых настройках - КЭ проекта: принадлежность класса он не задаёт.
-3. Итог:
-   - КЭ не найден -> вопрос `system`, первый текст (таблица выше);
-   - найден один КЭ -> он у всех тест-классов, `из проекта: <файл>`, вопроса нет;
-   - найдено несколько -> тест-класс с явной принадлежностью (п.2) получает свой КЭ, вопроса
-     про него нет. Тест-классы без явной принадлежности, а также класс, у которого в одном
-     месте два разных КЭ, -> вопрос `system`, второй текст: по вопросу на группу (модуль,
-     каталог или список классов). Сам КЭ по смыслу не выбирай.
-   Второй текст вопроса - найденные КЭ пунктами, каждый на своей строке:
+   An output line is `<файл>:<строка>:<КЭ>`. Identical values count as one КЭ.
+2. Association. A КЭ belongs to a test class if it is explicit at the class location:
+   - in the test class file (`@System`, constant, comment, URL, string) - that test class;
+   - in a base class file - all its descendants;
+   - in module settings or a build file (`<модуль>/src/test/resources/`, `<модуль>/pom.xml`,
+     `<модуль>/build.gradle`) - all test classes of that module.
+   The nearest location takes precedence: class file, then base class, then module.
+   A КЭ in README, Jenkinsfile or root settings is a project КЭ. It does not associate a class.
+3. Result:
+   - If no КЭ is found, ask `system`, first text (table above).
+   - If one КЭ is found, use it for all test classes. Record `из проекта: <файл>`. Do not ask.
+   - If multiple КЭ are found, give each test class with an explicit association (item 2) its КЭ.
+     Do not ask about it.
+     Ask `system`, second text, for test classes without an explicit association and classes with two different КЭ at one location.
+     Ask once per group (module, directory or list of classes). Do not select a КЭ by meaning.
+   The second question text lists each found КЭ on a separate line:
    ```
    В проекте найдено несколько КЭ:
    1) <КЭ> - <где найден: файл>
    2) <КЭ> - <где найден: файл>
    К какому КЭ относятся тесты <модуль / каталог / классы>?
    ```
-   Ответ - номер пункта или КЭ. Человек написал КЭ не из списка -> бери его.
-4. Значение `system`: один КЭ -> `<КЭ>`; несколько -> `<КЭ> - <тест-классы, модуль или
+   The answer is an item number or a КЭ. If the user gives a КЭ outside the list, use it.
+4. The `system` value for one КЭ is `<КЭ>`; for multiple КЭ it is `<КЭ> - <тест-классы, модуль или
    каталог>; <КЭ> - <...>`.
-5. Куда ставить `@System`: все наследники базового класса с одним КЭ -> над базовым
-   классом. Наследники с разными КЭ -> над каждым тест-классом, над базовым классом не ставь.
+5. If all descendants of a base class have one КЭ, add `@System` above the base class.
+   If descendants have different КЭ, add it above each test class. Do not add it above the base class.
 
-## 5. Когда разметка не нужна
+## 5. When markup is not needed
 
-Разметка (юнит `markup` или правки в отдельной проверке) не нужна, если:
-- каждый тест-класс уже размечен набором агента (раздел 1, сам или через базовый класс;
-  `@Team` не считается - она желательная, раздел 1) и
-  нет ключей тест-кейсов в аннотациях тест-методов, которые можно взять в `@TmsLink` (раздел 2а);
-- `scope: core` - тесты в этом режиме не меняются (только миграция);
-- allure-annotations в сборке ниже 2.x, а поднять версию человек отказался (раздел 2б,
-  п.2): разметить по правилам нельзя.
+Markup (the `markup` unit or changes in a separate check) is not needed in these cases:
+- Every test class already has the agent set (section 1, directly or through a base class).
+  Do not count `@Team`: it is recommended (section 1).
+  Also, no test method annotation has a test case (TC) key eligible for `@TmsLink` (section 2а).
+- `scope: core` - tests do not change in this mode (migration only).
+- The build has allure-annotations below 2.x and the user refused an upgrade (section 2б, item 2).
+  Markup per the rules is not possible.
 
-Проверка, что размечено (по каталогу тестов):
+Проверка, что размечено (per test directory):
 ```
 grep -rlE "@(TestLayer|ApiTest|DbTest|MqTest|UiTest|UnitTest|CdcConsumerTest|CdcProviderTest|PerformanceTest)\b" --include='*.java' --include='*.kt' <каталог тестов>
 grep -rlE "@(TestStage|IsolatedTest|DevStandTest|StStandTest|IftStandTest|PsiStandTest|PromStandTest)\b" --include='*.java' --include='*.kt' <каталог тестов>
@@ -453,69 +457,72 @@ grep -rlE "@Team\(" --include='*.java' --include='*.kt' <каталог тест
 grep -rlE "@(Regress|CriticalRegress)\b" --include='*.java' --include='*.kt' <каталог тестов>
 grep -rlE "@(Story|Issue)\b" --include='*.java' --include='*.kt' <каталог тестов>
 ```
-Файл есть в выводе -> аннотация стоит над его классом (проверь глазами, что над `class`, а
-не над одним методом). Регресс и задача - две разные строки набора: каждая проверяется
-отдельно.
+If a file is in the output, its class has the annotation.
+Check visually that it is above `class`, not only above a method.
+Regression and task are two different rows in the set. Check each separately.
 
-Зависимость и версия - по дереву зависимостей сборки, не поиском по файлам (таймаут каждой команды дерева - 600 секунд; таймаут -> прерви, это «команда упала»). Дерево
-показывает версию, которая реально попадёт в тесты, даже если её задают свойство,
-родительский pom, BOM или другая библиотека. Из корня проекта:
-- Maven (нет `mvnw` -> `mvn`):
+Use the build dependency tree for the dependency and version. Do not search files.
+The timeout for each tree command is 600 seconds. On timeout, interrupt it: this is «команда упала».
+The tree shows the version that reaches the tests, even if a property, parent pom, BOM or another library sets it.
+Run from the project root:
+- Maven (if `mvnw` is absent, use `mvn`):
   ```
   ./mvnw dependency:tree -Dincludes=ru.sber.qa:allure-annotations
   ```
-  Дерево печатается по каждому модулю (строка `--- ... @ <модуль> ---`). Строка
-  `ru.sber.qa:allure-annotations:jar:<версия>:<scope>` в блоке модуля -> в модуле есть, версия -
-  четвёртое поле. Строки нет -> в модуле нет;
-- Gradle (нет `gradlew` -> `gradle`), по каждому модулю с тестами (один модуль - без
-  `:<модуль>`):
+  The tree prints a block for each module (line `--- ... @ <модуль> ---`).
+  If the module block has `ru.sber.qa:allure-annotations:jar:<версия>:<scope>`, the module has the dependency.
+  The fourth field is the version. If the line is absent, the module does not have it.
+- Gradle (if `gradlew` is absent, use `gradle`), for each module with tests.
+  For one module, omit `:<модуль>`:
   ```
   ./gradlew -q :<модуль>:dependencies --configuration testRuntimeClasspath | grep "ru.sber.qa:allure-annotations"
   ```
-  Строка `ru.sber.qa:allure-annotations:<версия>` -> есть. В строке есть `->`
-  (`...:1.8.3 -> 2.0.2` или `ru.sber.qa:allure-annotations -> 2.0.2`) -> версия - то, что
-  после `->`. Пометки `(*)`, `(c)` в конце строки не часть версии. Пусто -> в модуле нет:
-  grep ничего не нашёл - это не ошибка команды.
-Запомни по каждому модулю с тестами: `есть <версия>` или `нет`. В разных модулях разные
-версии -> для раздела 2б, п.2 бери самую низкую.
-Команда упала (Maven - `BUILD FAILURE`, Gradle - `FAILURE:` или `What went wrong`: нет сети,
-не скачались зависимости, ошибка сборки) -> зависимость не
-определена: покажи первые строки ошибки; что делать - раздел 2б, п.2. По файлам, .jar,
-`~/.m2` и в интернете зависимость не ищи - только дерево.
+  The line `ru.sber.qa:allure-annotations:<версия>` shows the dependency is present.
+  If the line has `->` (`...:1.8.3 -> 2.0.2` or `ru.sber.qa:allure-annotations -> 2.0.2`), the version follows `->`.
+  The marks `(*)`, `(c)` at the end are not part of the version.
+  Empty output means the module lacks the dependency. grep found nothing: this is not a command error.
+Record `есть <версия>` or `нет` for each module with tests.
+If versions differ between modules, use the lowest for section 2б, item 2.
+If the command fails, the dependency is unknown.
+Examples are Maven `BUILD FAILURE`, Gradle `FAILURE:` or `What went wrong`: no network, failed downloads or build error.
+Show the first error lines. For the next action, see section 2б, item 2.
+Do not search files, .jar, `~/.m2` or the internet for the dependency. Use only the tree.
 
-«Allure в сборке» - есть ли `allure-java-commons` (раздел 6, п.5), тем же деревом зависимостей:
-- Maven: `./mvnw dependency:tree -Dincludes=io.qameta.allure:allure-java-commons` - строка
-  `io.qameta.allure:allure-java-commons:jar:<версия>:<scope>` в блоке модуля -> есть;
-- Gradle: `./gradlew -q :<модуль>:dependencies --configuration testRuntimeClasspath | grep "io.qameta.allure:allure-java-commons"` -
-  строка есть -> есть, пусто -> нет.
-Команда упала -> не определено: в отчёт первые строки ошибки, разметку это не останавливает.
+«Allure в сборке» checks for `allure-java-commons` (section 6, item 5) with the same dependency tree:
+- Maven: `./mvnw dependency:tree -Dincludes=io.qameta.allure:allure-java-commons`.
+  The line `io.qameta.allure:allure-java-commons:jar:<версия>:<scope>` in the module block means it is present.
+- Gradle: `./gradlew -q :<модуль>:dependencies --configuration testRuntimeClasspath | grep "io.qameta.allure:allure-java-commons"`.
+  A line means it is present. Empty output means it is absent.
+If the command fails, the result is unknown. Add the first error lines to the report. This does not stop markup.
 
-Пакет и аннотации - из jar библиотеки (раздел 0, исключение; только когда версия 2.x уже
-в сборке и только для аннотации, которой нет в таблице импортов раздела 2, п.5). Сначала путь к jar - его даёт сама сборка, по папкам не ищи:
+Пакет и аннотации - из jar библиотеки (section 0, exception).
+Use this only when version 2.x is already in the build and only for an annotation absent from the import table (section 2, item 5).
+First get the jar path from the build. Do not search directories:
 - Maven:
   ```
   ./mvnw -q dependency:build-classpath -Dmdep.outputFile=/dev/stdout | tr ':' '\n' | grep "allure-annotations-.*\.jar" | sort -u
   ```
-- Gradle - ровно эта папка, с версией из дерева:
+- Gradle - this exact directory, with the version from the tree:
   ```
   find ~/.gradle/caches/modules-2/files-2.1/ru.sber.qa/allure-annotations/<версия> -name "allure-annotations-<версия>.jar"
   ```
-Потом список аннотаций и их пакет:
+Then list the annotations and their packages:
 ```
 jar tf <путь к jar> | grep '\.class$' | grep -v '\$'
 ```
-Каждая строка - одна аннотация со своим пакетом: `ru/sber/qa/allure/layer/layers/UiTest.class`
--> класс `UiTest`, импорт `ru.sber.qa.allure.layer.layers.UiTest` (косые черты - точки, без
-`.class`). Запиши пакет для каждой аннотации из раздела 1 отдельно, пакеты разные. Что принимает аннотация (есть ли `value`), если неясно, как её писать:
-`javap -cp <путь к jar> <пакет>.<Аннотация>`. Больше в jar ничего не смотри: не распаковывай,
-не декомпилируй, другие jar не открывай.
+Each line is one annotation with its package: `ru/sber/qa/allure/layer/layers/UiTest.class`
+means class `UiTest`, import `ru.sber.qa.allure.layer.layers.UiTest` (replace slashes with dots, omit `.class`).
+Record the package for each annotation from section 1 separately. Packages differ.
+If the annotation syntax is unclear, check what it accepts (whether it has `value`):
+`javap -cp <путь к jar> <пакет>.<Аннотация>`.
+Do not inspect anything else in the jar. Do not unpack or decompile it. Do not open other jars.
 
-Где записан номер версии (нужно только для подъёма версии, раздел 2, п.6):
+Где записан номер версии (needed only for a version upgrade, section 2, item 6):
 ```
 grep -rn "allure-annotations" --include=pom.xml --include='*.gradle' --include='*.kts' --include='*.toml' . | grep -v "/target/\|/build/"
 ```
-Версия записана свойством (`${allure.annotations.version}`, `libs.versions.toml`) -> место -
-это свойство: `grep -rn "<имя свойства>" --include=pom.xml --include='*.gradle' --include='*.kts' --include='*.properties' --include='*.toml' .`.
+If a property sets the version (`${allure.annotations.version}`, `libs.versions.toml`), the property is the location:
+`grep -rn "<имя свойства>" --include=pom.xml --include='*.gradle' --include='*.kts' --include='*.properties' --include='*.toml' .`.
 
 Ключи тест-кейсов - скриптом, не grep-ом. Скрипт берёт только тест-методы (`@Test`,
 `@ParameterizedTest`, `@RepeatedTest`, `@TestTemplate`) с типом возврата `void` (Kotlin - `fun`) и ищет ключ в значениях
