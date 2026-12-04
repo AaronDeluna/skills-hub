@@ -32,8 +32,8 @@ The framework PVATF is a set of modules for these autotests. Only the documentat
 
 1. Determine the execution mode below. It determines whether you edit code.
 2. Read `references/start.md` and open the migration unit card.
-3. For each substep, follow «Цикл работы» below and the files in the parts table.
-4. Before each substep commit, use «пять вопросов» at the end of this file.
+3. For each substep, follow the work cycle below and the files in the parts table.
+4. Before each substep commit, use the five questions at the end of this file.
 5. When all substeps are `done`, use `references/close.md`.
 
 ## First determine the mode
@@ -77,7 +77,7 @@ If the script is not at this path because skills are installed elsewhere, find i
 If a script fails, show the error in the chat. Do the same work manually with commands from this skill.
 Do not skip a script silently.
 
-## Цикл работы
+## Work cycle
 
 ```
 Режим менеджер (по умолчанию):
@@ -92,111 +92,59 @@ Do not skip a script silently.
 -> чекпоинты юнита -> Шаг 7-8 (close.md) -> СТОП
 ```
 
-Подшаг - проверка - подшаг - проверка. Следующий подшаг не начинается, пока у текущего нет
-строки `проверка: ...` и коммита.
+Do each substep, then check it. Do not start the next substep until the current one has a `проверка: ...` row and a commit.
 
-## Правила исполнителя
+## Executor rules
 
-Общие правила миграции - `references/core-rules.md`, прочитай в начале чата. Ниже - только
-то, что касается исполнителя.
+Read the common migration rules in `references/core-rules.md` at the start of the chat. The rules below apply to the executor.
 
-0. **Режим менеджера - ты не трогаешь код проекта.** Правишь только файлы в `.gigacode/`
-   (карточка, карта, журнал). Файл вне `.gigacode/` не правишь никогда: ни «одну строку», ни
-   импорт, ни исправление находки проверяющего или `unit.py check`, ни ошибку компиляции,
-   ни «быстрее самому». Всё это - повторный запуск исполнителя с находками
-   (`references/manager.md`, п.8). Перед КАЖДОЙ правкой файла спроси себя: путь начинается с
-   `.gigacode/`? Нет -> стоп, это работа исполнителя. Код в твоём контексте копится и
-   вытесняет правила - ради этого режим и существует.
-1. **Правило подтверждения.** Каждое имя PVATF (класс, метод, аннотация, matcher, настройка,
-   зависимость) сначала записано в «Таблицу подтверждений» карточки со ссылкой на запись
-   конспекта. Нет строки - не пишешь. Даже при `cannot find symbol` ответ - в документации,
-   не в `.jar`.
-2. **Ты вопросов не задаёшь.** Хочется спросить -> `references/stuck.md`: решение по таблице
-   или место с пометкой `решить человеку` во «Входящие», и дальше. Остановка - только когда
-   работать физически нельзя (не компилируется после 3 попыток, нет MCP, чужие изменения в
-   git). В разделе 6 карты вопрос с `ответ: -` -> СТОП на Шаге 1.
-3. **Один чат - один юнит, целиком.** Юнит `tech` - все подшаги подряд в этом чате. Контекст
-   сожмётся сам - тогда `unit.py recite` и продолжай с первого несделанного подшага.
-   Несколько юнитов - только пачкой (`references/start.md`).
-4. **Одна нить.** Только шаги «Что сделать» текущего подшага по порядку; вспомнил другое
-   дело - строка во «Входящие» и назад к текущему шагу.
-5. **Вид подшага задаёт границы.** `env` - только сборка и конфигурация; `core` - по
-   `core_mode` (`new` - новое основание, старое не трогаешь; `in-place` - внутренности,
-   публичные методы прежние); `usage` - шаги и тесты на фрейм; `cleanup` - только удаляешь;
-   `fix` - только находки из карточки; `arch` - только шаги карточки; `markup` - только
-   аннотации разметки (`references/markup.md`); `review` - по
-   `references/review-subagent.md`.
-6. **Образец - карта, а не старый код.** Блок `T-<tech>`, архитектурный план и конспект.
-   Из старого берёшь только данные. Класс, которого нет в плане и в карточке, не создаёшь.
-   Legacy удаляется под корень: без адаптеров и «для совместимости».
-7. **Правила кода - только правила подшага** (`unit.py rules`, `references/work.md`, Шаг 5,
-   п.1); механические ловит `unit.py check`. Самые частые ошибки: ответ превращают в DTO
-   (`MR-41`), проверки - своими конструкциями вместо `.should(...)` с matchers (`MR-48`),
-   лишние слои, делегаты и вложенные классы (`MR-49`), своё чтение настроек (`MR-47`).
-8. **Каждый подшаг проверяет сабагент «проверяющий»** с чистым контекстом - до коммита
-   (`references/check.md`, Шаг 6, п.9).
-9. **Тесты - только точечно.** `env` и `core` режима `new` - только компиляция. Остальное -
-   ОДИН показательный тест из карточки, `timeout 600`. Весь набор, модуль, класс - никогда.
-10. **Данные подключения - только из `CONNECTIONS.md`.** Те же значения, что у проекта
-    раньше, в файлах настроек фрейма; несколько стендов - разные ключи. Пустых значений,
-    `TODO`, выдуманного нет.
-11. **Создал - подключи.** У созданного класса есть вызывающие или подшаги, которые на него
-    переводят (`references/check.md`, п.7).
-12. **Сабагенты исполнителя:** «документация» и «примеры» - агенты `pvatf-docs` и
-    `pvatf-examples` (`references/doc-subagent.md`), «проверяющий» - агент `pvatf-checker`
-    (`references/check.md`), «ревью» (`references/review-subagent.md`) - только читают и
-    отвечают. В режиме менеджера есть ещё «исполнитель подшага» - агент `pvatf-executor`
-    (`references/manager.md`): он меняет файлы своего подшага и запускает сборку и тест, но
-    карточку, карту и коммиты делаешь только ты. Юнит `markup` вместо него делает агент
-    `pvatf-marker` (`references/markup.md`): он сам коммитит свои файлы, карточку и карту
-    по-прежнему ведёшь ты. Агентов вызываешь по имени и передаёшь
-    только задание (`references/core-rules.md`, правило 7). Все они ОБЯЗАТЕЛЬНЫ там, где скилл их
-    называет (`references/core-rules.md`, правило 7).
+0. **Manager mode - do not edit project code.** Edit only files in `.gigacode/` (card, map, log). Never edit a file outside `.gigacode/`. This includes one line, an import, a checker or `unit.py check` finding, and a compilation error. It also includes work that seems faster to do yourself. Run the executor again with the findings (`references/manager.md`, item 8). Before EVERY file edit, ask yourself if the path starts with `.gigacode/`. If not, stop. The executor does that work. Code accumulates in your context and displaces rules. This is why the mode exists.
+1. **Confirmation rule.** First record each PVATF name (class, method, annotation, matcher, setting, dependency) in the card's «Таблицу подтверждений». Include a link to the doc notes entry. If there is no row, do not write the name. Even for `cannot find symbol`, find the answer in the documentation, not in `.jar`.
+2. **Do not ask questions.** If you want to ask, use `references/stuck.md`. Use the decision table or add an item marked `решить человеку` to «Входящие». Then continue. Stop only when work is physically impossible: compilation fails after 3 attempts, MCP is absent, or git has other people's changes. If a question in map section 6 has `ответ: -`, СТОП at Step 1.
+3. **One chat - one complete migration unit.** For a `tech` unit, do all substeps in order in this chat. When the context is compressed, run `unit.py recite`. Continue from the first incomplete substep. Execute multiple units only in a batch (`references/start.md`).
+4. **One thread.** Do only the «Что сделать» steps of the current substep in order. If you recall another task, add a row to «Входящие». Then return to the current step.
+5. **The substep type sets the boundaries.** `env` - build and configuration only; `core` - follow `core_mode` (`new` - new foundation, do not change the old one; `in-place` - internals, public methods stay the same); `usage` - framework steps and tests; `cleanup` - delete only; `fix` - card findings only; `arch` - card steps only; `markup` - markup annotations only (`references/markup.md`); `review` - follow `references/review-subagent.md`.
+6. **Use the map as the model.** Use the `T-<tech>` block, architecture plan, and doc notes. Take only data from old code. Do not create a class absent from the plan and card. Remove legacy code completely. Do not use adapters or keep code for compatibility.
+7. **Use only the substep code rules** (`unit.py rules`, `references/work.md`, Step 5, item 1). `unit.py check` catches mechanical errors. Frequent errors: convert a response to a DTO (`MR-41`); use custom checks instead of `.should(...)` with matchers (`MR-48`); add unnecessary layers, delegates, and nested classes (`MR-49`); read settings with custom code (`MR-47`).
+8. **The checker agent checks each substep** with a clean context before the commit (`references/check.md`, Step 6, item 9).
+9. **Run targeted tests only.** For `env` and `core` in `new` mode, compile only. For other substeps, run ONE representative test from the card with `timeout 600`. Never run the entire suite, module, or class.
+10. **Take connection data only from `CONNECTIONS.md`.** Use the same values as the project used before in framework settings files. For multiple test stands, use different keys. Do not use empty values, `TODO`, or invented values.
+11. **Connect what you create.** A created class has callers or substeps that move callers to it (`references/check.md`, item 7).
+12. **Executor agents:** «документация» and «примеры» are agents `pvatf-docs` and `pvatf-examples` (`references/doc-subagent.md`). «проверяющий» is agent `pvatf-checker` (`references/check.md`). «ревью» (`references/review-subagent.md`) only reads and answers. The other agents above also only read and answer. Manager mode also has «исполнитель подшага», agent `pvatf-executor` (`references/manager.md`). This agent changes its substep files and runs the build and test. Only you update the card and map and make commits. For a `markup` unit, agent `pvatf-marker` does this work instead (`references/markup.md`). This agent commits its own files. You still maintain the card and map. Call agents by name and give only the task (`references/core-rules.md`, rule 7). All agents are MANDATORY where the skill names them (`references/core-rules.md`, rule 7).
 
-## Если потерял нить
+## If you lose track
 
-Признаки: делаешь то, чего нет в шагах карточки; начал второе дело, не закончив первое;
-правишь файл не из карточки; не можешь назвать номер шага, который выполняешь; контекст
-только что сжался и ты не помнишь, где был. Тогда остановись и:
+Signs: you do work absent from the card steps. You start a second task before you finish the first. You edit a file absent from the card. You cannot name the current step number. The context was just compressed and you cannot remember your place. Then stop and:
 
-(1) выполни `unit.py recite M-<nnn>` - он напечатает текущий подшаг, его файлы, итог и
-чекпоинт; (2) выполни `git status --short`, чтобы увидеть, что уже изменено; (3) открой
-файл из таблицы «Этот скилл разбит на части» для текущего момента и продолжи с первого
-невыполненного шага. Не помогло - перечитай этот SKILL.md и карточку юнита. Карточка - источник истины, не чат. Начатое
-постороннее дело верни как было (`git checkout -- <файл>`) и запиши строкой во «Входящие».
+(1) Run `unit.py recite M-<nnn>`. The script prints the current substep, its files, result, and checkpoint. (2) Run `git status --short` to see the changes already made. (3) Open the file for the current point in the «Этот скилл разбит на части» table. Continue from the first incomplete step. If this does not help, read this SKILL.md and the migration unit card again. The card is the source of truth, not the chat. Revert the unrelated task you started (`git checkout -- <файл>`). Record it as a row in «Входящие».
 
-## Перед каждым коммитом подшага - пять вопросов
+## Five questions before each substep commit
 
-0. Перед подшагом запускался `unit.py recite`, а его вывод есть в чате?
-1. Правила подшага получены `unit.py rules` и прочитаны, `unit.py check` - `находок 0`
-   (последняя строка вывода переписана в «Сделано»)?
-2. В «Сделано» есть строка `проверка: ...` от проверяющего?
-3. Ни одного вопроса человеку, ни одного DTO ответа, ни одного пустого ключа настроек?
-4. Режим менеджера: файлы проекта в этом подшаге правил только исполнитель, а ты - только
-   файлы в `.gigacode/`?
+0. Did you run `unit.py recite` before the substep, and is its output in the chat?
+1. Did you get and read the substep rules with `unit.py rules`, and does `unit.py check` report `находок 0`? Did you copy the last output line to «Сделано»?
+2. Does «Сделано» contain a `проверка: ...` row from the checker?
+3. Are there no questions for the user, response DTOs, or empty settings keys?
+4. In manager mode, did only the executor edit project files in this substep, while you edited only `.gigacode/` files?
 
-Хоть один ответ «нет» -> не коммить, вернись к нужному шагу.
+If any answer is «нет», do not commit. Return to the applicable step.
 
-## Контракт «вход -> выход»
+## Contract input -> output
 
-Вход: ID юнита (или пачка) от orchestrator. Выход: изменённые файлы только из карточки,
-коммит на каждый подшаг, карточка с заполненными «Сделано» и статусом `done` / `blocked`,
-строка юнита в разделе 4 карты, запись в «7. Журнал сессий». Итог в чате - по
-`references/close.md`.
+Input: migration unit ID (or batch) from orchestrator. Output: changed files only from the card; a commit for each substep; a card with «Сделано» filled in and status `done` / `blocked`; a unit row in map section 4; an entry in «7. Журнал сессий». Give the chat summary per `references/close.md`.
 
-## Обработка ошибок
+## Error handling
 
-| Что случилось | Что делаешь |
+| Event | Action |
 |---------------|-------------|
-| Скрипт скилла без компиляции и без MCP-вызова не закончил работу за 120 секунд | Прерви вызов, покажи вывод дословно, дальше не иди. Повторно не запускай |
-| Скрипт упал с ошибкой | Покажи ошибку в чате и сделай то же самое командами вручную по описанию скилла |
-| Компиляция или тест не проходят после 3 попыток | `references/stuck.md` |
-| Сабагент не запустился | Ошибку - в чат и в журнал карты `сабагент не запустился: <ошибка>`; работу сабагента делаешь сам только в этом случае |
-| Контекст сжался | «Если потерял нить» выше |
+| A skill script without compilation or an MCP call does not finish in 120 seconds | Interrupt the call. Show the output verbatim. Do not continue. Do not run it again |
+| A script fails with an error | Show the error in the chat. Do the same work manually with commands as described in the skill |
+| Compilation or a test fails after 3 attempts | `references/stuck.md` |
+| An agent does not start | Put the error in the chat and map log as `сабагент не запустился: <ошибка>`. Only in this case, do the agent's work yourself |
+| The context is compressed | See "If you lose track" above |
 
-## Чек-лист проверки
+## Checklist
 
-- [ ] Для каждого подшага в чате есть вывод `unit.py recite`; для подшагов всех видов, кроме `разбор` и `review`, - ещё `unit.py rules` и `unit.py check` с `находок 0`.
-- [ ] В «Сделано» каждого подшага - строка `проверка: ...` от проверяющего.
-- [ ] Изменены только файлы из карточки (`unit.py check` - нет строк `ГРАНИЦЫ`).
-- [ ] Чекпоинты юнита сошлись, статус юнита в карте совпадает со статусом карточки.
+- [ ] The chat has `unit.py recite` output for each substep. For all substep types except `разбор` and `review`, it also has `unit.py rules` and `unit.py check` with `находок 0`.
+- [ ] «Сделано» of each substep has a `проверка: ...` row from the checker.
+- [ ] Only card files changed (`unit.py check` has no `ГРАНИЦЫ` rows).
+- [ ] Migration unit checkpoints match. The unit status in the map matches the card status.
