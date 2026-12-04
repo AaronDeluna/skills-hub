@@ -34,99 +34,109 @@ First, read `references/autotest-rules.md` for the common environment and genera
 `find . ~/.gigacode -path "*env-check/scripts/env_check.py" 2>/dev/null | head -1`.
 Use the path that the command finds.
 
-## Шаги
+## Steps
 
-### Режим check
+### check mode
 
-1. Версии фрейма. Сначала проверь, нужен ли запрос:
+1. Check whether the framework version needs a request:
    ```
    python3 .gigacode/skills/env-check/scripts/env_check.py --notes-fresh .gigacode/data/autotest/release-notes.md
    ```
-   `RELEASE NOTES: СВЕЖИЕ` -> MCP не вызывай, файл не трогай, сразу команда проверки ниже.
-   `НУЖЕН ЗАПРОС` -> вызови MCP-инструмент `get_pvat_release_notes` (таймаут 120 секунд; таймаут или
-   ошибка -> повтори 1 раз) и запиши в `.gigacode/data/autotest/release-notes.md` только строки-заголовки релизов - строки, где стоит номер версии
-   (`## <версия>`, «Версия <версия> от <дата>»), дословно, по строке на релиз, не больше 30 строк.
-   Описания изменений не переписывай: из файла скрипт берёт только номера версий. Нельзя:
-   переписать ответ целиком. Нельзя: написать номер версии от себя - только строки из ответа.
-   Снова ошибка -> файл не пиши. В команде ниже вместо `--release-notes <файл>` поставь
-   `--offline` (и `--example <путь>`, если человек дал проект-пример): скрипт сам найдёт версию
-   в скачанных исходниках фрейма (теги git), потом в проекте-примере, и напишет её в строку
-   `САМАЯ НОВАЯ` с пометкой «без MCP». Сам версию не ищешь и не выбираешь.
-   Запусти (таймаут команды - 600 секунд; компиляцию скрипт сам ограничивает 540 секундами):
+   If the result is `RELEASE NOTES: СВЕЖИЕ`, do not call MCP or change the file. Run the check command below.
+   If the result is `НУЖЕН ЗАПРОС`, call the MCP tool `get_pvat_release_notes` with a 120-second timeout.
+   If a timeout or error occurs, repeat the call once.
+   Write only release heading lines with version numbers to `.gigacode/data/autotest/release-notes.md`.
+   Copy them verbatim, one line per release, with no more than 30 lines.
+   The lines have the form `## <версия>` or «Версия <версия> от <дата>».
+   Do not copy change descriptions. The script takes only version numbers from the file.
+   Do not copy the full response. Do not write a version number yourself. Use only lines from the response.
+   If the error occurs again, do not write the file.
+   In the command below, replace `--release-notes <файл>` with `--offline`.
+   If the user supplied an example project, also use `--example <путь>`.
+   The script finds the version in the downloaded framework sources (git tags), then in the example project.
+   It writes the version in the `САМАЯ НОВАЯ` line with the mark «без MCP».
+   Do not find or select the version yourself.
+   Run the command with a 600-second timeout. The script limits compilation to 540 seconds:
    ```
    python3 .gigacode/skills/env-check/scripts/env_check.py --release-notes .gigacode/data/autotest/release-notes.md
    ```
-   Скрипт сам выбирает команду компиляции (`mvn -q -DskipTests test-compile` или
-   `gradle -q testClasses`, обёртка в приоритете), пишет `.gigacode/data/autotest/ENV.json`
-   и печатает сводку.
-2. Покажи человеку сводку по шаблону из раздела «Контракт» - строки `СТАТУС`, `E1`-`E6` и
-   все строки `ПРОБЛЕМА` дословно.
-3. `СТАТУС: failed` -> предложи одной строкой: «Напишите: `/orchestrator настрой окружение`».
-   Ничего не исправляй сам.
-4. Строка `ПРОБЛЕМА: info · FRAME_OUTDATED` -> фрейм отстаёт от самой новой версии. Статус она не
-   меняет. В строке «Дальше» добавь: «`/orchestrator обнови окружение` - обновить фрейм до <версия>».
+   The script selects the compilation command: `mvn -q -DskipTests test-compile` or `gradle -q testClasses`.
+   The wrapper has priority. The script writes `.gigacode/data/autotest/ENV.json` and prints a summary.
+2. Show the user the summary in the format in the Contract section.
+   Show the `СТАТУС`, `E1`-`E6` and all `ПРОБЛЕМА` lines verbatim.
+3. If `СТАТУС: failed`, suggest in one line: «Напишите: `/orchestrator настрой окружение`».
+   Do not fix anything yourself.
+4. If the output has `ПРОБЛЕМА: info · FRAME_OUTDATED`, the framework version is older than the latest version.
+   This line does not change the status. Add to the «Дальше» line: «`/orchestrator обнови окружение` - обновить фрейм до <версия>».
 
-### Режим init
+### init mode
 
-1. Значения каркаса:
+1. Get the skeleton values:
    ```
    python3 .gigacode/skills/env-check/scripts/env_init.py defaults
    ```
-   `ПРОЕКТ УЖЕ ЕСТЬ` -> каркас не нужен: выполни режим setup, закончи.
-   groupId, artifactId, корень пакетов и стиль шагов названы в просьбе -> бери их. Иначе спроси
-   одним сообщением (это разрешённый вопрос, ответа жди):
+   If the result is `ПРОЕКТ УЖЕ ЕСТЬ`, the skeleton is not required. Run setup mode and stop.
+   If the request specifies groupId, artifactId, the package root and the step style, use them.
+   Otherwise, ask in one message. This question is permitted. Wait for the answer:
    «1) groupId, artifactId и корень пакетов через запятую? Пустой ответ - <значения из строки ПО УМОЛЧАНИЮ>.
    2) Как писать шаги тестов: `steps` - классы шагов предметной области, или `flow` - классы-флоу
    и FlowRunner? Выбор сохранится, все следующие тесты пойдут в том же стиле. Пустой ответ - `steps`».
-2. Каркас (только Maven: проект-пример фрейма - Maven; Gradle просят -> скажи, что каркас
-   создаётся только на Maven, и закончи):
+2. Create the skeleton. Only Maven is supported because the framework example project uses Maven.
+   If the user requests Gradle, say that the skeleton uses only Maven and stop:
    ```
    python3 .gigacode/skills/env-check/scripts/env_init.py create --group <groupId> --artifact <artifactId> --package <корень пакетов> --style <steps | flow>
    ```
-   Скрипт пишет `pom.xml` без зависимостей фрейма, каталоги `<корень>`, `<корень>/config`,
-   `<корень>/steps`, `<корень>/tests` и `ENV-INIT.md` (корень, пакет тестов, стиль шагов).
-   Раскладка пакетов - `references/autotest-rules.md`, правило 13. Имена
-   фрейма он не пишет: их берёт режим setup из документации.
-3. Выполни режим setup целиком, затем `references/setup.md`, раздел «Новый проект».
+   The script writes `pom.xml` without framework dependencies, directories `<корень>`, `<корень>/config`,
+   `<корень>/steps`, `<корень>/tests`, and `ENV-INIT.md` with the root, test package and step style.
+   For the package layout, see `references/autotest-rules.md`, rule 13.
+   The script does not write framework names. Setup mode takes them from the documentation.
+3. Complete setup mode. Then complete the «Новый проект» section of `references/setup.md`.
 
+### setup mode
 
-### Режим setup
-
-1. Выполни режим check, шаг 1. `СТАТУС: ok` и ключа ТК нет -> скажи «окружение в порядке»,
-   закончи. `СТАТУС: ok` и ключ ТК есть -> шаг 5.
-2. Открой `references/setup.md` и пройди его по порядку: каждая строка `ПРОБЛЕМА` - одна
-   правка по таблице, имена берутся только из ответа `pvatf-docs` или проекта-примера.
-3. После всех правок снова запусти env_check.py (шаг 1 режима check).
-4. Новых проблем стало больше или осталась та же `critical` -> верни правки
-   (по списку из `ENV-SETUP.md`: изменённый файл - `git checkout -- <файл>`, созданный файл или каталог - `rm -r <путь>`, только для пути из `ENV-SETUP.md` внутри корня проекта), запиши причину, закончи.
-   Проблем стало меньше, но `СТАТУС` не `ok` -> снова шаг 2 по оставшимся строкам `ПРОБЛЕМА`. Не больше 3 кругов «правка -> проверка»; после третьего круга правки не возвращай, оставшиеся проблемы запиши в `ENV-SETUP.md` строкой «не исправлено: 3 круга».
-   Конец шагов 2-4: ключ ТК есть и `СТАТУС` не `failed` (остались только `warning`) -> шаг 5,
-   предупреждения окружение под ТК не блокируют. `СТАТУС: failed` или ключа нет -> закончи.
-5. Только с ключом ТК - окружение под тест-кейс (таймаут команды 600 секунд):
+1. Do step 1 of check mode.
+   If `СТАТУС: ok` and there is no TC key, say «окружение в порядке» and stop.
+   If `СТАТУС: ok` and there is a TC key, go to step 5.
+2. Open `references/setup.md` and follow it in order. Each `ПРОБЛЕМА` line requires one fix from the table.
+   Take names only from the `pvatf-docs` response or the example project.
+3. After all fixes, run env_check.py again (step 1 of check mode).
+4. If there are more new problems or the same `critical` problem remains, revert the fixes.
+   Use the list in `ENV-SETUP.md`. For a changed file, use `git checkout -- <файл>`.
+   For a created file or directory, use `rm -r <путь>`.
+   Use only a path from `ENV-SETUP.md` inside the project root. Write the reason and stop.
+   If there are fewer problems but `СТАТУС` is not `ok`, repeat step 2 for the remaining `ПРОБЛЕМА` lines.
+   Do no more than 3 fix-and-check rounds. After the third round, do not revert the fixes.
+   Write the remaining problems in `ENV-SETUP.md` with the line «не исправлено: 3 круга».
+   At the end of steps 2-4, if there is a TC key and `СТАТУС` is not `failed`, go to step 5.
+   Only `warning` problems remain; warnings do not block the TC environment.
+   If `СТАТУС: failed` or there is no key, stop.
+5. Only with a TC key, check the TC environment. Run the command with a 600-second timeout:
    ```
    python3 .gigacode/skills/env-check/scripts/env_tc.py <ключ>
    ```
-   `ОКРУЖЕНИЕ ТК: готово` -> закончи, в ответе строка «Окружение ТК: готово». Иначе открой
-   `references/setup.md`, раздел 5 «Окружение под ТК», и пройди его: каждая строка `НУЖНО` -
-   один вопрос `pvatf-docs` и одна правка. Ничего из `НУЖНО` человеку не перекладывай: модули,
-   драйвер, классы настройки сервисов, регистрацию сервисов в `getServiceConfigurations()` класса
-   конфигурации окружения и ключи настроек делаешь сам.
-   После правок снова `env_tc.py <ключ>`. Не больше 3 кругов «правка -> проверка». Остались
-   строки `НУЖНО`, на которые документация ответила «НЕТ В ДОКЕ» (например, версия драйвера),
-   -> спроси человека одним сообщением списком (по строке на `НУЖНО`: что нужно и чего нет в документации), запиши их в `ENV-SETUP.md` и закончи.
+   If the result is `ОКРУЖЕНИЕ ТК: готово`, stop. Include «Окружение ТК: готово» in the answer.
+   Otherwise, open `references/setup.md`, section 5 «Окружение под ТК», and follow it.
+   Each `НУЖНО` line requires one question to `pvatf-docs` and one fix.
+   Do not leave any `НУЖНО` item to the user.
+   Add the modules, driver, service configuration classes and configuration keys yourself.
+   Register the services in `getServiceConfigurations()` of the environment configuration class yourself.
+   After the fixes, run `env_tc.py <ключ>` again. Do no more than 3 fix-and-check rounds.
+   If `НУЖНО` lines remain for which the documentation answered «НЕТ В ДОКЕ», ask the user in one message.
+   For example, the driver version can be missing. Use one list line per `НУЖНО`.
+   State what is required and what is missing from the documentation. Write these items in `ENV-SETUP.md` and stop.
 
-## Контракт «вход -> выход»
+## Contract input -> output
 
-Вход: режим (`check` / `setup` / `init`), необязательно - путь к проекту-примеру (драфту);
-для `init` - groupId, artifactId, пакет.
+Input: mode (`check` / `setup` / `init`) and an optional example project path (draft).
+For `init`, also provide groupId, artifactId and package.
 
-Выход:
-- `.gigacode/data/autotest/ENV.json` - полный результат (пишет скрипт, руками не правится);
-- режим setup - `.gigacode/data/autotest/ENV-SETUP.md` по шаблону `references/setup.md`;
-- режим init - ещё `pom.xml`, каталоги тестов, `.gigacode/data/autotest/ENV-INIT.md`, базовый тест-класс;
-- `.gigacode/data/autotest/release-notes.md` - строки-заголовки релизов из ответа `get_pvat_release_notes` (не больше 30);
-- режим setup с ключом - `.gigacode/data/autotest/<ключ>/ENV-TC.md` (пишет `env_tc.py`, руками не правится);
-- ответ в чате строго по шаблону:
+Output:
+- `.gigacode/data/autotest/ENV.json` - the full result. The script writes it; do not edit it by hand.
+- setup mode - `.gigacode/data/autotest/ENV-SETUP.md` in the `references/setup.md` template.
+- init mode - also `pom.xml`, test directories, `.gigacode/data/autotest/ENV-INIT.md` and a base test class.
+- `.gigacode/data/autotest/release-notes.md` - release heading lines from `get_pvat_release_notes`, no more than 30.
+- setup mode with a key - `.gigacode/data/autotest/<ключ>/ENV-TC.md`. `env_tc.py` writes it; do not edit it by hand.
+- Chat answer strictly in this template:
 
 ```
 Окружение: <ok | warning | failed> (проверено <дата время из ENV.json>)
@@ -140,35 +150,35 @@ Use the path that the command finds.
 Дальше: <одна команда для человека>
 ```
 
-Коды выхода env_check.py: 0 - ok или warning, 1 - failed, 2 - неверный запуск.
 
-## Обработка ошибок
+env_check.py exit codes: 0 - ok or warning, 1 - failed, 2 - invalid invocation.
 
-| Что случилось | Что делаешь |
-|---------------|-------------|
-| Скрипт скилла без компиляции и без MCP-вызова не закончил работу за 120 секунд | Прерви вызов, покажи вывод дословно, дальше не иди. Повторно не запускай |
-| Код выхода 2 | Покажи вывод дословно, проверь, что запускаешь из корня проекта, запусти ещё раз. Снова 2 - остановись |
-| `COMPILE_TIMEOUT` | Повтори ту же команду, не больше 2 раз (таймаут команды 600 секунд): Maven продолжит со скачанного. Снова таймаут - скажи человеку проверить доступ к репозиторию зависимостей; дальше не иди |
-| `BUILD_TOOL_NOT_FOUND` | Скажи, какой команды нет. Сам ничего не устанавливай |
-| `BUILD_FILE_MISSING` | Режим `init` -> это ожидаемо, иди по режиму init. Иначе скажи: «Нет pom.xml и build.gradle: запуск не из корня проекта или проекта ещё нет - для нового проекта напишите `/orchestrator создай проект автотестов`». Правок не делай, закончи |
-| `get_pvat_release_notes`: таймаут или ошибка после повтора | Запусти env_check.py с `--offline` вместо `--release-notes` (шаг 1). `FRAME_VERSION_NOT_FOUND` -> версия фрейма только от человека: `references/setup.md`, раздел 3 |
-| env_init.py: `НЕВЕРНО` | Покажи строку дословно, спроси значения ещё раз одной строкой |
-| `REPORT_NOT_WRITTEN` | Покажи строку `ПРОБЛЕМА` дословно, правок не делай, закончи |
-| `pvatf-docs` вернул `MCP НЕДОСТУПЕН` или «НЕТ В ДОКЕ» | Эту проблему не исправляй, запиши в `ENV-SETUP.md` «не исправлено: нет в документации» |
-| env_tc.py: `НЕ ЗАПИСАН: <файл>` | Окружение под ТК не подтверждено: генерация без `ENV-TC.md` не начнётся. Покажи строку дословно, закончи |
-| env_tc.py: `НЕТ ПЛАНА` | Плана ТК нет: окружение под ТК не проверить. Покажи строку дословно, закончи |
-| Скрипт упал с трассировкой | Покажи последние 20 строк вывода, ничего не исправляй вручную |
+## Error handling
 
-## Чек-лист проверки
+| Event | Action |
+|-------|--------|
+| A skill script without compilation or an MCP call does not finish in 120 seconds | Stop the call. Show the output verbatim. Do not continue or run it again. |
+| Exit code 2 | Show the output verbatim. Check that you run it from the project root. Run it again. If it returns 2 again, stop. |
+| `COMPILE_TIMEOUT` | Repeat the same command no more than 2 times, with a 600-second timeout. Maven will continue from the downloaded data. If it times out again, tell the user to check access to the dependency repository. Do not continue. |
+| `BUILD_TOOL_NOT_FOUND` | Tell the user which command is missing. Do not install anything yourself. |
+| `BUILD_FILE_MISSING` | In `init` mode, this is expected. Continue with init mode. Otherwise say: «Нет pom.xml и build.gradle: запуск не из корня проекта или проекта ещё нет - для нового проекта напишите `/orchestrator создай проект автотестов`». Do not make fixes. Stop. |
+| `get_pvat_release_notes`: timeout or error after a repeat | Run env_check.py with `--offline` in place of `--release-notes` (step 1). If `FRAME_VERSION_NOT_FOUND`, only the user can supply the framework version: `references/setup.md`, section 3. |
+| env_init.py: `НЕВЕРНО` | Show the line verbatim. Ask for the values again in one line. |
+| `REPORT_NOT_WRITTEN` | Show the `ПРОБЛЕМА` line verbatim. Do not make fixes. Stop. |
+| `pvatf-docs` returned `MCP НЕДОСТУПЕН` or «НЕТ В ДОКЕ» | Do not fix this problem. Write «не исправлено: нет в документации» in `ENV-SETUP.md`. |
+| env_tc.py: `НЕ ЗАПИСАН: <файл>` | The TC environment is not confirmed. Generation will not start without `ENV-TC.md`. Show the line verbatim and stop. |
+| env_tc.py: `НЕТ ПЛАНА` | There is no TC plan. The TC environment cannot be checked. Show the line verbatim and stop. |
+| A script failed with a traceback | Show the last 20 output lines. Do not fix anything by hand. |
 
-- [ ] env_check.py запускался в этом чате, `ENV.json` свежий (дата в сводке - сегодня).
-- [ ] В ответе есть все шесть строк E1-E6 и все строки `ПРОБЛЕМА`.
-- [ ] Режим setup: каждое имя зависимости и класса в правках есть в ответе `pvatf-docs` или в проекте-примере.
-- [ ] Режим setup: после правок проверка запускалась повторно, её статус - в ответе.
-- [ ] Код тестов не менялся; версия фрейма не менялась (кроме нового проекта и `FRAME_VERSION_UNKNOWN` - тогда она равна строке `САМАЯ НОВАЯ`).
-- [ ] Новый проект: версия фрейма в сборке равна строке `САМАЯ НОВАЯ` (из release notes), а не числу из документации или по памяти; строки `FRAME_VERSION_UNKNOWN` в последней проверке нет.
-- [ ] Режим setup с ключом: `env_tc.py <ключ>` запускался последним, его итог - в ответе; правка по
-      каждой строке `НУЖНО` сделана или записана в `ENV-SETUP.md` с причиной «НЕТ В ДОКЕ».
-- [ ] `get_pvat_release_notes` вызывался в этом чате или `--notes-fresh` ответил `СВЕЖИЕ`; в строке «Версия фрейма» есть «самая новая».
-- [ ] В `release-notes.md` только строки-заголовки релизов, не больше 30, описаний изменений нет.
-- [ ] Режим init: env_init.py create вернул 0, затем выполнен режим setup и раздел «Новый проект» `references/setup.md`.
+## Checklist
+
+- [ ] env_check.py ran in this chat. `ENV.json` is fresh: the summary date is today.
+- [ ] The answer has all six E1-E6 lines and all `ПРОБЛЕМА` lines.
+- [ ] Setup mode: each dependency and class name in the fixes is in the `pvatf-docs` response or example project.
+- [ ] Setup mode: the check ran again after the fixes. Its status is in the answer.
+- [ ] Test code and framework version did not change, except for a new project or `FRAME_VERSION_UNKNOWN`. In these cases the version equals the `САМАЯ НОВАЯ` line.
+- [ ] New project: the framework version in the build equals `САМАЯ НОВАЯ` from release notes. It is not a number from documentation or memory. The last check has no `FRAME_VERSION_UNKNOWN` line.
+- [ ] Setup mode with a key: `env_tc.py <ключ>` ran last and its result is in the answer. Each `НУЖНО` line has a fix or is in `ENV-SETUP.md` with reason «НЕТ В ДОКЕ».
+- [ ] `get_pvat_release_notes` was called in this chat or `--notes-fresh` returned `СВЕЖИЕ`. The «Версия фрейма» line has «самая новая».
+- [ ] `release-notes.md` has only release heading lines, no more than 30, and no change descriptions.
+- [ ] Init mode: env_init.py create returned 0. Then setup mode and the «Новый проект» section of `references/setup.md` were completed.
