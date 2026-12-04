@@ -446,181 +446,183 @@ The full list is in `migration-step/references/code-rules.md`. Main rules:
 
 Add custom team rules to the end of `code-rules.md`, in the «Правила: добавлено человеком» block.
 
-## Как проверяется результат
+## How the kit checks the result
 
-- Юниты с зависимостями и конфигурацией проверяются компиляцией, тесты не запускаются.
-- Юниты, где менялась логика, - компиляция и один быстрый тест (одним методом, с
-  ограничением 10 минут). Весь набор тестов агент не запускает.
-- После каждого юнита и каждого подшага - самопроверка grep-командами по правилам кода,
-  чекпоинт из карточки и сабагент «проверяющий» со свежим контекстом: он смотрит изменения
-  этого подшага по его правилам кода и итоговому результату. Находки агент исправляет сразу,
-  до коммита: подшаг - проверка - подшаг - проверка.
-- Правила кода агент читает не все сразу, а только правила текущего подшага (5-15 штук, их
-  номера записаны в карточке): так они не теряются в длинном контексте.
-- После каждой технологии - ревью её кода сабагентами; в конце - проверка миграции целиком.
+- The agent checks units with dependencies and configuration by compilation. It does not run tests.
+- For units with logic changes, the agent compiles and runs one fast test with one method and a 10-minute limit.
+  The agent does not run the full test suite.
+- After each unit and substep, the agent checks code rules with grep commands and the card checkpoint.
+  The «проверяющий» agent uses fresh context to check the substep changes against its code rules and result.
+  The agent corrects findings before the commit: substep - check - substep - check.
+- The agent reads only the current substep's code rules (5-15 rules, with numbers in the card).
+  This prevents their loss in a long context.
+- After each technology, agents review its code. At the end, they check the whole migration.
 
-## Окружение и генерация автотестов
+## Environment and automated test generation
 
-Окружение и генерация - отдельный процесс, без карты миграции. Состояние - в
-`.gigacode/data/autotest/`, поэтому оборванный чат продолжается с того же места.
+Environment and generation use a separate process without a migration map. The state is in
+`.gigacode/data/autotest/`, so an interrupted chat continues from the same point.
 
-**Окружение.**
-- `/orchestrator Создай проект автотестов` - в пустом каталоге: скрипт `env_init.py` пишет каркас
-  (Maven, Java 17, каталоги тестов), дальше настройка по документации и базовый тест-класс
-  `BaseTest`, по желанию - пример теста REST. Свои координаты можно назвать в просьбе: groupId, artifactId, пакет. Файл
-  сборки уже есть - каркас не создаётся, сразу идёт настройка.
-- `/orchestrator Проверь окружение` - версия фрейма сравнивается с самой новой из release notes
-  (`get_pvat_release_notes`; отстаёт - подсказка «обнови окружение»); скрипт `env_check.py` проверяет E1-E6 (файл сборки,
-  каталог тестов, зависимости фрейма, конфигурация окружения и `perfeccionista.properties`,
-  плагины, компиляция тестов) и пишет `ENV.json`. Ничего не меняет.
-- `/orchestrator Настрой окружение` - то же, плюс недостающее доставляется по документации
-  фрейма (агент `pvatf-docs`) или проекту-примеру: зависимости, класс конфигурации, ключи
-  настроек. После правок проверка повторяется.
-- `/orchestrator Обнови окружение` - обновление фрейма по этапам 1-9: проверка до обновления
-  -> текущая версия -> release notes из MCP -> самая новая версия (скрипт, не модель) ->
-  changelog между версиями и места в коде, которые он затрагивает -> замена версии в файлах
-  сборки (с копией) -> компиляция -> до 3 кругов исправлений по changelog и документации ->
-  итог. Не сошлось - автоматический откат версии и правок. Версию можно назвать:
-  `/orchestrator Обнови фрейм до 3.5.0`.
-  Оборвался чат - `/orchestrator Продолжи обновление`, вернуть как было - `/orchestrator Откати обновление`.
+**Environment.**
+- `/orchestrator Создай проект автотестов` - in an empty directory, the script `env_init.py` writes a skeleton
+  (Maven, Java 17, test directories). Then it sets up the environment from documentation and creates the base test class
+  `BaseTest`. The user can request a REST test example and specify groupId, artifactId and package.
+  If a build file exists, the script skips the skeleton and starts setup.
+- `/orchestrator Проверь окружение` - the agent compares the framework version with the latest release notes version
+  (`get_pvat_release_notes`; if older, it suggests «обнови окружение»).
+  The script `env_check.py` checks E1-E6 and writes `ENV.json`. It changes nothing.
+  The checks cover the build file, test directory, framework dependencies, environment configuration,
+  `perfeccionista.properties`, plugins and test compilation.
+- `/orchestrator Настрой окружение` - the same check also adds missing dependencies, configuration class and settings keys.
+  It uses framework documentation (agent `pvatf-docs`) or the example project. The script checks again after edits.
+- `/orchestrator Обнови окружение` - the framework update uses stages 1-9: check before update
+  -> current version -> release notes from MCP -> latest version (script, not model) -> changelog between versions
+  and affected code locations -> version replacement in build files (with backup) -> compilation
+  -> up to 3 rounds of corrections from changelog and documentation -> result.
+  If the update fails, the script rolls back the version and edits automatically.
+  The user can specify a version: `/orchestrator Обнови фрейм до 3.5.0`.
+  After an interrupted chat, use `/orchestrator Продолжи обновление`.
+  To restore the previous state, use `/orchestrator Откати обновление`.
 
-**Генерация автотеста по тест-кейсу.**
-1. `/orchestrator Сгенерируй автотест по ТК <файл или ключ>` - сначала проверка окружения (без неё
-   генерация не начнётся), потом скилл `autotest-plan`:
-   - **откуда берётся ТК:**
-     - файл md, xml или json (Zephyr, TestOps, Allure);
-     - ключ (`CMN-T120`): ТК загружается из Zephyr через Jira MCP (`zephyr_get_testcase`), ответ - в `<ключ>/zephyr.json`;
-     - другой артефакт: каталог `allure-results`, лог прогона или тест на любом фреймворке -
-       шаги восстанавливает скрипт, агент показывает их на подтверждение. В артефакте несколько тестов - агент покажет список и спросит, какой взять;
-   - ТК приводится к единому виду и получает оценку PASS / WARNING / FAIL (при FAIL - что исправить в ТК);
-   - тэги ТК проверяются по правилам разметки (TC-14 - нет обязательных, TC-15 - противоречат друг
-     другу); генерацию они не блокируют;
-   - в плане `PLAN.md`: тип и технология каждого шага, шаги генерации G, константы и откуда их
-     брать, классы шагов проекта для переиспользования;
-   - раздел плана «Окружение под ТК»: какие модули фрейма нужны этому ТК и есть ли они в сборке.
-     Нет - `/orchestrator Настрой окружение` подключит их по документации.
-2. `/orchestrator Продолжи генерацию <ключ>` - скилл `autotest-gen`:
-   - по каждому G агент `pvatf-generator` пишет методы классов шагов и фрагмент теста;
-   - чего нет в документации - основной чат спрашивает агента `pvatf-docs` и пополняет конспект.
-     Для артефакта (лог, код, ТК) агент ищет справку ещё и по нему (`retrieve_doc_by_log`,
-     `retrieve_doc_by_code`, `retrieve_doc_by_test_case`);
-   - UI: если подключены Frap MCP и браузерный MCP и известен адрес страницы, класс страницы
-     строит Frap по снимку страницы; иначе локаторы берутся из ТК и документации;
-   - тест-класс собирает скрипт: `@Test`, `@TmsLink`, `@DisplayName` с ключом ТК, наследник
-     базового тест-класса проекта; шаги подготовки - в `@BeforeEach`, очистки - в `@AfterEach`,
-     общие переменные - поля класса;
-   - скрипт проверяет правила кода, покрытие каждого шага ТК и компиляцию. Если сгенерированы
-     все шаги, а класс не собран: `/orchestrator Собери автотест <ключ>`;
-   - после чистой проверки код всего теста проверяет агент `pvatf-reviewer`: сверяет его с ТК,
-     планом и правилами кода. Находки скрипт возвращает в задание `pvatf-generator` тех G, в чьём
-     коде они найдены, потом сборка, проверка и ревью снова. До 3 кругов, дальше - вопрос
-     человеку. Итог - `<ключ>/REVIEW.md`, в шапке плана - `plan_status: reviewed`.
-3. В конце агент предложит `/orchestrator Разметь тесты` - разметка нового класса по
-   правилам allure-annotations - и `/orchestrator Проверь автотест <файл>`.
+**Generate an automated test from a test case.**
+1. `/orchestrator Сгенерируй автотест по ТК <файл или ключ>` - first the environment check runs.
+   Generation cannot start without it. Then the skill `autotest-plan` runs:
+   - **test case sources:**
+     - an md, xml or json file (Zephyr, TestOps, Allure);
+     - a key (`CMN-T120`): Jira MCP loads the test case from Zephyr with `zephyr_get_testcase`.
+       The answer goes to `<ключ>/zephyr.json`;
+     - another artifact: an `allure-results` directory, run log or test on any framework.
+       The script reconstructs the steps and the agent shows them for confirmation.
+       If the artifact has multiple tests, the agent shows a list and asks which test to use;
+   - the test case is converted to a common format and assessed as PASS / WARNING / FAIL.
+     For FAIL, the assessment specifies corrections to the test case;
+   - the agent checks test case tags against markup rules (TC-14 - required tags absent, TC-15 - conflicting tags).
+     These findings do not block generation;
+   - the plan `PLAN.md` contains each step's type and technology, G steps, constants and their sources,
+     and project step classes for reuse;
+   - the plan section «Окружение под ТК» lists required framework modules and checks the build for them.
+     If modules are absent, `/orchestrator Настрой окружение` adds them from documentation.
+2. `/orchestrator Продолжи генерацию <ключ>` - the skill `autotest-gen`:
+   - for each G, agent `pvatf-generator` writes step class methods and a test fragment;
+   - for information absent from documentation, the main chat asks agent `pvatf-docs` and updates doc notes.
+     For an artifact (log, code, test case), the agent also searches for its documentation
+     (`retrieve_doc_by_log`, `retrieve_doc_by_code`, `retrieve_doc_by_test_case`);
+   - UI: if Frap MCP and browser MCP are connected and the page address is known, Frap builds the page class from a snapshot.
+     Otherwise, the agent takes locators from the test case and documentation;
+   - the script assembles the test class as a subclass of the project's base test class.
+     It adds `@Test`, `@TmsLink` and `@DisplayName` with the test case key.
+     Setup steps go in `@BeforeEach`, cleanup in `@AfterEach`, and shared variables in class fields;
+   - the script checks code rules, coverage of each test case step and compilation.
+     If all steps are generated but the class is not assembled, use `/orchestrator Собери автотест <ключ>`;
+   - after a clean check, agent `pvatf-reviewer` checks the whole test code against the test case, plan and code rules.
+     The script returns findings to the `pvatf-generator` tasks for the G steps with those findings.
+     Then assembly, check and review run again. After 3 rounds, the agent asks the user.
+     The result is `<ключ>/REVIEW.md`; the plan header has `plan_status: reviewed`.
+3. At the end, the agent suggests `/orchestrator Разметь тесты` for allure-annotations markup of the new class.
+   It also suggests `/orchestrator Проверь автотест <файл>`.
 
-**Запуск сгенерированного теста.** `/orchestrator Запусти автотест <ключ>` - после чистой
-проверки и ревью (`plan_status: reviewed`), скилл `autotest-gen`:
-1. Скрипт собирает команду из команды компиляции `ENV.json`: Maven - `test -Dtest=<класс>`
-   (в многомодульном проекте с `-pl <модуль> -am`), Gradle - `test --tests <класс>`. Тест ходит на стенд:
-   агент показывает команду и спрашивает «Запустить тест этой командой? да / нет / уже запускал сам»;
-2. Скрипт ждёт до 1500 секунд и разбирает отчёт JUnit (`surefire-reports` или `test-results`).
-   Каждое падение относится к одному из видов:
-   - `СТЕНД` - нет связи, нет доступа, 401/403/5xx. Код не правится, падение уходит человеку;
-   - `ПРОВЕРКА` - не сошёлся ассерт. Ожидаемые значения из ТК агент не меняет: человек получает строку
-     «шаг n: ТК ждёт X, стенд вернул Y»;
-   - `КОД` - исключение в коде теста или шагов. Агент исправляет, потом `check`, ревью и запуск снова, до 2 кругов.
-3. Итог - `<ключ>/RUN.md`, вывод сборки - `run.log`, в шапке плана - `run_status`.
+**Run the generated test.** After a clean check and review (`plan_status: reviewed`),
+`/orchestrator Запусти автотест <ключ>` starts the skill `autotest-gen`:
+1. The script builds a command from the compilation command in `ENV.json`.
+   For Maven, it uses `test -Dtest=<класс>` (with `-pl <модуль> -am` in a multi-module project).
+   For Gradle, it uses `test --tests <класс>`. The test uses the test stand.
+   The agent shows the command and asks «Запустить тест этой командой? да / нет / уже запускал сам»;
+2. The script waits up to 1500 seconds and parses the JUnit report (`surefire-reports` or `test-results`).
+   Each failure has one type:
+   - `СТЕНД` - no connection, no access, 401/403/5xx. The code stays unchanged; the failure goes to the user;
+   - `ПРОВЕРКА` - an assertion failed. The agent does not change expected test case values.
+     The user gets «шаг n: ТК ждёт X, стенд вернул Y»;
+   - `КОД` - an exception in test or step code. The agent corrects it, then repeats `check`, review and run.
+     This continues for up to 2 rounds.
+3. The result is `<ключ>/RUN.md`, the build output is `run.log`, and the plan header has `run_status`.
 
-**Генерация пачкой.** `/orchestrator Сгенерируй автотесты по каталогу tc/` (или по ключам, или по
-файлу `.txt` со списком ключей) - скрипт `autotest_queue.py` пишет очередь
-`.gigacode/data/autotest/QUEUE.md`:
-1. Пункт очереди - каждый файл ТК (`.md`, `.xml`, `.json`, `.log`, `.txt`, `.java`, `.kt`), каждый каталог Allure
-   и каждый ключ. Повторное добавление не дублирует пункты.
-2. `/orchestrator Продолжи очередь` берёт пункт, который уже в работе, иначе - первый `todo`, и запускает
-   тот же `autotest-plan` или `autotest-gen`, что и для одного ТК. Один чат - один шаг одного ТК,
-   поэтому контекст не разрастается и на сотнях ТК.
-3. Статусы `todo`, `in-progress`, `done`, `blocked` скрипт выводит из файлов генерации, руками их не
-   правят. ТК с FAIL или ТК, который не удалось разобрать, становится `blocked`, и очередь идёт дальше.
-   `/orchestrator Статус очереди` - сводка, `/orchestrator Пропусти <ключ> в очереди` - пропуск.
-4. Запуск тестов в очередь не входит: стенд нужен не всегда, поэтому запуск - отдельной просьбой.
+**Batch generation.** `/orchestrator Сгенерируй автотесты по каталогу tc/` (or keys, or a `.txt` key list)
+starts the script `autotest_queue.py`. It writes the queue `.gigacode/data/autotest/QUEUE.md`:
+1. Each test case file (`.md`, `.xml`, `.json`, `.log`, `.txt`, `.java`, `.kt`), Allure directory and key is a queue item.
+   A repeated addition does not duplicate items.
+2. `/orchestrator Продолжи очередь` takes the item in progress, or the first `todo` item.
+   It starts the same `autotest-plan` or `autotest-gen` as for one test case.
+   Each chat covers one step of one test case, so context stays small even for hundreds of test cases.
+3. The script derives `todo`, `in-progress`, `done`, `blocked` statuses from generation files. Do not edit them manually.
+   A test case with FAIL or a test case that cannot be parsed becomes `blocked`. The queue continues.
+   `/orchestrator Статус очереди` shows a summary; `/orchestrator Пропусти <ключ> в очереди` skips an item.
+4. Test runs are not part of the queue. The test stand is not always required, so request a run separately.
 
-**Проверка существующего автотеста.** `/orchestrator Проверь автотест <файл>` - скилл
+**Check an existing automated test.** `/orchestrator Проверь автотест <файл>` starts the skill
 `autotest-review`:
-1. Скрипт находит нарушения правил кода (те же проверки, что у генерации), SQL со склейкой
-   строк, пустые `catch`, тест без `@TmsLink` / `@DisplayName`, литералы для констант
-   (числа кроме 0 и 1, строки с цифрами, повторы), блоки из 5 и более строк, которые
-   повторяются, и зависимые тесты - где тот же литерал или блок.
-2. Агент показывает план и спрашивает: какие правки делать (все / никакие / номера) и
-   менять ли зависимые тесты.
-3. Скрипт компилирует проект до правок (не компилируется - правок нет), снимает копию
-   исходников и сам выносит константы с понятным именем. Остальное по одной правке делает
-   агент `pvatf-generator`; чего нет в документации - вопрос `pvatf-docs`.
-4. Скрипт ищет новые нарушения и компилирует. До 3 кругов исправлений, потом откат всех
-   правок к копии. Итог - `REVIEW.md`.
+1. The script finds code rule violations with the same checks as generation, SQL with string concatenation,
+   empty `catch`, tests without `@TmsLink` / `@DisplayName`, and literals for constants
+   (numbers other than 0 and 1, strings with digits, repetitions). It also finds repeated blocks of 5 or more lines
+   and dependent tests with the same literal or block.
+2. The agent shows the plan and asks which edits to make (all / none / numbers) and whether to change dependent tests.
+3. The script compiles the project before edits. If compilation fails, it makes no edits.
+   It backs up source files and extracts constants with clear names.
+   Agent `pvatf-generator` makes the other edits one at a time. For gaps in documentation, the agent asks `pvatf-docs`.
+4. The script finds new violations and compiles. After up to 3 correction rounds, it rolls back all edits to the backup.
+   The result is `REVIEW.md`.
 
-**Ревью зависимостей.** `/orchestrator Проверь зависимости` - скилл `dependency-review`, файлы
-проекта только читаются:
-1. Скрипт `deps.py scan` находит по файлам сборки: динамические версии и SNAPSHOT,
-   зависимости из локальных файлов, одну библиотеку в разных версиях по модулям, версии,
-   зашитые в модулях, семейства без BOM, дубли, циклы модулей, разные версии фрейма PVATF.
-2. `deps.py tree` строит дерево зависимостей (`dependency:tree`, `dependency:analyze` или
-   `gradle dependencies`) и выбирает из вывода только опасные транзитивные подмены: версия
-   понижена или сменилась мажорная. Нельзя запускать сборку - дерево пропускается, это видно в отчёте.
-3. Спорные места (scope, exclusion, две библиотеки для одного, направление модулей,
-   необъявленные зависимости) агент проверяет по правилам по одной строке; спорное - в раздел «Требует внимания человека».
-   Как подключать фрейм в одном месте - вопрос агенту `pvatf-docs`.
-4. Отчёт `.gigacode/data/dependency/DEPENDENCY-ANALYSIS.md`: вывод, светофор, раздел
-   «Пересечения и конфликты», находки по важности с тем, чем грозит и как исправить.
-   Версии фрейма расходятся - агент предложит `/orchestrator Обнови окружение`.
+**Dependency review.** `/orchestrator Проверь зависимости` starts the skill `dependency-review`.
+It only reads project files:
+1. The script `deps.py scan` finds dynamic versions and SNAPSHOT, local file dependencies, library version differences
+   across modules, versions hard-coded in modules, families without BOM, duplicates, module cycles and different PVATF versions.
+2. `deps.py tree` builds the dependency tree (`dependency:tree`, `dependency:analyze` or `gradle dependencies`).
+   It selects only dangerous transitive substitutions: a version downgrade or major version change.
+   If the build cannot run, it skips the tree and records this in the report.
+3. The agent checks disputed items against the rules one line at a time: scope, exclusion, two libraries for one purpose,
+   module direction and undeclared dependencies. Disputes go in «Требует внимания человека».
+   The agent asks `pvatf-docs` how to connect the framework in one place.
+4. The report `.gigacode/data/dependency/DEPENDENCY-ANALYSIS.md` contains a conclusion, traffic lights,
+   «Пересечения и конфликты», and findings by severity with risks and corrections.
+   If framework versions differ, the agent suggests `/orchestrator Обнови окружение`.
 
-Ревью предлагается само после обновления фрейма и в конце миграции.
+The agent also suggests the review after a framework update and at the end of migration.
 
-Поддерживаются технологии: REST, gRPC, GraphQL, WebSocket, базы данных и OpenSearch, Kafka,
-UI (Playwright, Selenide), мобильные (Appium Android, iOS), аудит, журналы, PVM-ABYSS,
-метрики, Fixtures, TestContainers, SberMock, OpenShift, Toggler, Launcher, ValueService, сессии.
+Supported technologies: REST, gRPC, GraphQL, WebSocket, databases and OpenSearch, Kafka,
+UI (Playwright, Selenide), mobile (Appium Android, iOS), audit, logs, PVM-ABYSS,
+metrics, Fixtures, TestContainers, SberMock, OpenShift, Toggler, Launcher, ValueService and sessions.
 
-## Что появляется в проекте
+## Files created in the project
 
-Агенты набора `pvatf-*.md` лежат в `.gigacode/agents/` (их копируете вы при установке, руками не
-правьте). Всё остальное служебное лежит в `.gigacode/data/migration/`:
+The kit agents `pvatf-*.md` are in `.gigacode/agents/`. The user copies them during installation.
+Do not edit them manually. Other service files are in `.gigacode/data/migration/`:
 
-| Файл | Что в нём |
-|------|-----------|
-| `MIGRATION-MAP.md` | Карта: паспорт проекта, технологии, что на что меняется, целевая картина, юниты и их статусы, открытые вопросы, журнал |
-| `ARCHITECTURE.md` | Архитектурный план: пакеты и классы проекта после миграции, какой класс за что отвечает |
-| `units/M-<nnn>.md` | Карточка юнита: файлы, шаги, критерии готовности, журнал выполнения. У юнита технологии - разбор, подшаги со статусами и чекпоинты |
-| `CONNECTIONS.md` | Реестр подключений: адреса, учётные данные, сертификаты, топики, переменные окружения - как в проекте сейчас, и куда они переезжают в настройках фрейма |
-| `doc-notes/<технология>.md` | Конспект документации фрейма: вопросы, ответы, ключевые слова |
-| `inventory/` | Результаты анализа проекта |
-| `review/M-<nnn>.md` | Отчёты ревью кода |
-| `archive/MAP-ARCHIVE.md` | Архив карты: выполненные юниты, закрытые вопросы, старый журнал |
-| `MIGRATION-REVIEW.md` | Отчёт проверки миграции |
+| File | Contents |
+|------|----------|
+| `MIGRATION-MAP.md` | Migration map: project profile, technologies, replacements, target state, units and statuses, open questions, log |
+| `ARCHITECTURE.md` | Architecture plan: project packages and classes after migration, class responsibilities |
+| `units/M-<nnn>.md` | Unit card: files, steps, completion criteria, execution log. A technology unit has analysis, substeps with statuses and checkpoints |
+| `CONNECTIONS.md` | Connection registry: addresses, credentials, certificates, topics, environment variables - current values and their destination in framework settings |
+| `doc-notes/<технология>.md` | Framework doc notes: questions, answers, keywords |
+| `inventory/` | Project analysis results |
+| `review/M-<nnn>.md` | Code review reports |
+| `archive/MAP-ARCHIVE.md` | Map archive: completed units, closed questions, old log |
+| `MIGRATION-REVIEW.md` | Migration check report |
 
-Окружение и генерация автотестов - в `.gigacode/data/autotest/`, конспект документации для
-них - в `.gigacode/data/doc-notes/<метка>.md`:
+Environment and automated test generation files are in `.gigacode/data/autotest/`.
+Their doc notes are in `.gigacode/data/doc-notes/<метка>.md`:
 
-| Файл | Что в нём |
-|------|-----------|
-| `ENV.json` | Последняя проверка окружения: E1-E6, версии фрейма, паспорт тестов, команда компиляции |
-| `ENV-SETUP.md` / `ENV-UPDATE.md` | Журнал настройки и обновления окружения |
-| `env-update/` | Release notes, changelog, список имён, копии файлов сборки до обновления |
-| `<ключ ТК>/TC.md`, `TC-CHECK.md` | Тест-кейс в едином виде и его оценка |
-| `<ключ ТК>/PLAN.md` | План генерации: шаги, технологии, G, константы, статусы |
-| `<ключ ТК>/fragments/G-<n>.md`, `CHECK.md` | Фрагменты от генератора и итог проверки тест-класса |
-| `<ключ ТК>/RUN.md`, `run.log` | Итог запуска тест-класса: падения по видам, вывод сборки |
-| `QUEUE.md` | Очередь ТК для генерации пачкой: источник, ключ, статус |
+| File | Contents |
+|------|----------|
+| `ENV.json` | Latest environment check: E1-E6, framework versions, test profile, compilation command |
+| `ENV-SETUP.md` / `ENV-UPDATE.md` | Environment setup and update log |
+| `env-update/` | Release notes, changelog, list of names, build file backups before update |
+| `<ключ ТК>/TC.md`, `TC-CHECK.md` | Test case in common format and its assessment |
+| `<ключ ТК>/PLAN.md` | Generation plan: steps, technologies, G, constants, statuses |
+| `<ключ ТК>/fragments/G-<n>.md`, `CHECK.md` | Generator fragments and test class check result |
+| `<ключ ТК>/RUN.md`, `run.log` | Test class run result: failures by type, build output |
+| `QUEUE.md` | Test case queue for batch generation: source, key, status |
 
-Ревью зависимостей - в `.gigacode/data/dependency/`: `FINDINGS.md` (строки по правилам и
-статусы), `tree.txt` (вывод сборщика), `DEPENDENCY-ANALYSIS.md` (отчёт).
+Dependency review files are in `.gigacode/data/dependency/`: `FINDINGS.md` (rule lines and statuses),
+`tree.txt` (build tool output), `DEPENDENCY-ANALYSIS.md` (report).
 
-Проверка существующих автотестов - в `.gigacode/data/autotest-review/<класс>/`:
-`REVIEW-PLAN.md` (находки, выбор, статусы правок), `backup/` (копия исходников до правок),
-`REVIEW.md` (отчёт).
+Existing automated test check files are in `.gigacode/data/autotest-review/<класс>/`:
+`REVIEW-PLAN.md` (findings, selection, edit statuses), `backup/` (source backup before edits),
+`REVIEW.md` (report).
 
-Код меняется в отдельной ветке миграции (по умолчанию `pvatf-migration`). Агент коммитит в
-неё после каждого юнита и подшага без вопросов. `git push` и слияние он не делает.
+The agent changes code in a separate migration branch (default `pvatf-migration`).
+It commits to that branch after each unit and substep without questions. It does not `git push` or merge.
 
-## Примеры запросов
+## Request examples
 
 ```
 /orchestrator Покажи статус миграции
@@ -637,10 +639,10 @@ UI (Playwright, Selenide), мобильные (Appium Android, iOS), аудит,
 ```
 /orchestrator Проверь миграцию. Старые библиотеки: io.restassured, org.assertj
 ```
-Последний вариант - для проекта, где служебной папки миграции уже нет: проверка работает и
-без карты, но проверяет меньше (неизвестно, что именно должно было быть удалено).
+The last example is for a project without the migration service directory.
+The check works without a map but checks less, because it does not know what was to be removed.
 
-Окружение, генерация и проверка автотестов:
+Environment, automated test generation and check:
 
 ```
 /orchestrator Создай проект автотестов
@@ -676,28 +678,28 @@ UI (Playwright, Selenide), мобильные (Appium Android, iOS), аудит,
 /orchestrator Проверь зависимости
 ```
 
-## Если что-то пошло не так
+## Troubleshooting
 
-| Ситуация | Что делать |
-|----------|------------|
-| Агент пишет, что есть открытые вопросы | Ответьте на каждый: номер вопроса и вариант. Без ответов работа не идёт |
-| Юнит в статусе `blocked` | В карточке юнита, в разделе «Блокер», написано, чего не хватило. Ответьте на вопрос в карте и напишите `/orchestrator Продолжи миграцию` |
-| Юнит остался `in-progress` | Чат оборвался или работать стало физически нельзя (не компилируется, тест красный из-за миграции). Напишите `/orchestrator Продолжи миграцию` - агент продолжит с первого несделанного подшага |
-| В карте есть строки «решить человеку» | Это места, которые агент отложил, чтобы не останавливать работу. Посмотрите их, когда удобно, и напишите решение - агент заведёт по ним работу |
-| Агент не находит что-то в документации | Дайте путь к драфт-проекту или объясните сами - он предложит эти два варианта |
-| MCP недоступен | Миграция без документации не идёт. Проверьте подключение MCP-сервера |
-| Агент пишет «Нет агентов набора» | В `.gigacode/agents/` нет файлов `pvatf-*.md`. Скопируйте всё содержимое папки набора (`agents/` и `skills/`) в `.gigacode/` проекта, перезапустите GigaCode (выйдите и запустите заново) и введите команду, которую покажет агент, - это ваш же запрос, работа продолжится с того же места |
-| Режим сам переключился на «сам»: исполнитель не смог менять файлы | Частая причина - GigaCode запущен в режиме plan: из него сабагенту нельзя дать права на правки. Перезапустите в обычном режиме и напишите `/orchestrator Подшаги делай сабагентами` |
-| Проект сильно изменился, карта устарела | `/orchestrator Обнови карту миграции` |
-| Агент уже что-то намигрировал, и результат плохой | `/orchestrator Проверь миграцию` - проверка работает и без карты, находит свои конструкции вокруг проверок, лишние слои, остатки старого и заводит юниты исправления. Начать заново: удалите ветку миграции и папку `.gigacode/data/migration`, вернитесь на основную ветку и напишите `/orchestrator Мигрируй проект на PVATF` |
-| Карта разрослась и съедает контекст | `/orchestrator Сожми карту` - выполненные юниты, закрытые вопросы и старый журнал уйдут в архив, ничего не теряется |
-| Проверка три круга подряд находит проблемы | Агент остановится и покажет повторяющиеся находки - их нужно посмотреть человеку |
-| Карта построена старой версией скиллов | Переименуйте `.gigacode/data/migration/` и постройте карту заново: формат карты менялся |
-| Генерация пишет «окружение не проверено» или «failed» | `/orchestrator Проверь окружение`, потом `/orchestrator Настрой окружение`; генерация идёт только при статусе ok или warning |
-| Тест-кейс получил FAIL | Исправьте ТК по находкам из `TC-CHECK.md` (в ответе агента - что именно) и дайте файл заново |
-| В сгенерированном тесте есть `// STUB` | Шаг не удалось написать: причина - в разделе 7 `PLAN.md`. Ответьте на вопрос или допишите вручную |
-| Обновление фрейма не сошлось | Агент сам откатит версию и правки (`update_status: rolled-back`); что не удалось - в `ENV-UPDATE.md`, раздел «Осталось человеку» |
-| Проверка автотеста пишет «проект не компилируется до правок» | Сначала `/orchestrator Настрой окружение` или почините сборку; правки на неработающем проекте не делаются |
-| После проверки автотеста что-то сломалось | `/orchestrator Откати правки теста <файл>` - все файлы вернутся к копии до правок, новые файлы удалятся |
-| Ревью зависимостей пишет «дерево не построено» | Maven или Gradle не запустился (нет сети к репозиторию, таймаут 900 секунд). Отчёт всё равно готов по файлам сборки; транзитивные конфликты проверьте командой из раздела «Требует внимания человека» |
-| Скриптам нужен Python, а `python3` нет (Windows) | Установите Python 3.8+; агент запускает `python` или `py -3` |
+| Situation | Action |
+|----------|--------|
+| The agent reports open questions | Answer each question with its number and an option. Work cannot continue without answers |
+| A unit has status `blocked` | The unit card section «Блокер» describes the missing item. Answer the question in the map and write `/orchestrator Продолжи миграцию` |
+| A unit remains `in-progress` | The chat ended or work became physically impossible (compilation fails, or a test fails because of migration). Write `/orchestrator Продолжи миграцию`. The agent continues from the first incomplete substep |
+| The map has «решить человеку» lines | The agent deferred these items to continue work. Review them and write a decision when convenient. The agent creates work for them |
+| The agent cannot find information in documentation | Give the path to the draft project or explain it yourself. The agent offers these two options |
+| MCP is unavailable | Migration cannot continue without documentation. Check the MCP server connection |
+| The agent reports «Нет агентов набора» | `.gigacode/agents/` has no `pvatf-*.md` files. Copy all kit contents (`agents/` and `skills/`) to the project's `.gigacode/`. Restart GigaCode: exit and start it again. Enter the command the agent shows. It is your request, and work continues from the same point |
+| The mode changed to «сам»: the executor could not edit files | A frequent cause is GigaCode plan mode, which cannot give an agent edit permissions. Restart in normal mode and write `/orchestrator Подшаги делай сабагентами` |
+| The project changed significantly and the map is outdated | `/orchestrator Обнови карту миграции` |
+| The agent migrated part of the project and the result is poor | `/orchestrator Проверь миграцию` works without a map. It finds custom wrappers around checks, extra layers and old remnants, and creates correction units. To start again, delete the migration branch and `.gigacode/data/migration`, return to the main branch and write `/orchestrator Мигрируй проект на PVATF` |
+| The map is large and consumes context | `/orchestrator Сожми карту` moves completed units, closed questions and the old log to the archive. Nothing is lost |
+| A check finds problems in three consecutive rounds | The agent stops and shows repeated findings. The user must review them |
+| An old skill version built the map | Rename `.gigacode/data/migration/` and build the map again. The map format changed |
+| Generation reports «окружение не проверено» or «failed» | Run `/orchestrator Проверь окружение`, then `/orchestrator Настрой окружение`. Generation requires status ok or warning |
+| A test case received FAIL | Correct the test case from the findings in `TC-CHECK.md`. The agent's answer specifies the corrections. Provide the file again |
+| A generated test has `// STUB` | The agent could not write the step. The reason is in section 7 of `PLAN.md`. Answer the question or complete the step manually |
+| A framework update failed | The agent rolls back the version and edits (`update_status: rolled-back`). See the failures in `ENV-UPDATE.md`, section «Осталось человеку» |
+| An automated test check reports «проект не компилируется до правок» | First run `/orchestrator Настрой окружение` or repair the build. The agent does not edit a project that does not work |
+| Something broke after an automated test check | `/orchestrator Откати правки теста <файл>` restores all files from the backup before edits and deletes new files |
+| Dependency review reports «дерево не построено» | Maven or Gradle did not start (no repository network connection, 900-second timeout). The report still uses build files. Check transitive conflicts with the command in «Требует внимания человека» |
+| Scripts require Python but Windows has no `python3` | Install Python 3.8+. The agent runs `python` or `py -3` |
