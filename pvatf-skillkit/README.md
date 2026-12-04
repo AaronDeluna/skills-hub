@@ -114,61 +114,59 @@ the agent will answer that the operation is not supported.
 
 Call only `orchestrator` directly. It starts the other skills.
 
-### Как устроен набор
+### Kit structure
 
-- **Короткий SKILL.md + части по требованию.** В каждом скилле SKILL.md - навигация и
-  свои правила, подробности - в `references/`, которые модель открывает только на нужном
-  этапе. Так меньше текста в контексте и меньше забывается.
-- **Общие правила - один текст на все скиллы:** `references/core-rules.md` (миграция и
-  разметка) и `references/autotest-rules.md` (окружение и генерация), одинаковые в каждом скилле.
-- **Детерминированное - в скриптах, а не в словах.** Скрипты на Python 3.8+ (только
-  стандартная библиотека, работают на Windows, macOS и Linux; на Windows без `python3` -
-  `python` или `py -3`):
+- **Short SKILL.md and parts on request.** Each skill has navigation and its rules in SKILL.md.
+  Details are in `references/`. The model opens them only at the applicable stage.
+  This reduces context size and omissions.
+- **Shared rules - one text for all skills:** `references/core-rules.md` (migration and
+  markup) and `references/autotest-rules.md` (environment and generation). They are the same in each skill.
+- **Deterministic operations are in scripts.** The scripts use Python 3.8+ and only its standard library.
+  They run on Windows, macOS and Linux. On Windows without `python3`, use `python` or `py -3`:
 
-  | Скрипт | Что делает |
+  | Script | Function |
   |--------|------------|
-  | `orchestrator/scripts/next_action.py` | читает файлы процесса и печатает одно следующее действие: миграция (юнит, пачка), `env check/setup/update/init`, `autotest [ключ или файл ТК]`, `review`, `deps`; ставит агентов набора |
-  | `migration-step/scripts/unit.py recite` | напоминание перед каждым подшагом: подшаг, файлы, итог, чекпоинт, правила |
-  | `migration-step/scripts/unit.py rules` | кладёт текст правил текущего подшага в `tmp/rules-now.md`, а записи конспекта, на которые он ссылается, - в `tmp/docs-now.md` |
-  | `migration-step/scripts/unit.py check` | самопроверка правил кода по файлам подшага и изменённые файлы вне карточки |
-  | `migration-step/scripts/markup_keys.py` | ключи тест-кейсов в тест-методах и разметка тест-классов: `missing`, `dup`, `count`, `classes` |
-  | `migration-map/scripts/map.py` | карта: размер проекта (`size`), ворота этапов (`check`, `done` - этап отмечает только скрипт), метка технологии (`tech-done`), журнал (`log`), сверка имён фрейма в строках `G` (`names`) |
-  | `migration-map/scripts/analyze.py` | разбор технологии для карточки юнита `tech`: потребители, уровни, действия, проверки, DTO - за один запуск, без чтения файлов моделью |
-  | `migration-map/scripts/card.py` | механическая проверка карточек (поля, лимиты, пустые слова, покрытие потребителей, `L`, записи конспекта, юнит без карточки) и заготовка карточки `new` |
-  | `scripts/notes.py` (в скиллах миграции, окружения и генерации) | поиск по конспекту документации: `list`, `find`, `show`, `next` (следующий свободный ID). Запускается перед каждым сабагентом документации |
-  | `env-check/scripts/env_check.py` | проверка окружения E1-E6: сборка, каталог тестов, зависимости фрейма, конфигурация, плагины, компиляция; пишет `ENV.json`; `--notes-fresh` - release notes сегодня уже запрошены, MCP не вызывать |
-  | `env-check/scripts/env_tc.py` | окружение под ТК перед генерацией: модули фрейма, драйвер JDBC, allure-junit5, сервисы фрейма в `getServiceConfigurations()`, значения подключения из ТК в настройках, компиляция; пишет `<ключ>/ENV-TC.md` (`env_tc: ready` - можно генерировать) |
-  | `*/scripts/frame_versions.py` | общий модуль версий фрейма; `latest <файл>` - самая новая по заголовкам release notes, `offline` - версия без MCP: теги скачанных исходников фрейма, потом сборка проекта-примера (env-check, migration-map) |
-  | `env-update/scripts/env_update.py` | `versions` - где объявлена версия фрейма; `latest` - новейшая версия из release notes; `bump` - замена версии с копией файлов; `rollback`; `usages` - где в коде имена из changelog; `errors` - ошибки компиляции по файлам |
-  | `autotest-plan/scripts/tc_convert.py` | тест-кейс из TMS (md, xml, json Zephyr / TestOps / Allure) -> единый `TC.md` |
-  | `autotest-plan/scripts/tc_check.py` | оценка ТК по правилам TC-0..TC-13: PASS / WARNING / FAIL |
-  | `autotest-plan/scripts/tc_plan.py` | `build` - план генерации: шаги, типы, технологии, шаги генерации G, константы, классы проекта; `validate` - проверка плана |
-  | `autotest-gen/scripts/at_tools.py` | `rules`, `next` (задание генератору), `mark`, `assemble` (тест-класс из фрагментов), `check` (правила кода, покрытие шагов ТК, компиляция), `run` (запуск тест-класса, падения: СТЕНД / ПРОВЕРКА / КОД) |
-  | `orchestrator/scripts/autotest_queue.py` | очередь ТК `QUEUE.md`: `add` (каталог, ключи, файл с ключами), `status`, `skip`, `block`, `clear`; статусы выводит из файлов генерации |
-  | `autotest-review/scripts/review.py` | `find` (находки и план), `approve`, `start` (компиляция до правок, копия исходников, константы), `next` (задание генератору), `mark`, `check` (новые нарушения и компиляция, до 3 кругов), `rollback` |
-  | `dependency-review/scripts/deps.py` | `scan` - проверки D-* по файлам сборки; `tree` - дерево зависимостей и `dependency:analyze`, транзитивные конфликты; `next` / `mark` / `add` - проверка спорных строк моделью; `report` - отчёт `DEPENDENCY-ANALYSIS.md` |
-  | `scripts/java_checks.py` (в `autotest-gen` и `autotest-review`) | общие проверки правил кода и компиляция командой из `ENV.json` |
+  | `orchestrator/scripts/next_action.py` | Reads process files and prints one next action: migration (unit, batch), `env check/setup/update/init`, `autotest [ключ или файл ТК]`, `review`, `deps`. Installs the kit agents |
+  | `migration-step/scripts/unit.py recite` | Reminder before each substep: substep, files, result, checkpoint, rules |
+  | `migration-step/scripts/unit.py rules` | Writes the current substep rules to `tmp/rules-now.md` and referenced doc notes to `tmp/docs-now.md` |
+  | `migration-step/scripts/unit.py check` | Checks code rules for substep files and changed files outside the card |
+  | `migration-step/scripts/markup_keys.py` | Test case keys in test methods and test class markup: `missing`, `dup`, `count`, `classes` |
+  | `migration-map/scripts/map.py` | Map: project size (`size`), stage gates (`check`, `done` - only the script marks a stage), technology label (`tech-done`), log (`log`), framework name comparison in `G` lines (`names`) |
+  | `migration-map/scripts/analyze.py` | Technology analysis for a `tech` unit card: consumers, levels, actions, checks, DTOs. One run, without model file reads |
+  | `migration-map/scripts/card.py` | Mechanical card check (fields, limits, empty words, consumer coverage, `L`, doc notes, unit without a card) and card draft `new` |
+  | `scripts/notes.py` (in migration, environment and generation skills) | Searches doc notes: `list`, `find`, `show`, `next` (next free ID). Runs before each documentation agent |
+  | `env-check/scripts/env_check.py` | Environment check E1-E6: build, test directory, framework dependencies, configuration, plugins, compilation. Writes `ENV.json`. `--notes-fresh` - release notes were requested today; do not call MCP |
+  | `env-check/scripts/env_tc.py` | Environment for a test case before generation: framework modules, JDBC driver, allure-junit5, framework services in `getServiceConfigurations()`, test case connection values in settings, compilation. Writes `<ключ>/ENV-TC.md` (`env_tc: ready` - generation can start) |
+  | `*/scripts/frame_versions.py` | Shared framework version module. `latest <файл>` - latest version from release notes headings. `offline` - version without MCP: downloaded framework source tags, then example project build (env-check, migration-map) |
+  | `env-update/scripts/env_update.py` | `versions` - framework version declarations; `latest` - latest version from release notes; `bump` - version replacement with file backup; `rollback`; `usages` - changelog names in code; `errors` - compilation errors by file |
+  | `autotest-plan/scripts/tc_convert.py` | Test case from TMS (md, xml, json Zephyr / TestOps / Allure) -> common `TC.md` |
+  | `autotest-plan/scripts/tc_check.py` | Test case assessment against TC-0..TC-13: PASS / WARNING / FAIL |
+  | `autotest-plan/scripts/tc_plan.py` | `build` - generation plan: steps, types, technologies, G steps, constants, project classes; `validate` - plan check |
+  | `autotest-gen/scripts/at_tools.py` | `rules`, `next` (generator task), `mark`, `assemble` (test class from fragments), `check` (code rules, test case step coverage, compilation), `run` (test class run, failures: СТЕНД / ПРОВЕРКА / КОД) |
+  | `orchestrator/scripts/autotest_queue.py` | Test case queue `QUEUE.md`: `add` (directory, keys, key file), `status`, `skip`, `block`, `clear`. Derives statuses from generation files |
+  | `autotest-review/scripts/review.py` | `find` (findings and plan), `approve`, `start` (compilation before edits, source backup, constants), `next` (generator task), `mark`, `check` (new violations and compilation, up to 3 rounds), `rollback` |
+  | `dependency-review/scripts/deps.py` | `scan` - D-* checks on build files; `tree` - dependency tree and `dependency:analyze`, transitive conflicts; `next` / `mark` / `add` - model check of disputed lines; `report` - report `DEPENDENCY-ANALYSIS.md` |
+  | `scripts/java_checks.py` (in `autotest-gen` and `autotest-review`) | Shared code rule checks and compilation with the command from `ENV.json` |
 
-- **Агенты набора - файлы, а не пересказ.** Сабагенты, которые запускаются чаще всего, описаны
-  агентами GigaCode в `agents/`: инструкция лежит в агенте, основной чат
-  передаёт только задание. Инструменты ограничены самим GigaCode (`disallowedTools`), а не
-  словами в промпте:
+- **Kit agents are files.** GigaCode agents in `agents/` define the most frequently used agents.
+  Each agent contains its instructions. The main chat supplies only the task.
+  GigaCode itself restricts tools (`disallowedTools`):
 
-  | Агент | Что делает | Что ему нельзя |
+  | Agent | Function | Restrictions |
   |-------|------------|----------------|
-  | `pvatf-docs` | справка из документации MCP по вопросам; по логу, коду или шагам ТК - ещё `retrieve_doc_by_*` | менять файлы, запускать команды |
-  | `pvatf-examples` | как сделано в проекте-примере или исходниках фрейма | менять файлы |
-  | `pvatf-checker` | проверяющий после каждого подшага | менять файлы |
-  | `pvatf-executor` | исполнитель подшага в режиме менеджера | - (правки разрешены, `approvalMode: auto-edit`) |
-  | `pvatf-generator` | код одного шага генерации автотеста (методы классов шагов и фрагмент тест-метода) или одна правка существующего теста | менять план и `.gigacode/` (правки кода разрешены, `approvalMode: auto-edit`) |
-  | `pvatf-reviewer` | ревью кода сгенерированного автотеста после `check`: сверка с ТК, планом и правилами кода | менять файлы (пишет только свой файл ответа) |
-  | `pvatf-markup-analyst` | анализ разметки и карта разметки по частям (отдельная проверка разметки) | менять код проекта: пишет только `.gigacode/data/markup/` |
-  | `pvatf-marker` | разметка тестов аннотациями allure-annotations (юнит `markup` и отдельная разметка - часть за частью по карте разметки) | - (правки разрешены, `approvalMode: auto-edit`) |
+  | `pvatf-docs` | Answers questions from MCP documentation. For a log, code or test case steps, also uses `retrieve_doc_by_*` | Cannot change files or run commands |
+  | `pvatf-examples` | Shows how the example project or framework sources implement a feature | Cannot change files |
+  | `pvatf-checker` | Checks after each substep | Cannot change files |
+  | `pvatf-executor` | Executes a substep in manager mode | - (edits are permitted, `approvalMode: auto-edit`) |
+  | `pvatf-generator` | Code for one automated test G step (step class methods and test method fragment), or one edit to an existing test | Cannot change the plan or `.gigacode/` (code edits are permitted, `approvalMode: auto-edit`) |
+  | `pvatf-reviewer` | Reviews generated automated test code after `check`: compares it with the test case, plan and code rules | Cannot change files (writes only its answer file) |
+  | `pvatf-markup-analyst` | Analyzes markup and builds a markup map in parts (separate markup check) | Cannot change project code; writes only to `.gigacode/data/markup/` |
+  | `pvatf-marker` | Marks up tests with allure-annotations (unit `markup` and separate markup, part by part from the markup map) | - (edits are permitted, `approvalMode: auto-edit`) |
 
-  Они копируются в `.gigacode/agents/` вместе со скиллами (раздел «Установка»). Если их там
-  нет, `next_action.py` останавливает работу и пишет, что скопировать.
-- **Карточки технологий строят сабагенты из файлов**, а не основной чат по памяти: разбор
-  технологии (`analyze.py`) -> заготовка (`card.py new`) и составитель карточки -> `card.py` -> проверяющий карточки.
+  The user copies these agents with the skills to `.gigacode/agents/` (section «Установка»).
+  If the agents are absent, `next_action.py` stops and prints what to copy.
+- **Agents build technology cards from files.** The main chat does not build them from memory.
+  Technology analysis (`analyze.py`) -> draft (`card.py new`) and card author -> `card.py` -> card checker.
 
 
 ## Что нужно для работы
