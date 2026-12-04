@@ -61,7 +61,7 @@ Use only the name from the documentation answer in code.
 | `fixtures` | Сервис для работы с Fixtures | data preparation and cleanup, before/after |
 | `timeouts` | Сервис для работы с Таймаутами | waits, retries, Awaitility, sleep |
 | `value` | ValueService | value substitution and generation |
-| `rest` | Работа с Rest API | RestAssured, HTTP-клиенты |
+| `rest` | Работа с Rest API | RestAssured, HTTP clients |
 | `kafka` | Работа с Kafka | kafka-clients, producer/consumer |
 | `db` | Работа с Базами Данных | JDBC, sql2o, SQL queries |
 | `sup` | Работа с СУП-Параметрами | СУП parameters |

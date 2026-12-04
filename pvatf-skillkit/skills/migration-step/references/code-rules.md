@@ -436,8 +436,8 @@ Conflict priority: framework documentation > project code style (checkstyle, map
   ```
   If you do not know the type, check the method signature on the right or in the documentation.
   Do not use `var`. If a migration unit file already has `var`, replace it with an explicit type.
-- **MR-34 · Объект с несколькими полями создаётся билдером, а не пачкой сеттеров.** Нельзя:
-  `new Foo()` и следом 4 и более вызовов `foo.setXxx(...)`.
+- **MR-34 · Create an object with multiple fields with a builder, not a group of setters.**
+  Do not use `new Foo()` followed by 4 or more `foo.setXxx(...)` calls.
   ```java
   // нельзя
   EridProductExecEntity entity = new EridProductExecEntity();
@@ -453,13 +453,14 @@ Conflict priority: framework documentation > project code style (checkstyle, map
           .debtorId(...)
           .build();
   ```
-  Откуда взять билдер: у класса он уже есть -> используй. Класс свой (лежит в проекте), а
-  билдера нет -> добавь: в проекте есть Lombok (grep `lombok` в файлах сборки) - аннотацию
-  `@Builder` на класс; Lombok нет - статический вложенный класс `Builder` с методами по
-  полям и `build()`. Файл класса допиши в карточку с пометкой `добавлен по ходу`. Класс
-  чужой (из библиотеки) и билдера у него нет -> оставь сеттеры, это не нарушение.
-- **MR-35 · Сервис фрейма получается в ОДНОМ месте класса, а не в каждом методе.** Нельзя
-  повторять в каждом методе цепочку `Environment.getForCurrentThread().getService(...)`:
+  If the class already has a builder, use it.
+  If a project class has no builder, add one.
+  If the project has Lombok (grep `lombok` in build files), add `@Builder` to the class.
+  Otherwise, add a static nested `Builder` class with field methods and `build()`.
+  Add the class file to the card with `добавлен по ходу`.
+  If a library class has no builder, keep the setters. This is not a violation.
+- **MR-35 · Get a framework service in ONE place in the class, not in each method.**
+  Do not repeat `Environment.getForCurrentThread().getService(...)` in each method:
   ```java
   // нельзя: одна и та же цепочка в каждом методе
   private void sendToKafka(...) {
@@ -477,17 +478,16 @@ Conflict priority: framework documentation > project code style (checkstyle, map
       return Environment.getForCurrentThread().getService(KafkaService.class);
   }
   ```
-  Один приватный метод на сервис (`kafkaService()`, `restService()`, `databaseService()`),
-  в конце класса (`MR-1`). Если документация для тест-класса показывает другой способ
-  получить сервис один раз (поле, параметр метода) - делай как в документации. Не клади
-  результат `getForCurrentThread()` в `static`-поле: окружение привязано к потоку.
-  Когда повтор допустим: клиенты с РАЗНЫМИ алиасами подключения (`producerClient(ALIAS_A)` и
-  `producerClient(ALIAS_B)`) - это разные клиенты, их можно получать в разных местах; но
-  сам сервис всё равно берётся через тот же один метод. Такой приватный метод - не обёртка
-  и `MR-30` не нарушает; отдельный класс-хелпер ради этого создавать нельзя.
-- **MR-46 · Аннотации фрейма - один раз, в базовом тест-классе.** Аннотации подключения
-  фрейма одинаковы для всех тестов одной конфигурации окружения. Их не повторяют в каждом
-  тест-классе, а ставят на базовый тест-класс, и тесты от него наследуются:
+  Put one private method per service (`kafkaService()`, `restService()`, `databaseService()`) at the end of the class (`MR-1`).
+  If test class documentation shows another way to get the service once (field, method parameter), follow it.
+  Do not put the `getForCurrentThread()` result in a `static` field. The environment is bound to a thread.
+  Clients with DIFFERENT connection aliases (`producerClient(ALIAS_A)` and `producerClient(ALIAS_B)`) are different clients.
+  You can get them in different places, but get the service through the same single method.
+  This private method is not a wrapper and does not violate `MR-30`.
+  Do not create a separate helper class for it.
+- **MR-46 · Put framework annotations once, on the base test class.**
+  Framework connection annotations are identical for all tests with one environment configuration.
+  Put them on the base test class, not on each test class. Tests inherit from it:
   ```java
   @ExtendWith(PerfeccionistaExtension.class)
   @SetEnvironmentConfiguration(ApiEnvironmentConfiguration.class)
@@ -499,113 +499,94 @@ Conflict priority: framework documentation > project code style (checkstyle, map
       void whenOrderCreatedExpectStatusNew() { ... }
   }
   ```
-  (точные аннотации - из конспекта `doc-notes/common.md`).
-  - **Такой базовый класс - это нормально и нужно.** Запрет на «базовые классы» (`MR-25`,
-    `MR-30`) - про другое: про базовый класс с клиентами и методами, от которого
-    наследуются ради доступа к ним;
-  - в базовом тест-классе можно: аннотации фрейма и тест-фреймворка (расширения,
-    конфигурация окружения, общие теги), общие для всех тестов константы и общие
-    `@BeforeAll`/`@BeforeEach`/`@AfterEach`, если они нужны ВСЕМ наследникам;
-  - в базовом тест-классе нельзя: клиенты и сервисы фрейма в полях, методы запросов,
-    методы проверок, чтение файлов, хелперы «для удобства» - это место классов шагов;
-  - один базовый тест-класс на одну конфигурацию окружения (API-тесты - один, UI-тесты -
-    другой). Какой есть в проекте - смотри в архитектурном плане. Не создавай второй для
-    той же конфигурации;
-  - в проекте уже есть базовый тест-класс (`TestBase`, `BaseTest`) - используй его: имя
-    сохраняется, из него убирается старое (клиенты, хелперы), остаются аннотации фрейма;
-  - пишешь или переписываешь тест-класс -> он наследуется от базового, аннотации фрейма с
-    него самого убери. Базового класса нет ни в проекте, ни в карточке, ни в плане -> это
-    пункт во «Входящие», а аннотации пока ставь на тест-класс.
-- **MR-47 · Настройки подключений читает фрейм - старое чтение конфигурации не переезжает.**
-  У фрейма свои файлы настроек (`*.properties` в ресурсах тестов: общий файл фрейма и
-  файлы технологий - для БД, Kafka, заглушек и так далее). Фрейм сам их находит, читает и
-  по ним настраивает сервисы: адрес, логин, алиас базы, брокеры и топики Kafka, таймауты.
-  Поэтому при миграции:
-  - значения из старых конфигов (адреса, алиасы, топики, учётные данные, таймауты)
-    ПЕРЕНОСЯТСЯ в файлы настроек фрейма. Имена файлов и ключей - только из конспекта
-    документации по технологии (вопрос 3 «как настроить»), не придумывай их. В
-    `perfeccionista.properties` - только ключи фрейма (`scanPackages`, `attachment.dir`,
-    `session.*`); свои параметры проекта (хост своего сервиса, логин) - отдельный файл
-    настроек и свой класс конфигурации; стенд - в файле выбора стенда (`app.properties`);
-    токен сессии (sid) в настройки не пишется никогда;
-  - старый КОД чтения настроек НЕ переносится и удаляется: свои `ConfigReader`,
-    `PropertyReader`, `PropertiesLoader`, интерфейсы Owner (`ConfigFactory.create`),
-    `new Properties().load(...)`, `ResourceBundle`, `System.getProperty` / `System.getenv`
-    ради адреса или логина, `@Value`, классы-держатели настроек (`KafkaConfig`, `DbConfig`,
-    `Endpoints` с хостами);
-  - не собирай подключение руками: никаких своих `Properties` для Kafka-клиента
-    (`bootstrap.servers`, сериализаторы, SSL), своей строки JDBC, своего `DataSource`,
-    своего базового URL в коде. Клиент берётся у сервиса фрейма по алиасу, остальное фрейм
-    делает сам по своим настройкам;
-  - старые файлы настроек, из которых значения перенесены, удаляются (строки `L`);
-  - не делай «переходник», который читает старый конфиг и отдаёт значения фрейму.
-  **Свои конфигурационные классы проекта после миграции не нужны.** Класс, который хранит
-  или отдаёт настройки подключения (`DbConfig`, `DatabaseProperties`, `KafkaConfig`,
-  `ApiConfig`, `Endpoints` с хостами, `TestConfig` с url/login/password), делал то, что
-  теперь делает фрейм по своим файлам настроек. Как с ним поступать:
-  - технология переведена -> её часть класса больше никто не должен читать. Убери обращения
-    к нему из файлов юнита (сервис фрейма берётся по алиасу, адрес - из настроек фрейма);
-  - класс обслуживал одну технологию -> он удаляется в `cleanup` этой технологии;
-  - класс общий на несколько технологий -> убирается по частям: в каждом юните технологии -
-    поля и методы своей технологии; когда в нём ничего не осталось - класс удаляется.
-    Не жди конца миграции, чтобы начать его чистить, и не оставляй его «на всякий случай»;
-  - в классе есть и настройки подключений, и собственные параметры проекта (тестовые
-    данные) -> подключения уходят, параметры переезжают тем способом, который показывает
-    документация; после этого класс удаляется;
-  - не путай с классами конфигурации ФРЕЙМА (`*EnvironmentConfiguration`,
-    `*ServiceConfiguration` из документации, пакет `config`, `MR-36`) - они нужны и
-    остаются. Отличие: класс фрейма описывает, какие сервисы подключены, и построен по
-    документации; свой класс хранит значения (адрес, логин, алиас) или читает их из файла.
-  Перед удалением проверь `grep -rn "<ИмяКласса>" <src>` - ссылок быть не должно; остались
-  в файлах вне юнита - не удаляй, запиши во «Входящие».
-  Что остаётся: собственные параметры проекта, которые к подключениям не относятся
-  (тестовые данные, идентификаторы). Как их хранить и получать - тем способом, который
-  показывает документация (спроси сабагента: «как получить свой параметр проекта из
-  настроек, ConfigurationService»), а не своим читателем.
-- **MR-36 · Классы конфигурации фрейма лежат в пакете `config`.**
-  `ApiEnvironmentConfiguration` и все остальные классы конфигурации фрейма
-  (`*EnvironmentConfiguration`, `*ServiceConfiguration`, `*Configuration` для сервисов
-  фрейма) кладутся в пакет `config`. В проекте уже есть пакет `config` (в `src/main/java`
-  или в `src/test/java`) -> туда: `find . -type d -name config -path "*src*" | grep -v
-  "/target/\|/build/"`. Нет -> создай `<базовый пакет проекта>.config` там, где документация
-  велит держать конфигурацию; документация не уточняет - в `src/main/java`. Нельзя: класть
-  конфигурацию в корень `src/main/java` без пакета, рядом с тестами, в пакет `utils`/`helpers`
-  или размазывать по нескольким пакетам. Нашёл класс конфигурации фрейма не в `config`, и он
-  в файлах юнита -> перенеси.
+  (Get the exact annotations from doc notes `doc-notes/common.md`.)
+  - **This base class is correct and required.** The ban on «базовые классы» (`MR-25`, `MR-30`) concerns a different class.
+    That class has clients and methods, and tests inherit from it for access to them.
+  - A base test class can contain framework and test framework annotations (extensions, environment configuration, common tags).
+    It can contain constants common to all tests and shared `@BeforeAll`/`@BeforeEach`/`@AfterEach`, if ALL subclasses need them.
+  - A base test class cannot contain framework clients and services in fields, request methods, check methods, file reads or «для удобства» helpers.
+    These belong in steps classes.
+  - Use one base test class per environment configuration (one for API tests, another for UI tests).
+    See the architecture plan for the class in the project. Do not create a second class for the same configuration.
+  - If the project already has a base test class (`TestBase`, `BaseTest`), use it.
+    Keep its name, remove old clients and helpers, and keep framework annotations.
+  - If you write or rewrite a test class, make it inherit from the base class. Remove framework annotations from the test class.
+    If no base class exists in the project, card or plan, add an item to «Входящие».
+    For now, put annotations on the test class.
+- **MR-47 · The framework reads connection settings. Do not migrate old configuration reads.**
+  The framework has its own settings files (`*.properties` in test resources: a common framework file and technology files for DB, Kafka and stubs).
+  The framework finds and reads them. It uses them to configure services: address, login, DB alias, Kafka brokers and topics, and timeouts.
+  During migration:
+  - Move values from old configurations (addresses, aliases, topics, credentials, timeouts) to framework settings files.
+    Get file and key names only from technology doc notes (question 3 «как настроить»). Do not invent them.
+    Put only framework keys (`scanPackages`, `attachment.dir`, `session.*`) in `perfeccionista.properties`.
+    Put custom project parameters (custom service host, login) in a separate settings file and custom configuration class.
+    Put the test stand in the test stand selection file (`app.properties`). Never put a session token (sid) in settings.
+  - Do NOT migrate old settings read CODE. Delete custom `ConfigReader`, `PropertyReader`, `PropertiesLoader`, Owner interfaces (`ConfigFactory.create`),
+    `new Properties().load(...)`, `ResourceBundle`, `System.getProperty` / `System.getenv` for an address or login,
+    `@Value`, and settings holder classes (`KafkaConfig`, `DbConfig`, `Endpoints` with hosts).
+  - Do not assemble a connection manually. Do not use custom `Properties` for a Kafka client
+    (`bootstrap.servers`, serializers, SSL), a custom JDBC string, `DataSource` or base URL in code.
+    Get the client from the framework service by alias. The framework does the rest with its settings.
+  - Delete old settings files after their values are moved (lines `L`).
+  - Do not create a «переходник» that reads old configuration and supplies values to the framework.
+  **Custom project configuration classes are not needed after migration.** A class that stores or supplies connection settings
+  (`DbConfig`, `DatabaseProperties`, `KafkaConfig`, `ApiConfig`, `Endpoints` with hosts, `TestConfig` with url/login/password)
+  did what the framework now does with its settings files. Apply these rules:
+  - After a technology is migrated, nothing must read its part of the class.
+    Remove calls to it from migration unit files. Get the framework service by alias and the address from framework settings.
+  - If the class served one technology, delete it in that technology's `cleanup`.
+  - If the class serves multiple technologies, remove it in parts. In each technology unit, remove its fields and methods.
+    When the class is empty, delete it. Start cleanup before migration ends. Do not keep it «на всякий случай».
+  - If the class has connection settings and custom project parameters (test data), remove connections.
+    Move parameters as the documentation shows. Then delete the class.
+  - Do not confuse it with FRAMEWORK configuration classes (`*EnvironmentConfiguration`, `*ServiceConfiguration` from documentation, package `config`, `MR-36`).
+    These are required and remain. A framework class describes connected services and follows documentation.
+    A custom class stores values (address, login, alias) or reads them from a file.
+  Before deletion, check `grep -rn "<ИмяКласса>" <src>`. No references must remain.
+  If references remain in files outside the unit, do not delete the class. Record it in «Входящие».
+  Custom project parameters unrelated to connections (test data, identifiers) remain.
+  Store and get them as the documentation shows (ask the agent: «как получить свой параметр проекта из
+  настроек, ConfigurationService»). Do not use a custom reader.
+- **MR-36 · Framework configuration classes are in the `config` package.**
+  Put `ApiEnvironmentConfiguration` and all other framework configuration classes in `config`.
+  These include `*EnvironmentConfiguration`, `*ServiceConfiguration` and `*Configuration` for framework services.
+  If the project has a `config` package in `src/main/java` or `src/test/java`, use it:
+  `find . -type d -name config -path "*src*" | grep -v
+  "/target/\|/build/"`.
+  Otherwise, create `<базовый пакет проекта>.config` where the documentation specifies configuration.
+  If the documentation does not specify a location, use `src/main/java`.
+  Do not put configuration at the root of `src/main/java` without a package, next to tests, or in `utils`/`helpers`.
+  Do not spread it across multiple packages. If a unit file has a framework configuration class outside `config`, move it.
 
-## Читаемость (стандартные соглашения Java: просто, понятно, одно дело)
+## Readability (standard Java conventions: simple, clear, one task)
 
-- **MR-37 · Метод делает одно дело и читается с экрана.** Не длиннее 40 строк, вложенность
-  (`if`/`for`/`try` друг в друге) не глубже 3 уровней. Длиннее или глубже - вынеси части в
-  приватные методы этого же класса с говорящими именами. В одном методе не смешивай
-  отправку, ожидание, разбор и проверку, если они читаются как отдельные шаги.
-- **MR-38 · Класс делает одно дело.** Не складывай в один класс работу с разными
-  технологиями (REST, БД, Kafka вместе), не делай классы `Utils`/`Helper`/`Common` с
-  несвязанными методами, не раздувай класс больше 500 строк. Новый код так не пиши. Уже
-  существующий такой класс сам в юните миграции не дели - это работа `arch`-юнита: запиши
-  во «Входящие».
-- **MR-39 · Без дублей и мёртвого кода.** Один и тот же блок из 5 и более строк в двух
-  местах - вынеси в приватный метод. Приватные методы, поля, параметры и переменные,
-  которые никто не использует, - удали.
-- **MR-40 · Имена говорят, что это.** Никаких `tmp`, `data1`, `obj`, имён из одной буквы
-  (кроме счётчика цикла). Метод называется по тому, что он делает.
-- **MR-45 · Имена - по соглашениям Java, без нижнего подчёркивания.** Это Java, а не
-  JavaScript и не Python. Имена - английские слова; русские слова латиницей (транслит) не пишешь.
-  Нельзя: `PprbDepozitarnyyOtchetVypiska1906Test`, `proverkaStatusa()`. Нужно: `Depoefs1906Test`,
-  `checkStatus()`:
-  | Что | Как писать | Правильно | Неправильно |
+- **MR-37 · A method does one task and fits on a screen.** Use at most 40 lines and 3 nesting levels (`if`/`for`/`try` inside each other).
+  If longer or deeper, extract parts into private methods of the same class with clear names.
+  Do not mix sending, waiting, parsing and checking in one method if they read as separate steps.
+- **MR-38 · A class does one task.** Do not put different technologies (REST, DB, Kafka) in one class.
+  Do not create `Utils`/`Helper`/`Common` classes with unrelated methods. Do not make a class longer than 500 lines.
+  Do not write new code this way. Do not split an existing class like this in the migration unit.
+  This is work for an `arch` unit. Record it in «Входящие».
+- **MR-39 · No duplicates or dead code.** If the same block of 5 or more lines occurs in two places, extract a private method.
+  Delete unused private methods, fields, parameters and variables.
+- **MR-40 · Names identify the item.** Do not use `tmp`, `data1`, `obj` or single-letter names (except a loop counter).
+  Name a method for what it does.
+- **MR-45 · Use Java naming conventions, without underscores.** This is Java, not JavaScript or Python.
+  Use English words for names. Do not transliterate Russian words.
+  Do not use `PprbDepozitarnyyOtchetVypiska1906Test`, `proverkaStatusa()`. Use `Depoefs1906Test`, `checkStatus()`:
+  | Item | Form | Correct | Incorrect |
   |-----|------------|-----------|-------------|
-  | метод (в том числе тестовый) | с маленькой буквы, каждое следующее слово с большой | `createOrder`, `whenOrderCreatedExpectStatusNew` | `create_order`, `Create_Order`, `when_order_created_expect_status_new`, `test_create_order` |
-  | переменная, параметр, поле | так же, с маленькой буквы | `orderId`, `responseWrapper` | `order_id`, `response_wrapper`, `OrderId` |
-  | класс, интерфейс, enum | каждое слово с большой буквы | `OrderFlow`, `OrderRequest` | `order_flow`, `Order_Flow`, `orderFlow` |
-  | константа (`static final`) | все буквы большие, слова через `_` | `DEFAULT_TIMEOUT` | `defaultTimeout`, `Default_Timeout` |
-  | пакет | маленькими буквами, без `_` | `ru.sber.qa.orders` | `ru.sber.qa.order_steps` |
-  Нижнее подчёркивание допустимо ТОЛЬКО в константах. Правило действует на всё, что ты
-  создаёшь или переписываешь в юните, включая имена тестовых методов - даже если в старом
-  коде проекта было иначе. Тестовый метод, который ты не менял, не переименовывай.
-  Переименовал метод - поправь все его вызовы (`grep -rn "<старое имя>(" <src>`).
+  | method (including test method) | lowercase first letter, uppercase first letter of each following word | `createOrder`, `whenOrderCreatedExpectStatusNew` | `create_order`, `Create_Order`, `when_order_created_expect_status_new`, `test_create_order` |
+  | variable, parameter, field | same, lowercase first letter | `orderId`, `responseWrapper` | `order_id`, `response_wrapper`, `OrderId` |
+  | class, interface, enum | uppercase first letter of each word | `OrderFlow`, `OrderRequest` | `order_flow`, `Order_Flow`, `orderFlow` |
+  | constant (`static final`) | uppercase letters, words separated by `_` | `DEFAULT_TIMEOUT` | `defaultTimeout`, `Default_Timeout` |
+  | package | lowercase letters, no `_` | `ru.sber.qa.orders` | `ru.sber.qa.order_steps` |
+  An underscore is permitted ONLY in constants. This rule applies to everything you create or rewrite in the unit, including test method names.
+  Apply it even if old project code used a different form. Do not rename an unchanged test method.
+  If you rename a method, update all its calls (`grep -rn "<старое имя>(" <src>`).
 
-## Быстрая самопроверка grep-ом (выполни на Шаге 6 по файлам юнита)
+## Quick self-check with grep (run on unit files in Step 6)
 
 ```
 grep -nE "(^|[^A-Za-z0-9_])var +[A-Za-z_][A-Za-z0-9_]* *(=|:)" <файлы юнита>          # MR-33: должно быть пусто
@@ -616,84 +597,76 @@ grep -nE "\.as\([A-Z][A-Za-z0-9_]*\.class\)|readValue\(|fromJson\(|\.getObject\(
 grep -nE "^[^/*]*[^A-Za-z0-9_.\"](org|com|ru|io|java)\.[a-z0-9_]+\.[a-z0-9_.]+\.[A-Z]" <файлы юнита> | grep -v "^[0-9]*:\(import\|package\)" | grep -v "@ru.sber.qa.allure.system.System"   # MR-4: полное имя класса в коде
 grep -nE "\b(log|logger|LOG|LOGGER)\.(info|debug|trace|warn|error)\(|System\.(out|err)\.print|\.log\(\)\.(all|body|headers|ifValidationFails)|(Request|Response)LoggingFilter|\.prettyPrint\(|\.prettyPeek\(|\.peek\(" <файлы юнита>   # MR-43: строка логирует запрос, ответ, SQL или сообщение - удали; остаётся только сообщение о ходе сценария
 ```
-Проверка `MR-48` (свои конструкции вокруг проверок) - каждая строка вывода переделывается:
+Check `MR-48` (custom constructs around checks). Rewrite each output line:
 ```
 grep -nE "implements [A-Za-z.]*(Matcher|Condition)\b|List<[A-Za-z.]*Matcher>|matchers\.add\(|\.toArray\(new [A-Za-z.]*Matcher|static [A-Za-z.<>]*(Matcher|Condition) [a-z][A-Za-z0-9]*\(" <файлы юнита>   # свои matchers, обёртки над matcher, списки matchers
 grep -nE "getRestHistory\(\)\.getLast\(\)|JacksonHelper|JsonNode|\.path\(\"|textOrNull|intOrNull|longOrNull|boolOrNull|compareNumbers|assertDatesEqual|bigDecimalsEqual" <файлы юнита>   # ответ разбирают руками или сравнивают своими хелперами
 grep -nE "equalToText\(String\.valueOf|equalToText\([^)]*\.toString\(\)" <файлы юнита>   # число или дата проверяются как текст - возьми условие по типу
 grep -nE "assertAll\(" <файлы юнита>   # assertAll не используется: группа проверок - .shouldSoft(...), именованный шаг - Allure.step("...", () -> ...)
 ```
-Проверка `MR-49` (лишние слои):
+Check `MR-49` (extra layers):
 ```
 grep -nE "^\s+(public |private |protected )?(static )?(final )?class [A-Z]" <файлы юнита>   # вложенный класс: должно быть пусто
 grep -nE "^\s+return [A-Z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*\([a-zA-Z, ]*\);" <файлы юнита>   # метод-делегат: тело - вызов метода другого класса с теми же параметрами; уберите метод, вызывающих переведите на настоящий
 ```
-Проверка `MR-47` (чтение настроек своим кодом):
+Check `MR-47` (custom settings read code):
 ```
 grep -nE "ConfigFactory\.create|new Properties\(\)|getResourceAsStream\(|ResourceBundle\.getBundle|System\.(getProperty|getenv)\(|@Value\(|PropertiesLoader|ConfigReader|PropertyReader" <файлы юнита>   # своё чтение настроек или сборка подключения руками: значения - в файлы настроек фрейма, код чтения удалить
 ```
-Проверка имён `MR-45` - отдельной командой, смотри только строки, которые ты написал:
+Check names for `MR-45` with a separate command. Examine only lines you wrote:
 ```
 grep -nE "(^|[ .(])[a-z][A-Za-z0-9]*_[A-Za-z0-9_]*( *\(| *=| *;|,|\))" <файлы юнита>   # метод, переменная или параметр с нижним подчёркиванием: переименуй в стиле createOrder / orderId
 ```
-Для каждого файла юнита, в котором есть `@Test` (тест-класс), дополнительно - `MR-46`:
+For each unit file with `@Test` (test class), also check `MR-46`:
 ```
 grep -nE "@ExtendWith\(PerfeccionistaExtension|@SetEnvironmentConfiguration" <тест-класс>   # аннотации фрейма на самом тест-классе: должно быть пусто, если есть базовый тест-класс - наследуйся от него
 ```
-и `MR-42`:
+and `MR-42`:
 ```
 grep -nE "^\s*(private|protected|static) .*\(.*\)\s*(throws [A-Za-z, ]+)?\{" <тест-класс>                 # вспомогательные методы в тест-классе: должно быть пусто (кроме @BeforeEach/@AfterEach и подобных); не пусто - вынеси в класс шагов
 grep -cE "getForCurrentThread\(\)|restClient\(\)|dataBaseClient\(|executeSelect\(|consumerClient\(|producerClient\(" <тест-класс>   # обращения к фрейму в тест-классе: в теле теста разовое обращение допустимо; если одно и то же действие встречается в 2 и более тестах - вынеси в шаг
 ```
-Результаты запиши в «Проверки» карточки рядом с `правила кода MR`.
+Record results in the card «Проверки» next to `правила кода MR`.
 
-## Чистота изменений
+## Clean changes
 
-- **MR-17 · Старый код удаляется, а не комментируется.** Никакого закомментированного
-  старого кода «на всякий случай» - он есть в git. Старые комментарии и Javadoc, которые
-  описывают прежнюю реализацию (старые классы, старый способ вызова), удаляются вместе с ней.
-- **MR-18 · Не переформатируй нетронутое.** Не меняй отступы, переносы и порядок в строках,
-  которые не относятся к миграции. Дифф должен содержать только миграцию и исправления
-  нарушений `MR-33`..`MR-36`, `MR-4` в файлах юнита.
-- **MR-19 · Кодстайл проекта.** Отступы, длина строки, фигурные скобки - как в этом файле и
-  в checkstyle. Про `var` - отдельное жёсткое правило `MR-33`. Не добавляй `final` к
-  параметрам/переменным, если в проекте так не делают, и наоборот.
-- **MR-20 · Javadoc и комментарии - как в проекте.** Был Javadoc у метода - сохрани и
-  поправь, если изменился смысл/параметры. Язык комментариев - как в файле. Не пиши
-  комментарии вида «мигрировано на PVATF», «было так - стало так».
-- **MR-21 · Никаких `TODO` втихую.** Не оставляй `TODO`/`FIXME` в коде. Что не доделано -
-  записывается в карточку («Где остановился») или во «Входящие» карты.
-- **MR-22 · Не глуши ошибки.** Не добавляй `@SuppressWarnings`, пустые `catch`, `throws
+- **MR-17 · Delete old code; do not comment it out.** Do not keep commented old code «на всякий случай»; it is in git.
+  Delete old comments and Javadoc that describe the old implementation (old classes, old call method) with it.
+- **MR-18 · Do not reformat untouched code.** Do not change indentation, line breaks or order in lines unrelated to migration.
+  The diff must contain only migration and fixes for `MR-33`..`MR-36`, `MR-4` violations in unit files.
+- **MR-19 · Project code style.** Use indentation, line length and braces as in this file and checkstyle.
+  `MR-33` is a separate strict rule for `var`.
+  Do not add `final` to parameters or variables if the project does not do so, and vice versa.
+- **MR-20 · Use project style for Javadoc and comments.** If a method had Javadoc, keep it.
+  Update it if meaning or parameters changed. Use the file's language for comments.
+  Do not write comments like «мигрировано на PVATF», «было так - стало так».
+- **MR-21 · Do not silently leave `TODO`.** Do not leave `TODO`/`FIXME` in code.
+  Record unfinished work in the card («Где остановился») or map «Входящие».
+- **MR-22 · Do not suppress errors.** Do not add `@SuppressWarnings`, empty `catch`, or `throws
   Exception` «чтобы скомпилировалось».
 
-## Удаление legacy
+## Legacy removal
 
-- **MR-23 · Двух реализаций не бывает.** После переноса места на PVATF старая реализация
-  этого места удаляется полностью. Нельзя оставлять старый класс рядом с новым, помечать его
-  `@Deprecated`, держать «на переходный период». Единственное исключение задаёт карта: старое
-  ядро технологии живёт, пока `usage`-юниты не перепишут тех, кто его вызывает (в режиме
-  `new` - нетронутым, в режиме `in-place` - со старыми публичными методами и фреймом
-  внутри); потом его удаляет `cleanup`. Сам такого не устраивай.
-- **MR-24 · Никаких мостиков.** Не пиши новые адаптеры, конвертеры и обёртки, которые связывают
-  старый код с PVATF или делают PVATF «похожим на старое». Вызывающий код переводится на
-  механизм фрейма напрямую, как в документации.
-- **MR-25 · Старая архитектура не переезжает.** Не воспроизводи на PVATF старые слои,
-  базовые классы, фабрики и утилиты «как было, только на новом фрейме». Структура - та, что
-  в целевой картине `T-<tech>`, в документации фрейма и в шагах карточки. Признаки, что ты
-  тащишь старое (каждый - нарушение): новый класс назван как старый или с теми же методами;
-  клиент или сервис фрейма спрятан в поле своего класса, а тесты ходят через этот класс;
-  в новом коде остался статический хелпер «отправить запрос и проверить код»; тест
-  наследуется от своего базового класса ради доступа к клиенту; проверка сделана своим
-  методом `assertXxx`/`checkXxx` вместо matcher фрейма.
-- **MR-32 · Из старого кода берутся данные, а не механика.** Переносишь: что вызываем
-  (адрес, метод, топик, запрос), что отправляем (тело, параметры, заголовки), что ожидаем
-  (код, поля, значения). Не переносишь: как вызывали, как разбирали ответ, как сравнивали -
-  это делает фрейм.
-- **MR-26 · Удаляй только то, на что нет ссылок.** Перед удалением класса, пакета,
-  зависимости, конфига - grep по проекту. Ссылки остались вне файлов юнита - не удаляй и
-  чужое не правь, запиши во «Входящие».
-- **MR-27 · Удаляй до конца.** Удалил класс - удали и его импорты, его конфиги и ресурсы,
-  его упоминания в сборке (зависимость, плагин, свойство версии), опустевший пакет.
+- **MR-23 · Do not keep two implementations.** After migration of a location to PVATF, delete its old implementation completely.
+  Do not keep an old class beside the new one, mark it `@Deprecated`, or keep it «на переходный период».
+  The map specifies the only exception: the old technology core remains until `usage` units rewrite its callers.
+  In `new` mode it remains untouched; in `in-place` mode it keeps old public methods with the framework inside.
+  Then `cleanup` deletes it. Do not arrange this yourself.
+- **MR-24 · No bridges.** Do not write new adapters, converters or wrappers that connect old code to PVATF or make PVATF «похожим на старое».
+  Convert calling code directly to the framework mechanism, as in the documentation.
+- **MR-25 · Do not migrate the old architecture.** Do not reproduce old layers, base classes, factories and utilities on PVATF «как было, только на новом фрейме».
+  Use the structure in target state `T-<tech>`, framework documentation and card steps.
+  Each of these signs is a violation: a new class has the old name or methods;
+  a framework client or service is hidden in a custom class field and tests use that class;
+  a static helper «отправить запрос и проверить код» remains in new code;
+  a test inherits a custom base class for client access; a custom `assertXxx`/`checkXxx` checks instead of a framework matcher.
+- **MR-32 · Take data from old code, not mechanics.** Move what is called (address, method, topic, query),
+  what is sent (body, parameters, headers), and what is expected (code, fields, values).
+  Do not move how calls, response parsing or comparisons worked. The framework does this.
+- **MR-26 · Delete only items with no references.** Before deletion of a class, package, dependency or configuration, grep the project.
+  If references remain outside unit files, do not delete the item or change those files. Record it in «Входящие».
+- **MR-27 · Delete completely.** If you delete a class, delete its imports, configurations and resources.
+  Delete its build references (dependency, plugin, version property) and any package left empty.
 
 ---
 
