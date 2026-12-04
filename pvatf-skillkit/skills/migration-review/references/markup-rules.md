@@ -292,64 +292,72 @@ The technology label in the map only suggests the layer:
 | Provider contract | `@CdcProviderTest` | - |
 | Other | `@TestLayer("<слой>")` | - |
 
-## 4. Вопросы человеку
+## 4. Questions for the user
 
-Вопрос `upgrade` - про версию библиотеки (раздел 2б, п.2). Остальные задаются только по
-аннотациям, которых в проекте нет. Значение есть в проекте (аннотация
-уже стоит или КЭ / команда записаны в настройках, README, Jenkinsfile) -> бери оттуда,
-вопрос не задаётся. Порядок - как в таблице. Когда задаются: в миграции - на Этапе 2 карты
-(шаг 1б).
+Question `upgrade` concerns the library version (section 2б, item 2).
+Ask the other questions only for annotations absent from the project.
+If a value is in the project, use it and do not ask the question.
+The value can be in an annotation, settings, README or Jenkinsfile.
+Ask questions in table order. For migration, ask them at Stage 2 of the map (step 1б).
 
-**Отдельная проверка разметки (`orchestrator`, `references/markup.md`) - иначе:** вопросы
-`teams`, `team`, `fos`, `system`, `stage`, `model`, `regress`, `story` задаются **первыми, до
-анализа проекта, всегда** - даже если аннотация в проекте уже стоит. В проекте перед ними
-ничего не ищи: `fos` и `system` - первым текстом. Колонка «Когда задаётся» там только
-убирает вопросы по ответам (`teams: несколько` -> без `fos`; `model` не `testops` -> без
-`regress` и `story`). Ответы сверяет с проектом анализ: что не сходится (другой КЭ, другая
-команда, другой контур), - отдельным вопросом-расхождением. `upgrade` - после анализа.
+**A separate markup check (`orchestrator`, `references/markup.md`) is different.**
+Always ask `teams`, `team`, `fos`, `system`, `stage`, `model`, `regress`, `story` first, before project analysis.
+Ask them even if the annotation is already in the project.
+Do not search the project before these questions. Use the first text for `fos` and `system`.
+There, the “When to ask” column only removes questions based on answers.
+For `teams: несколько`, omit `fos`. If `model` is not `testops`, omit `regress` and `story`.
+The analysis compares the answers with the project.
+Ask a separate discrepancy question for each mismatch, such as a different system component, team or stage.
+Ask `upgrade` after the analysis.
 
-| Ключ | Вопрос | Когда задаётся | Ответ |
+| Key | Question | When to ask | Answer |
 |------|--------|----------------|-------|
-| `upgrade` | В проекте allure-annotations версии ниже 2.x, а разметка по правилам требует 2.x. Поднять версию до 2.0.2: да или нет? | мажорная версия в сборке 0 или 1 (раздел 2б, п.2); задаётся первым | `да` / `нет`. `нет` -> остальные вопросы не задаются, разметку не ставят |
-| `teams` | Сколько команд пишут автотесты в этом проекте: одна или несколько? | нет `@Team`; задаётся первым из вопросов о значениях | `одна` / `несколько`. `несколько` -> `team` вторым текстом, ФОС каждой команды - в ответе на него, `fos` отдельно не задаётся (подраздел «Команда и ФОС») |
-| `team` | Первый текст (`teams: одна`): Как называется команда? Полное название, как в справочнике команд. Второй текст (`teams: несколько`): Какие команды пишут автотесты, какой ФОС у каждой и чьи это тесты? Названия - полные, как в справочнике команд. Например: payments (00CG0000) - модуль payments-tests; cards (00CG0001) - каталог src/test/java/cards | после `teams` | одна - название; несколько - `<команда> (<ФОС>) - <тест-классы, модуль или каталог>; ...` |
-| `fos` | Первый текст: Какой ФОС у команды? Например, 00CG0000. Второй текст - найденные ФОС пунктами (подраздел «Команда и ФОС») | `teams: одна` | ФОС: две цифры, буква, буква или цифра, цифры (`[0-9]{2}[a-zA-Z][a-zA-Z0-9][0-9]+`) |
-| `system` | Первый текст: Какой КЭ у тестируемой системы? Например, CI02546875. Второй текст - найденные КЭ пунктами (подраздел «КЭ» ниже) | нет `@System`, и КЭ не найден в проекте или найдено несколько КЭ без явной принадлежности (подраздел «КЭ» ниже) | КЭ; несколько КЭ - `<КЭ> - <тест-классы>; ...` |
-| `model` | Где хранится тестовая модель: в Allure TestOps или в Zephyr? | всегда, если разметка нужна | `Allure TestOps` -> `testops`; `Zephyr` -> `tms: Zephyr`; человек написал другую TMS -> `tms: <название>` |
-| `stage` | На каком контуре работают автотесты: code, dev, st, ift, psi или prom? | нет `@TestStage` и готовых аннотаций контура | одно значение |
-| `regress` | Тесты входят в регресс: regress - в регрессе, critical - в критичном регрессе, `-` - не входят? | `model: testops`, нет `@Regress`/`@CriticalRegress` | `regress` / `critical` / `-` |
-| `story` | Какая задача у тестов? Например, PVATF-4567, или `-`, если задачи нет. | `model: testops`, нет `@Story`/`@Issue` | задача / `-` |
+| `upgrade` | В проекте allure-annotations версии ниже 2.x, а разметка по правилам требует 2.x. Поднять версию до 2.0.2: да или нет? | major version in the build is 0 or 1 (section 2б, item 2); ask first | `да` / `нет`. For `нет`, do not ask the other questions or add markup |
+| `teams` | Сколько команд пишут автотесты в этом проекте: одна или несколько? | no `@Team`; ask first among value questions | `одна` / `несколько`. For `несколько`, use the second text for `team`. The answer includes each team’s ФОС; do not ask `fos` separately (subsection «Команда и ФОС») |
+| `team` | Первый текст (`teams: одна`): Как называется команда? Полное название, как в справочнике команд. Второй текст (`teams: несколько`): Какие команды пишут автотесты, какой ФОС у каждой и чьи это тесты? Названия - полные, как в справочнике команд. Например: payments (00CG0000) - модуль payments-tests; cards (00CG0001) - каталог src/test/java/cards | after `teams` | one: name; multiple: `<команда> (<ФОС>) - <тест-классы, модуль или каталог>; ...` |
+| `fos` | Первый текст: Какой ФОС у команды? Например, 00CG0000. Второй текст - найденные ФОС пунктами (подраздел «Команда и ФОС») | `teams: одна` | ФОС: two digits, a letter, a letter or digit, then digits (`[0-9]{2}[a-zA-Z][a-zA-Z0-9][0-9]+`) |
+| `system` | Первый текст: Какой КЭ у тестируемой системы? Например, CI02546875. Второй текст - найденные КЭ пунктами (подраздел «КЭ» ниже) | no `@System`, and no system component found or multiple found without explicit ownership (subsection «КЭ» below) | system component; multiple: `<КЭ> - <тест-классы>; ...` |
+| `model` | Где хранится тестовая модель: в Allure TestOps или в Zephyr? | always, if markup is needed | `Allure TestOps` -> `testops`; `Zephyr` -> `tms: Zephyr`; another TMS from the user -> `tms: <название>` |
+| `stage` | На каком контуре работают автотесты: code, dev, st, ift, psi или prom? | no `@TestStage` or ready stage annotations | one value |
+| `regress` | Тесты входят в регресс: regress - в регрессе, critical - в критичном регрессе, `-` - не входят? | `model: testops`, no `@Regress`/`@CriticalRegress` | `regress` / `critical` / `-` |
+| `story` | Какая задача у тестов? Например, PVATF-4567, или `-`, если задачи нет. | `model: testops`, no `@Story`/`@Issue` | task / `-` |
+Ask one question at a time. Use the exact text in the “Question” column.
+Do not paraphrase it or add explanations.
+- Use only actual values as answer options: values from “Answer”, the project, or a discrepancy in a separate markup check.
+  Project values apply to the second text of `fos` and `system`.
+- **The last item in the question window is always a field for the user's answer.**
+  Do not add options «Укажу своё значение», «Введу сам», «Напишу в чате», «Другое», «Свой вариант», «Иное».
+  The user can select such an option without an answer, and the question will be lost.
+- If a free-text question has no found values, give no options.
+  This applies to team name, ФОС, system component and task.
+  Send a normal message and add «Укажите в поле ввода.» at the end.
+- Record an answer from the input field. Do not ask again.
+If an answer does not match “Answer”, repeat the same question once.
 
-Как задавать: один вопрос за раз, ровно текстом из колонки «Вопрос». Не перефразируй и не
-добавляй пояснений.
-- Варианты ответа - только настоящие значения: из колонки «Ответ», найденные в проекте
-  (второй текст `fos` и `system`) или из расхождения (отдельная проверка разметки).
-- **В окне вопроса последний пункт - всегда поле для своего ответа.** Поэтому НЕ добавляй
-  варианты «Укажу своё значение», «Введу сам», «Напишу в чате», «Другое», «Свой вариант»,
-  «Иное»: человек выберет такой пункт, ответа не будет, и вопрос потеряется.
-- Вопрос со свободным ответом (название команды, ФОС, КЭ, задача) без найденных значений -
-  без вариантов: обычным сообщением, в конце текста - «Укажите в поле ввода.».
-- Ответ, написанный в поле ввода, - это ответ: запиши его, не переспрашивай.
-Ответ не подходит под колонку «Ответ» -> повтори тот же вопрос один раз.
+**Follow each questionnaire step. Do not skip a question.**
+1. Before the first question, make a list. Go through the table from top to bottom.
+   For EVERY key, decide if the project has the value, the question is needed, or the question is not needed.
+   Use the “When to ask” column. Do not skip a key without a decision.
+   If markup is needed, `model` is always needed.
+   If their annotations are absent from the project, `teams`, `system`, `stage` are always needed.
+2. Send one question per message. Wait for the answer. Do not put two questions in one message.
+3. When you receive an answer, record it and remove questions that are no longer needed.
+   `teams: несколько` removes `fos`, and `team` uses the second text.
+   If `model` is not `testops`, remove `regress` and `story`.
+   Ask the next question from the list.
 
-**Опросник - строго по шагам, ни одного вопроса не пропускать.**
-1. До первого вопроса составь список: пройди таблицу выше сверху вниз и про КАЖДЫЙ ключ
-   реши - значение есть в проекте, вопрос нужен или вопрос не нужен (колонка «Когда
-   задаётся»). Пропускать ключ без решения нельзя. `model` нужен всегда, если разметка
-   нужна; `teams`, `system`, `stage` - всегда, если их аннотации нет в проекте.
-2. Один вопрос - одно сообщение. Задал - жди ответ. Два вопроса в одном сообщении нельзя.
-3. Ответ получил -> запиши его, вычеркни лишнее (`teams: несколько` убирает `fos`, а `team` задаётся вторым текстом;
-   `model` не `testops` убирает `regress` и `story`) и задай следующий вопрос из списка.
-Сверка перед тем, как закончить с вопросами: в значениях разметки есть ВСЕ ключи - `team`,
-`system`, `model`, `stage`, `regress`, `story`, у каждого значение: из проекта, ответ, `-`
-или `не нужно (<почему>)`. `team` - `<команда> (<ФОС>)` (одна команда), `<команда> (<ФОС>) - <тесты>; ...` (несколько) или `-`: сначала
-`teams`, потом `team` и `fos`. Хоть одного ключа нет -> задай его вопрос сейчас. Чаще всего
-забывают команду (`teams`, `team`, `fos`), КЭ (`system`), контур (`stage`) и модель (`model`)
-- проверяй их первыми.
+Before you finish the questions, check the markup values.
+They must contain ALL keys: `team`, `system`, `model`, `stage`, `regress`, `story`.
+Each key must have a project value, an answer, `-` or `не нужно (<почему>)`.
+For one team, `team` is `<команда> (<ФОС>)`. For multiple teams, it is `<команда> (<ФОС>) - <тесты>; ...`.
+It can also be `-`. Ask `teams` first, then `team` and `fos`.
+If a key is missing, ask its question now.
+Check team (`teams`, `team`, `fos`), system component (`system`), stage (`stage`) and model (`model`) first.
+These are the keys most often missed.
 
-В миграции ответ записывается в паспорт карты, строка «Разметка» (шаблон карты). Ответ `-` -
-эту аннотацию не ставят, так и пиши. Про `@TmsLink` вопросов нет: ключи ручных тестов
-человек ставит сам.
+For migration, record the answer in the map passport, in the «Разметка» line (map template).
+For an answer `-`, do not add the annotation. Record that decision.
+Do not ask about `@TmsLink`. The user adds manual test keys.
 
 ### Команда и ФОС
 
