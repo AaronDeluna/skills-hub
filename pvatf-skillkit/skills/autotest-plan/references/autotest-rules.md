@@ -5,13 +5,18 @@ Read this whole file at the start of the skill.
 SKILL.md contains only the rules for one skill. If rules differ, this file takes priority.
 
 1. **Use only the framework information in the documentation.** Use these sources in order:
-   doc notes `.gigacode/data/doc-notes/` -> MCP documentation through agent `pvatf-docs` -> example project through agent `pvatf-examples` (only if the user supplied its path) -> project code (the current implementation) -> leave the item undone and record it in the report.
+   First, use doc notes `.gigacode/data/doc-notes/`.
+   Next, use MCP documentation through agent `pvatf-docs`.
+   Next, use the example project through agent `pvatf-examples`, only if the user supplied its path.
+   Next, use the project code and its current implementation.
+   If these sources do not answer the question, leave the item undone. Record it in the report.
    Do not call `get_pv_at_doc` yourself.
    Call `get_pvat_release_notes`, `get_pvat_changelog` and Jira `zephyr_get_testcase` yourself.
    Use a timeout of 120 seconds. If a timeout or error occurs, retry 1 time.
    If it occurs again, follow the skill error table for a tool error.
    Immediately save the answer to a file verbatim.
-   ЗАПРЕЩЕНО: Open `.jar`, access `~/.m2`, `.gradle` or IDE caches, run `javap`, search the internet, or write «по памяти» or «по аналогии».
+   ЗАПРЕЩЕНО: Open `.jar`, access `~/.m2`, `.gradle` or IDE caches, or run `javap`.
+   Do not search the internet. Do not write «по памяти» or «по аналогии».
    - do not: «`KafkaService.producerClient()` - так обычно делают» ->
      do: «`D-kafka-2`:
    `KafkaService.producerClient()`».
@@ -47,12 +52,15 @@ SKILL.md contains only the rules for one skill. If rules differ, this file takes
    - Номер первой записи: <вторая строка вывода notes.py task>
    ```
    An artifact is text that the agent uses for direct documentation search (`retrieve_doc_by_*`).
-   Use no more than 40 lines: `env-update` - compilation error lines (`Лог:`); `autotest-gen` - step lines for this G from section 2 of `PLAN.md` (`ТК:`); `autotest-review` - the test method with the finding (`Код:`).
+   Use no more than 40 lines.
+   For `env-update`, use compilation error lines (`Лог:`).
+   For `autotest-gen`, use this G step's lines from section 2 of `PLAN.md` (`ТК:`).
+   For `autotest-review`, use the test method with the finding (`Код:`).
    For the others use «нет».
    An anchor is a class that already appears in the kit generation examples.
    If you do not know it, use «нет» (the agent starts with the section name).
 
-   | Метка | Раздел документации | Якорь |
+   | Label | Documentation section | Anchor |
    |-------|---------------------|-------|
    | `env` | Быстрый старт | environment-junit5 |
    | `rest` | Работа с Rest API | RestService |
