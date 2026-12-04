@@ -169,26 +169,27 @@ Call only `orchestrator` directly. It starts the other skills.
   Technology analysis (`analyze.py`) -> draft (`card.py new`) and card author -> `card.py` -> card checker.
 
 
-## Что нужно для работы
+## Preconditions
 
-- GigaCode CLI с подключённым MCP-сервером `ai-pdlc-autotest-generation-remote`
-  (документация фрейма - `get_pv_at_doc`, версии - `get_pvat_release_notes`, изменения между
-  версиями - `get_pvat_changelog`).
-- Для генерации по ключу ТК - Jira MCP с инструментом `zephyr_get_testcase` (без него ТК
-  даётся файлом).
-- Python 3.8 или выше - для скриптов скиллов.
-- Набор скопирован в `.gigacode/` проекта (раздел «Установка»): скиллы видны по команде `/skills`.
-- Проект автотестов - git-репозиторий, локально установлен JDK 17 или выше, Maven или Gradle
-  (или обёртка `mvnw` / `gradlew` в проекте).
-- Желательно: локальный git-клон исходников фрейма и драфт-проекта Platform V
-  (`platform-v-at-maven-draft`). Агент сам находит их на диске и обновляет (`git pull`) при
-  построении карты; не нашёл - один раз спрашивает путь или адрес репозитория. Когда в
-  документации нет ответа, агент ищет так: документация -> исходники фрейма (их `docs`,
-  тесты, примеры) -> драфт-проект -> и только потом спрашивает вас.
+- GigaCode CLI with the connected MCP server `ai-pdlc-autotest-generation-remote`
+  (framework documentation - `get_pv_at_doc`, versions - `get_pvat_release_notes`, changes between
+  versions - `get_pvat_changelog`).
+- For generation from a test case (TC) key, Jira MCP with `zephyr_get_testcase`.
+  Without it, provide the test case as a file.
+- Python 3.8 or later for skill scripts.
+- The kit is copied to `.gigacode/` in the project (section «Установка»).
+  The `/skills` command shows the skills.
+- The automated test project is a git repository. JDK 17 or later and Maven or Gradle are installed locally
+  (or the project has the `mvnw` / `gradlew` wrapper).
+- Recommended: local git clones of the framework sources and the Platform V draft project
+  (`platform-v-at-maven-draft`). The agent finds them on disk and updates them (`git pull`) during
+  map construction. If the agent cannot find them, it asks once for the path or repository address.
+  If the documentation has no answer, the agent searches in this order: documentation -> framework sources
+  (their `docs`, tests, examples) -> draft project -> the user.
 
-## Установка
+## Installation
 
-Набор уже разложен так, как его ждёт GigaCode:
+The kit has the structure that GigaCode expects:
 
 ```
 pvatf-skillkit/
@@ -196,136 +197,138 @@ pvatf-skillkit/
   skills/   - скиллы
 ```
 
-Скопируйте всё содержимое папки набора в `.gigacode/` проекта автотестов: получатся
-`.gigacode/agents/` и `.gigacode/skills/`. Больше ничего ставить не нужно: откройте GigaCode в
-корне проекта и пишите `/orchestrator <задача>`. Обновление набора - так же, копированием
-поверх. Агенты и скиллы в `.gigacode/` руками не правьте: при обновлении они перезаписываются.
+Copy all contents of the kit folder to `.gigacode/` in the automated test project.
+This creates `.gigacode/agents/` and `.gigacode/skills/`. No other installation is necessary.
+Open GigaCode in the project root and enter `/orchestrator <задача>`.
+To update the kit, copy it over the existing files in the same way.
+Do not edit the agents and skills in `.gigacode/` by hand. An update overwrites them.
 
-## Быстрый старт
+## Quick start
 
-Каждый шаг - новый чат в корне мигрируемого проекта.
+Use a new chat in the root of the project to migrate for each step.
 
-1. **Запуск.**
+1. **Start.**
    ```
    /orchestrator Мигрируй проект на PVATF
    ```
-   Агент начнёт строить карту. Технологии проекта он определит сам. Если хотите задать их
-   явно:
+   The agent starts to build the map. It identifies the project technologies.
+   To specify them explicitly:
    ```
    /orchestrator Мигрируй проект на PVATF. Технологии: REST, PostgreSQL, Kafka. Начни с REST.
    ```
-   Путь к драфт-проекту можно дать сразу:
+   You can provide the path to the draft project at the start:
    ```
    /orchestrator Мигрируй проект на PVATF. Драфт-проект лежит в /home/user/platform-v-at-maven-draft
    ```
 
-2. **Построение карты.** На большом проекте занимает несколько чатов. Агент сам говорит,
-   когда открыть новый:
+2. **Build the map.** For a large project, this takes multiple chats.
+   The agent tells you when to open a new chat:
    ```
    /orchestrator Продолжи миграцию
    ```
 
-3. **Вопросы.** Если агенту чего-то не хватило, он покажет список вопросов с вариантами
-   ответа. Пока на них нет ответа, работа не продолжается. Если тесты не размечены,
-   в начале карты агент по одному спросит значения для разметки, которых нет в проекте:
-   где хранится тестовая модель, КЭ системы, контур, команду и, для Allure TestOps, регресс и задачу.
+3. **Questions.** If the agent lacks information, it shows a list of questions with answer options.
+   Work does not continue until the questions have answers. If tests have no markup, the agent asks
+   for missing markup values one at a time at the start of the map: test model location, system КЭ,
+   environment, team, and, for Allure TestOps, regression and task.
    ```
    Q-1: вариант 2, путь /home/user/platform-v-at-maven-draft
    Q-2: вариант 1 - таймаут задаётся в perfeccionista.properties, ключ ...
    ```
 
-4. **Утверждение карты.** Агент покажет сводку и спросит «Карту утверждаем?». Перед ответом
-   откройте `.gigacode/data/migration/MIGRATION-MAP.md` и посмотрите блоки `T-<технология>`
-   («целевая картина»): там должны стоять конкретные имена классов и matchers из
-   документации, а не общие слова. Посмотрите и `ARCHITECTURE.md` - архитектурный план: какие
-   классы появятся и за что каждый отвечает. Его можно поправить до утверждения. Если всё в
-   порядке:
+4. **Approve the map.** The agent shows a summary and asks «Карту утверждаем?».
+   Before you answer, open `.gigacode/data/migration/MIGRATION-MAP.md` and examine the `T-<технология>`
+   blocks («целевая картина»). They must contain specific class names and matchers from the documentation,
+   not general terms. Also examine `ARCHITECTURE.md`, the architecture plan. It shows which classes will
+   exist and what each class does. You can edit it before approval. If all is correct:
    ```
    Да
    ```
 
-5. **Выполнение юнитов.** Один чат - один юнит:
+5. **Execute units.** Use one chat for one unit:
    ```
    /orchestrator Продолжи миграцию
    ```
-   Технология (REST, БД, Kafka) - это один большой юнит, внутри он разбит на подшаги. Агент
-   делает все подшаги подряд в одном чате, контекст по ходу сжимается сам. Вопросов во
-   время работы он не задаёт: все вопросы - на этапе карты, до её утверждения. Спорные
-   места он откладывает строками «решить человеку» в карте и идёт дальше.
-   Можно поставить пачку, до 5 юнитов подряд, и заниматься своими делами:
+   A technology (REST, БД, Kafka) is one large unit with substeps.
+   The agent executes all substeps in sequence in one chat. The context is compressed automatically.
+   The agent asks no questions during execution. All questions occur during the map stage, before approval.
+   The agent defers disputed points as «решить человеку» lines in the map and continues.
+   You can schedule a batch of up to 5 units in sequence and do other work:
    ```
    /orchestrator Сделай с M-001 по M-004
    ```
 
-6. **Проверка.** Когда все юниты выполнены, агент сам запустит проверку миграции. Если
-   найдёт проблемы - заведёт юниты исправления, и дальше снова:
+6. **Check.** When all units are complete, the agent starts the migration check.
+   If it finds problems, it creates correction units. Then continue:
    ```
    /orchestrator Продолжи миграцию
    ```
-   Проверка повторяется после исправлений, до трёх кругов.
+   The check repeats after corrections, for up to three rounds.
 
-7. **Завершение.** После чистой проверки агент предложит удалить служебную папку миграции.
-   Пуш и слияние ветки делаете вы.
+7. **Finish.** After a clean check, the agent proposes to delete the migration support folder.
+   The user pushes and merges the branch.
 
-## Разметка тестов без миграции
+## Test markup without migration
 
-Разметку можно проверить и поставить отдельно, без карты миграции:
+You can check and add markup separately, without a migration map:
 ```
 /orchestrator Проверь разметку в проекте
 ```
-Агент найдёт тест-классы, проверит пять основных аннотаций - контур (`@TestStage`), слой
-(`@TestLayer`), КЭ (`@System`), команду (`@Team`), TMS-link (`@TmsLink`) - и, для модели в
-Allure TestOps, регресс и задачу. Потом проверит разметку по правилам (15 пунктов):
-`@Team` (`<команда> (<ФОС>)` при любом числе команд), КЭ, контур, слой не технология, противоречия у
-тест-класса, `@TmsLink` над методом, одинаковые ключи, импорты и другие. Ничего не меняет.
+The agent finds test classes and checks five main annotations: environment (`@TestStage`), layer
+(`@TestLayer`), КЭ (`@System`), team (`@Team`), and TMS-link (`@TmsLink`). For an Allure TestOps
+model, it also checks regression and task. Then it checks markup against the rules (15 items):
+`@Team` (`<команда> (<ФОС>)` for any number of teams), КЭ, environment, layer not technology,
+test class contradictions, `@TmsLink` above the method, duplicate keys, imports, and other items.
+It makes no changes.
 
-Отчёт - `.gigacode/data/markup/MARKUP-REPORT.md`. В разделе «Проблемы» каждая находка - одной
-строкой `MK-<n>`: правило, файл и строка, что не так, как исправить, кто исправит (агент или
-человек). По отчёту можно быстро перепроверить себя, а потом попросить:
+The report is `.gigacode/data/markup/MARKUP-REPORT.md`. In section «Проблемы», each finding is one
+`MK-<n>` line: rule, file and line, problem, correction, and who corrects it (agent or user).
+You can use the report to check your work, then request:
 ```
 /orchestrator Поправь разметку по отчёту
 ```
-Агент проверит проект заново, по одному спросит недостающие значения, покажет план, после
-«да» исправит строки «агент» агентом `pvatf-marker` (коммит на часть плана) и перепроверит. Строки
-«человек» (одинаковые ключи, противоречия, настройка Allure) остаются вам. Логика тестов не
-меняется.
+The agent checks the project again, asks for missing values one at a time, and shows a plan.
+After «да», agent `pvatf-marker` corrects the «агент» lines, with one commit per part of the plan.
+The agent checks again. The «человек» lines (duplicate keys, contradictions, Allure setup) remain for
+the user. Test logic does not change.
 
-`/orchestrator Разметь тесты` (или `Настрой разметку`) ставит недостающее - так же, как
-миграция, через карту:
-1. **Вопросы - сразу, до анализа**, по одному: одна команда или несколько, команда, ФОС, КЭ,
-   контур, где тестовая модель (и для Allure TestOps - регресс и задача). Спрашивает всегда,
-   даже если разметка в проекте уже есть. Ответы - в раздел «Значения разметки» отчёта.
-2. **Анализ** - агент `pvatf-markup-analyst`. Скрипт `markup_keys.py classes` выписывает
-   каждый тест-класс: что у него есть (своё или от базового класса) и чего нет (`НЕТ`).
-   Агент сверяет ответы с проектом и пишет карту разметки: тест-классы без разметки,
-   расхождения, проблемы по правилам и план - строка на файл, каждая аннотация полностью со
-   значением, частями по 15 файлов.
-3. **Расхождения** - если ответы не сходятся с проектом, агент спросит отдельно. Например,
-   вы назвали один КЭ, а в проекте их три: оставить один на все тесты или разметить тесты
-   двух других КЭ их КЭ. После ответов план строится заново.
-4. **Разметка** - агент `pvatf-marker` по плану, одна часть - один запуск и один коммит. По
-   каждой строке плана - «сделано» или причина. Основной чат проверяет каждую аннотацию в
-   файле и в конце прогоняет `classes` по всем тест-классам: всё, что осталось `НЕТ`, - в
-   итоговом ответе с причиной. Прервалось - `/orchestrator Продолжи разметку`.
+`/orchestrator Разметь тесты` (or `Настрой разметку`) adds missing markup through a map, as in migration:
+1. **Questions - immediately, before analysis**, one at a time: one team or multiple teams, team, ФОС,
+   КЭ, environment, test model location, and, for Allure TestOps, regression and task.
+   The agent always asks, even if the project already has markup.
+   Answers go in the «Значения разметки» section of the report.
+2. **Analysis** - agent `pvatf-markup-analyst`. The `markup_keys.py classes` script lists each test class:
+   its own or inherited annotations and missing annotations (`НЕТ`). The agent compares answers with the project.
+   It writes a markup map: test classes without markup, differences, rule problems, and a plan.
+   The plan has one line per file, each complete annotation with its value, and parts of 15 files.
+3. **Differences** - if answers differ from the project, the agent asks separately. For example, you specified
+   one КЭ, but the project has three. The agent asks whether to use one for all tests or use each КЭ
+   for its tests. After the answers, the agent rebuilds the plan.
+4. **Markup** - agent `pvatf-marker` follows the plan. Each part has one run and one commit.
+   For each plan line, it gives «сделано» or a reason. The main chat checks each annotation in the file.
+   At the end, it runs `classes` on all test classes. The final answer lists each remaining `НЕТ` with a reason.
+   If interrupted, use `/orchestrator Продолжи разметку`.
 
-Вопросы с вариантами: в окне вопроса последним пунктом всегда есть поле для своего ответа,
-поэтому пунктов «укажу своё значение» агент не добавляет. Свой ответ - в поле ввода.
+For questions with options, the last item in the question window always has a field for a custom answer.
+The agent does not add «укажу своё значение» options. Enter your answer in the input field.
 
-- `@Team`: агент сначала спросит, одна команда в проекте или несколько. Одна - название и
-  ФОС в круглых скобках, строго так: `@Team("uwptext (00CG0000)")` (система берёт ФОС из
-  скобок). Несколько - у каждой команды свой ФОС, формат тот же: `@Team("payments (00CG0000)")`,
-  над своими тестами; агент спросит, какие команды, их ФОС и чьи какие тесты. Название - официальное, из справочника.
-- `@TmsLink` агент ставит, только если ключ тест-кейса уже записан в аннотации тест-метода
-  (`@DisplayName`, `@Zephyr` или другой): копирует его в `@TmsLink`, саму аннотацию не меняет. Ключ тест-кейса - с буквой `T`
-  перед цифрами (`SBOLCRM-T1234`); ключ без неё (`PVATF-4567`) - задача, его агент не берёт.
-  Остальные ключи есть только в TMS: агент покажет, в каких тестах их нет, - их ставите вы.
-- Если в проекте идёт миграция, разметку поставит её шаг: агент только проверит и скажет,
-  какой юнит это сделает.
-- Перед правками агент проверяет три вещи и без них не начинает:
-  - в проекте нет незакоммиченных изменений - иначе попросит их закоммитить;
-  - allure-annotations версии 2.x - если ниже, предложит поднять до 2.0.2, а при отказе
-    скажет, что разметить по правилам не получится;
-  - проект компилируется - иначе покажет ошибку и попросит сначала исправить сборку.
+- `@Team`: the agent first asks whether the project has one team or multiple teams. For one team, use its
+  name and ФОС in parentheses, strictly in this format: `@Team("uwptext (00CG0000)")`.
+  The system takes ФОС from the parentheses. For multiple teams, each team has its own ФОС in the same
+  format: `@Team("payments (00CG0000)")` above its tests. The agent asks for the teams, their ФОС,
+  and which tests belong to each team. Use the official name from the directory.
+- The agent adds `@TmsLink` only if the test case key is already in a test method annotation
+  (`@DisplayName`, `@Zephyr` or another). It copies the key to `@TmsLink` and does not change the annotation.
+  A test case key has the letter `T` before the digits (`SBOLCRM-T1234`). A key without it (`PVATF-4567`)
+  is a task, and the agent does not use it. Other keys exist only in TMS. The agent shows which tests
+  lack them, and the user adds them.
+- If migration is in progress in the project, its step adds markup. The agent only checks and reports
+  which unit does it.
+- Before edits, the agent checks three conditions. It does not start without them:
+  - The project has no uncommitted changes. Otherwise, the agent asks the user to commit them.
+  - allure-annotations is version 2.x. If lower, the agent proposes an update to 2.0.2.
+    If the user refuses, the agent says that markup cannot follow the rules.
+  - The project compiles. Otherwise, the agent shows the error and asks the user to fix the build first.
 
 ## Как идёт миграция
 
