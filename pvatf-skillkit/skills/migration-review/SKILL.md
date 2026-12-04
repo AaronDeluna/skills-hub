@@ -1,144 +1,126 @@
 ---
 name: migration-review
-description: 'Проверяет, как прошла миграция проекта автотестов на фрейм PVATF (работает и без служебных файлов миграции - карта не обязательна): остался ли старый код и старые зависимости, соблюдены ли правила кода (var, импорты, ассерты вместо matchers, DTO ответа, прослойки над фреймом, длинные методы, классы с несколькими ответственностями), всё ли legacy удалено. Сам ничего не исправляет - находит проблемы, пишет отчёт и заводит на них юниты исправления (fix) в карту миграции, которые потом выполняет migration-step. Используй, когда миграция завершена или просят "проверь миграцию", "как прошла миграция", "проверь, что агент не накосячил", "сделай ревью миграции"; обычно вызывается из orchestrator после того, как все юниты выполнены. Использовать, когда orchestrator выдал ДЕЙСТВИЕ migration-review или просят проверить миграцию. НЕ использовать для исправления находок (это юниты fix в migration-step), для построения карты и для генерации автотестов. Точка входа - /orchestrator.'
+description: 'Checks the migration of an autotest project to the framework PVATF, with or without migration files: old code and dependencies, code rules (var, imports, assertions instead of matchers, response DTOs, layers over the framework, long methods, classes with multiple responsibilities), and legacy removal. Does not fix anything. Finds problems, writes a report, and adds fix migration units to the migration map for migration-step. Use when migration is complete or the user asks "проверь миграцию", "как прошла миграция", "проверь, что агент не накосячил", "сделай ревью миграции"; orchestrator normally calls it after all migration units are complete. Use when orchestrator gives ДЕЙСТВИЕ migration-review or the user asks to check migration. Do NOT use to fix findings (fix migration units in migration-step), build a map, or generate autotests. Entry point - /orchestrator.'
 ---
 
-# Проверка миграции на PVATF (migration-review)
+# PVATF migration review (migration-review)
 
-Миграцию делали маленькими кусками, в разных чатах. Ты смотришь на результат ЦЕЛИКОМ и
-отвечаешь на один вопрос: проект действительно чисто переведён на фрейм или где-то осталось
-старое и нарушены правила? **Ты ничего не исправляешь и код проекта не меняешь.** Ты
-находишь проблемы, записываешь отчёт и заводишь на них юниты исправления. Исправляет потом
-`migration-step`, в других чатах. После исправлений проверка запускается снова - и так, пока
-не станет чисто.
+Migration took place in small parts in different chats. Review the whole result.
+Determine whether the project is cleanly migrated to the framework or old code and rule violations remain.
+**Do not fix anything or change project code.** Find problems, write a report, and create fix migration units.
+`migration-step` fixes them in other chats. After fixes, run the review again until it is clean.
 
-## Когда использовать / когда не использовать
+## When to use / when not to use
 
-| Состояние | Что делаешь |
+| Condition | Action |
 |-----------|-------------|
-| все юниты карты `done`, `review_status` не `clean` | новый круг проверки |
-| служебных файлов миграции нет, просят проверить | «Режим без карты» |
-| просят исправить найденное | не этот скилл - юниты `fix` выполняет `migration-step` |
+| All map migration units are `done`, `review_status` is not `clean` | Start a new review round |
+| Migration files are absent and the user asks for a review | Use the mode without a map |
+| The user asks to fix findings | Use `migration-step` for `fix` migration units, not this skill |
 
-## Предусловия
+## Preconditions
 
-- Запуск из корня проекта; карта `.gigacode/data/migration/MIGRATION-MAP.md` - если есть.
-- Сабагенты ревью по `references/review-subagent.md`.
-- Код проекта не меняется: правки делает только `migration-step`.
+- Run from the project root; the map `.gigacode/data/migration/MIGRATION-MAP.md`, if present.
+- Review agents per `references/review-subagent.md`.
+- Do not change project code: only `migration-step` makes changes.
 
-## Шаги
+## Steps
 
-1. Занеси Шаги 1-7 в todo.
-2. Иди по порядку. Результат каждого шага СРАЗУ дописывай в файл отчёта - чат может
-   оборваться.
-3. Сбился - см. «Если потерял нить».
+1. Add Steps 1-7 to todo.
+2. Follow them in order. Immediately append each step result to the report file; the chat can end.
+3. If you lose track, see «Если потерял нить».
 
-## Правила проверки
+## Review rules
 
-Общие правила миграции - `references/core-rules.md`, прочитай в начале. Ниже - только то,
-что касается проверки.
+First read the general migration rules in `references/core-rules.md`. The rules below apply to review.
 
-1. **Только чтение.** Код проекта, файлы сборки и конфиги не меняешь. Пишешь только в
-   `.gigacode/data/migration/`: отчёт, карточки новых юнитов, таблицу юнитов, шапку карты
-   и (в режиме «без карты») архитектурный план.
-2. **Проверяешь по чек-листу, а не по вкусу.** Находка - это нарушение конкретного пункта
-   (`V1`..`V26` из `references/review-subagent.md` или `P1`..`P16` из Шага 3) с файлом и
-   номером строки. Нет пункта или нет строки - это не находка.
-3. **Файлы читают сабагенты, не ты.** Исходники целиком в свой контекст не открывай. Ты
-   считаешь командами и собираешь таблицы от сабагентов ревью. Сабагент ревью только
-   читает и отвечает таблицей.
-4. **Технологии `keep` не проверяются на миграцию.** Их старый код, зависимости и конфиги
-   остались законно. Правила кода (`V1`, `V2`, `V10`..`V16`) к ним применимы, только если
-   файл менялся при миграции.
-5. **API фрейма не изучаешь** и MCP не вызываешь. Как должно быть - в карте (блоки `T`,
-   таблицы `G` и `L`); карты нет - хватает чек-листа, см. режим «без карты». Отсутствие
-   карты - не причина отказаться от проверки.
+1. **Read only.** Do not change project code, build files, or configuration files.
+   Write only to `.gigacode/data/migration/`: the report, new migration unit cards, migration unit table, map header, and architecture plan in the mode without a map.
+2. **Check against the checklist, not personal preference.** A finding violates a specific item (`V1`..`V26` in `references/review-subagent.md` or `P1`..`P16` in Step 3) and has a file and line number.
+   Without an item or a line number, it is not a finding.
+3. **Agents read files, not you.** Do not open whole source files in your context.
+   Count with commands and collect tables from review agents. A review agent only reads and replies with a table.
+4. **Do not check `keep` technologies for migration.** Their old code, dependencies, and configuration files remain legitimately.
+   Code rules (`V1`, `V2`, `V10`..`V16`) apply only if the file changed during migration.
+5. **Do not examine the framework API or call MCP.** The map contains the target state (blocks `T`, tables `G` and `L`).
+   Without a map, the checklist is sufficient; see the mode without a map. Do not reject a review because the map is absent.
 
-## Шаг 1 - Открой карту и проверь вход
+## Step 1 - Open the map and check the input
 
-Прочитай из `.gigacode/data/migration/MIGRATION-MAP.md`: шапку, «1. Паспорт проекта»
-(команды, таблица технологий, ветки), «2. Что мигрируем» (таблицы `G`, `L`, блоки `T`),
-«4. Юниты работ» (юниты из строки «В архиве» над таблицей считаются `done`; старое, убранное из карты при сжатии, лежит в `archive/MAP-ARCHIVE.md` - читай его только через `grep`).
+Read the header, «1. Паспорт проекта» (commands, technology table, branches), «2. Что мигрируем» (tables `G`, `L`, blocks `T`), and «4. Юниты работ» from `.gigacode/data/migration/MIGRATION-MAP.md`.
+Migration units in the row «В архиве» above the table count as `done`.
+Older material removed from the map during compression is in `archive/MAP-ARCHIVE.md`; read it only with `grep`.
 
-Ворота:
-- карты нет (папки `.gigacode/data/migration/` нет или в ней нет `MIGRATION-MAP.md`) -> это
-  НЕ остановка: работай в режиме **«без карты»**, см. раздел ниже, и возвращайся на Шаг 2.
-- карта есть, но `map_status` не `approved` -> **СТОП**: карта ещё строится, проверять рано.
-- есть юниты `todo` / `in-progress` / `blocked` (кроме тех, что ждут из-за `scope: core`):
-  - пользователь сам попросил проверить сейчас -> проверяй, но только технологии, у которых
-    в карточке юнита `tech` все подшаги `cleanup` в статусе `done`; в отчёте напиши «проверка частичная» и перечисли
-    непроверенные технологии;
-  - иначе -> **СТОП**: сначала доделать юниты.
-- `scope: core` -> проверяется только ядро: пункты `P1`, `P2`, `P3` Шага 3 пропусти (тесты
-  и legacy ещё не переводились), в отчёте напиши «проверка для scope core».
+Gates:
+- If the map is absent (no `.gigacode/data/migration/` directory or no `MIGRATION-MAP.md` in it), do not stop.
+  Use the **«без карты»** mode below, then return to Step 2.
+- If the map exists but `map_status` is not `approved`, **СТОП**: the map is still under construction; review is premature.
+- If migration units are `todo` / `in-progress` / `blocked`, except those that wait because of `scope: core`:
+  - If the user expressly asked for a review now, check only technologies with all `cleanup` substeps `done` in their `tech` migration unit card.
+    Write «проверка частичная» in the report and list unchecked technologies.
+  - Otherwise, **СТОП**: complete the migration units first.
+- If `scope: core`, review only the core. Skip `P1`, `P2`, `P3` in Step 3: tests and legacy are not yet migrated.
+  Write «проверка для scope core» in the report.
 
-Определи номер круга: `review_round` в шапке карты + 1 (поля нет - это круг 1). Создай файл
-отчёта `.gigacode/data/migration/MIGRATION-REVIEW.md` по шаблону из
-`references/report-template.md`. Если файл уже есть - старый круг не стирай, допиши новый
-раздел «Круг <n>» в конец.
+Set the round number to `review_round` in the map header + 1. If the field is absent, use round 1.
+Create `.gigacode/data/migration/MIGRATION-REVIEW.md` from `references/report-template.md`.
+If the file exists, do not erase the old round. Append a new section «Круг <n>».
 
-## Режим «без карты» (служебных файлов миграции нет)
+## Mode «без карты» (migration files are absent)
 
-Проверку можно запустить на любом проекте, который уже переведён на PVATF, даже если
-служебную папку миграции удалили или её никогда не было. Карта для проверки не обязательна:
-всё нужное ты собираешь из самого проекта.
+A review can run on any project already migrated to PVATF, even if the migration directory was removed or never existed.
+A map is not mandatory. Collect all required information from the project.
 
-1. Создай папку: `mkdir -p .gigacode/data/migration/units`.
-2. **Паспорт собери сам** (запиши в начало отчёта, раздел «Паспорт для проверки»):
-   - сборка и команда компиляции: есть `pom.xml` -> `./mvnw -q -DskipTests test-compile`
-     (нет wrapper - `mvn ...`); есть `build.gradle(.kts)` -> `./gradlew compileTestJava -x test`
-     (нет wrapper - `gradle ...`);
-   - каталоги исходников: `find . -type d -path "*src*" -name java -not -path "*/target/*" -not -path "*/build/*"`;
-   - текущая ветка: `git branch --show-current`; основная ветка:
-     `git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null` (пусто - `master` или
-     `main`, какая есть в `git branch -a`).
-3. **Что считать старым.** Списка `G` и `L` у тебя нет. Возьми его так:
-   - пользователь в запросе назвал старые библиотеки или пакеты -> это и есть список;
-   - не назвал -> используй типовой список библиотек, которые фрейм заменяет:
+1. Create the directory: `mkdir -p .gigacode/data/migration/units`.
+2. **Collect the project profile yourself.** Write it at the start of the report in section «Паспорт для проверки»:
+   - Build and compilation command: if `pom.xml` exists, use `./mvnw -q -DskipTests test-compile` (without wrapper, `mvn ...`).
+     If `build.gradle(.kts)` exists, use `./gradlew compileTestJava -x test` (without wrapper, `gradle ...`).
+   - Source directories: `find . -type d -path "*src*" -name java -not -path "*/target/*" -not -path "*/build/*"`.
+   - Current branch: `git branch --show-current`. Main branch: `git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null`.
+     If empty, use `master` or `main`, whichever exists in `git branch -a`.
+3. **Determine what is old.** You have no `G` or `L` list. Get the list as follows:
+   - If the user named old libraries or packages in the request, use that list.
+   - Otherwise, use the standard list of libraries replaced by the framework:
      `io.restassured`, `org.assertj`, `org.hamcrest`, `org.skyscreamer.jsonassert`,
      `net.javacrumbs.jsonunit`, `org.awaitility`, `org.sql2o`, `org.springframework.jdbc`,
-     `com.github.tomakehurst.wiremock`. Находки по типовому списку помечай в отчёте
-     `предположительно старое`: возможно, что-то оставлено намеренно.
-4. **Какие проверки меняются:**
-   - `P1` - по списку из п.3;
-   - `P2`, `P3` - пропусти, в отчёте напиши `не проверялось: нет карты, список legacy неизвестен`.
-     Вместо них выполни: `grep -rn "<artifactId библиотеки из п.3>" --include=pom.xml
-     --include=*.gradle --include=*.kts --include=*.toml .` - зависимость осталась в сборке,
-     а импортов её пакетов в исходниках нет -> находка `P2`;
-   - `P5` - сравнивать не с чем: проверь только отключённые тесты;
-   - `P7` - версию Java найди командой:
-     `grep -rnE "maven\.compiler\.(source|target|release)|<java\.version>|sourceCompatibility|targetCompatibility|languageVersion|jvmTarget" --include=pom.xml --include=*.gradle --include=*.kts --include=gradle.properties .`;
-   - технологий `keep` ты не знаешь: считай, что мигрировалось всё. В итоговой сводке
-     напиши: «Если что-то оставлено на старой реализации намеренно - скажите, уберу эти
+     `com.github.tomakehurst.wiremock`. Mark findings from the standard list `предположительно старое` in the report: items may have been kept intentionally.
+4. **Changes to checks:**
+   - `P1` - use the list from item 3.
+   - Skip `P2`, `P3`. Write `не проверялось: нет карты, список legacy неизвестен` in the report.
+     Instead, run `grep -rn "<artifactId библиотеки из п.3>" --include=pom.xml
+     --include=*.gradle --include=*.kts --include=*.toml .`.
+     If the dependency remains in the build but its packages have no source imports, record a `P2` finding.
+   - `P5` - there is no basis for comparison. Check only disabled tests.
+   - `P7` - find the Java version with:
+     `grep -rnE "maven\.compiler\.(source|target|release)|<java\.version>|sourceCompatibility|targetCompatibility|languageVersion|jvmTarget" --include=pom.xml --include=*.gradle --include=*.kts --include=gradle.properties .`.
+   - You do not know the `keep` technologies. Treat all technologies as migrated.
+     Write in the final summary: «Если что-то оставлено на старой реализации намеренно - скажите, уберу эти
      находки».
-5. **Список файлов (Шаг 2):** текущая ветка не основная -> `git diff --name-only` между
-   основной веткой и текущей, как в Шаге 2. Ты на основной ветке или diff пуст -> все
-   исходники: `find <каталоги исходников> \( -name "*.java" -o -name "*.kt" \)`. Номер
-   круга - 1 (или следующий, если `MIGRATION-REVIEW.md` уже есть).
-6. **Если нужны юниты исправления (Шаг 6)**, сначала создай минимальную карту
-   `.gigacode/data/migration/MIGRATION-MAP.md`, чтобы их мог выполнять `migration-step`.
-   Шаблон - в `references/fix-unit-template.md`, раздел «Минимальная карта». В карточках
-   `fix` в поле «Целевая картина» пиши `-`.
+5. **File list (Step 2):** If the current branch is not the main branch, use `git diff --name-only` between them, as in Step 2.
+   If on the main branch or the diff is empty, use all source files: `find <каталоги исходников> \( -name "*.java" -o -name "*.kt" \)`.
+   The round number is 1, or the next number if `MIGRATION-REVIEW.md` already exists.
+6. **If fix migration units are needed (Step 6)**, first create a minimal map `.gigacode/data/migration/MIGRATION-MAP.md` for `migration-step`.
+   The template is in `references/fix-unit-template.md`, section «Минимальная карта».
+   Write `-` in the «Целевая картина» field of `fix` cards.
 
-Всё остальное (Шаги 3-7, чек-лист, отчёт) - как обычно.
+Use the normal procedure for everything else (Steps 3-7, checklist, report).
 
-## Шаг 2 - Собери список проверяемых файлов
+## Step 2 - Collect the list of files for review
 
 ```
 git diff --name-only <основная ветка из паспорта>...<ветка миграции из паспорта> -- '*.java' '*.kt' | while read f; do [ -f "$f" ] && echo "$f"; done
 ```
 
-Это файлы, которые миграция создала или изменила и которые существуют сейчас. Запиши их
-число в отчёт. Команда не сработала (нет ветки) -> возьми файлы из таблиц «Файлы юнита»
-карточек `core`, `usage`, `arch`, `review`, `fix` (действие `создать` / `изменить`).
+These files were created or changed by migration and exist now. Record their number in the report.
+If the command fails because a branch is absent, use files from the «Файлы юнита» tables of `core`, `usage`, `arch`, `review`, `fix` cards (action `создать` / `изменить`).
 
-Круг 2 и дальше: проверяй только файлы из юнитов `fix` и `arch` прошлого круга плюс
-проектные проверки Шага 3 целиком.
+For round 2 and later, check only files from `fix` and `arch` migration units of the previous round.
+Also complete the project checks in Step 3.
 
-## Шаг 3 - Проектные проверки командами (P1-P16)
+## Step 3 - Project checks with commands (P1-P16)
 
-Каталоги исходников и файлы сборки - из паспорта. Из вывода бери числа и первые 30 строк,
-сырой вывод целиком в отчёт не копируй. Каталоги `target/`, `build/` исключай.
+Use source directories and build files from the project profile. Take counts and the first 30 lines of output.
+Do not copy the complete raw output into the report. Exclude `target/` and `build/` directories.
 
 | № | Что проверяем | Как | Находка, если |
 |---|---------------|-----|---------------|

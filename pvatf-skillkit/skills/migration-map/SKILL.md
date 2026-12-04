@@ -1,152 +1,159 @@
 ---
 name: migration-map
-description: 'Строит подробную карту миграции проекта автотестов на фрейм PVATF ДО начала любых изменений кода: обзор фрейма и конспект его документации из MCP по каждой технологии проекта (REST, Kafka, БД и т.д.), инвентаризация проекта (что и где используется), матрица "как сейчас -> как должно быть в PVATF", проблемы архитектуры, разбивка всей работы на маленькие юниты с порядком и зависимостями. Результат - файлы в .gigacode/data/migration/, на которые агент опирается в каждом следующем чате. Код проекта не меняет. Используй, когда просят составить карту/план миграции, проанализировать проект перед миграцией на PVATF, обновить карту миграции; обычно вызывается из orchestrator. Использовать, когда orchestrator выдал ДЕЙСТВИЕ migration-map: карты нет, карта строится, нужно обновить карту. НЕ использовать для выполнения юнитов (migration-step), проверки результата (migration-review), окружения и генерации автотестов. Точка входа - /orchestrator.'
+description: 'Builds a detailed migration map for an autotest project to the framework PVATF before code changes: framework overview and doc notes from MCP for each project technology (REST, Kafka, databases, etc.); project inventory; matrix "как сейчас -> как должно быть в PVATF"; architecture problems; and small migration units with order and dependencies. The result is files in .gigacode/data/migration/ for the agent in each subsequent chat. Does not change project code. Use when the user asks to create a migration map or plan, analyze a project before migration to PVATF, or update the map; orchestrator normally calls this skill. Use when orchestrator gives ДЕЙСТВИЕ migration-map: the map is absent, under construction, or needs an update. Do NOT use for migration unit work (migration-step), result checks (migration-review), environment, or autotest generation. Entry point - /orchestrator.'
 ---
 
-# Карта миграции на PVATF (migration-map)
+# PVATF migration map (migration-map)
 
-Ты готовишь **карту** - файлы, по которым потом, в других чатах, проект мигрируют
-маленькими кусками. Исполнитель юнитов не увидит этот чат и не будет заново изучать
-проект: по карте должно быть можно работать, ничего не додумывая. **Ты ничего не мигрируешь
-и код проекта не меняешь** - только читаешь проект и пишешь файлы карты.
+Prepare a **migration map** - files for migration of the project in small parts in subsequent chats.
+The agent that works on migration units will not see this chat or examine the project again.
+The map must let the agent work without assumptions.
+**Do not migrate anything or change project code.** Only read the project and write migration map files.
 
-Мигрируемый проект - ОТДЕЛЬНЫЙ проект автотестов (AQA): он снаружи проверяет сервис через
-REST, Kafka, базы данных, OpenShift и другие технологии. Фрейм PVATF - набор модулей для
-таких автотестов. Что они умеют - известно ТОЛЬКО из документации фрейма.
+The project to migrate is a separate autotest project (AQA).
+It tests a service externally through REST, Kafka, databases, OpenShift, and other technologies.
+The framework PVATF is a set of modules for these autotests.
+Only the framework documentation gives their capabilities.
 
-Сначала прочитай `references/core-rules.md` - общие правила миграции.
+First, read `references/core-rules.md` for the general migration rules.
 
-## Когда использовать / когда не использовать
+## When to use / when not to use
 
-| Состояние | Что делаешь |
-|-----------|-------------|
-| карты `.gigacode/data/migration/MIGRATION-MAP.md` нет | строишь с Этапа 1 |
-| `map_status: building` | продолжаешь с этапа `map_stage` |
-| просят обновить карту, проект изменился | Этап 6, «Обновление карты» |
-| карта утверждена, просят мигрировать | не этот скилл - `migration-step` (через orchestrator) |
+| Condition | Action |
+|-----------|--------|
+| The map `.gigacode/data/migration/MIGRATION-MAP.md` is absent | Build it from Stage 1 |
+| `map_status: building` | Continue from stage `map_stage` |
+| The user asks to update the map because the project changed | Stage 6, «Обновление карты» |
+| The map is approved and the user asks to migrate | Use `migration-step` through orchestrator, not this skill |
 
-## Предусловия
+## Preconditions
 
-- Запуск из корня мигрируемого проекта (там, где `.gigacode/`), рабочее дерево git.
-- Python 3.8+ - для скриптов `map.py`, `analyze.py`, `card.py`, `notes.py`.
-- Агенты `pvatf-docs`, `pvatf-examples` в `.gigacode/agents/` (ставит orchestrator); MCP документации фрейма.
+- Run from the root of the project to migrate, where `.gigacode/` is located, in a git work tree.
+- Python 3.8+ for scripts `map.py`, `analyze.py`, `card.py`, and `notes.py`.
+- Agents `pvatf-docs` and `pvatf-examples` in `.gigacode/agents/` (installed by orchestrator); framework documentation MCP.
 
-## Шаги
+## Steps
 
-1. Прочитай `references/core-rules.md`.
-2. «Старт» ниже - создай карту или найди этап, где продолжить.
-3. Открой файл текущего этапа по таблице «Скилл разбит на этапы» и выполни его пункты по порядку.
-4. Закончил этап - отметь его в разделе 0 карты, обнови `map_stage`, переходи к следующему.
-5. Конец чата - «Контракт «вход -> выход»» ниже.
+1. Read `references/core-rules.md`.
+2. Follow the Start section below to create the map or find the stage to continue.
+3. Open the current stage file from the stage table.
+4. Do its steps in order.
+5. When you finish a stage, mark it in section 0 of the map.
+6. Update `map_stage` and go to the next stage.
+7. At the end of the chat, follow the Contract input -> output section below.
 
-## Скилл разбит на этапы - читай только текущий
+## The skill has stages - read only the current stage
 
-Весь скилл сразу не читай: чем меньше текста в голове, тем меньше забывается.
+Do not read the whole skill at once: less text in context reduces omissions.
 
-| Когда | Что прочитать |
+| Condition | What to read |
 |-------|---------------|
-| Начало чата | этот SKILL.md, затем «Старт» ниже |
-| Этап 1 - обзор фрейма, версии, исходники фрейма | `references/stage-1.md` |
-| Этап 2 - паспорт, Spring, подключения, инвентаризация | `references/stage-2.md` |
-| Этап 3 - документация по технологиям и матрица «как сейчас -> как в PVATF» | `references/stage-3.md` |
-| Этап 4 - проблемы архитектуры и архитектурный план | `references/stage-4.md` |
-| Этап 5 - юниты и карточки | `references/stage-5.md` |
-| Этап 5 - карточка юнита `tech` (разбор, составитель, проверка) | `references/card-subagents.md` |
-| Этап 6 - показать карту человеку, обновление карты | `references/stage-6.md` |
-| Хочешь задать вопрос человеку | `references/questions-filter.md` - сначала фильтр |
-| Нужен сабагент документации; список всех сабагентов карты | `references/subagents.md` |
-| Этап 2 - сабагенты инвентаризации и технологий проекта | `references/inventory-subagents.md` |
-| Документации не хватило (Этапы 3-4) | `references/sources-ladder.md` |
+| Start of chat | This SKILL.md, then the Start section below |
+| Stage 1 - framework overview, versions, framework source | `references/stage-1.md` |
+| Stage 2 - project profile, Spring, connections, inventory | `references/stage-2.md` |
+| Stage 3 - technology documentation and current state to PVATF matrix | `references/stage-3.md` |
+| Stage 4 - architecture problems and architecture plan | `references/stage-4.md` |
+| Stage 5 - migration units and cards | `references/stage-5.md` |
+| Stage 5 - `tech` migration unit card (analysis, author, check) | `references/card-subagents.md` |
+| Stage 6 - show the map to the user, update the map | `references/stage-6.md` |
+| You want to ask the user a question | First use the filter in `references/questions-filter.md` |
+| You need a documentation agent; list of all map agents | `references/subagents.md` |
+| Stage 2 - inventory and project technology agents | `references/inventory-subagents.md` |
+| Documentation was insufficient (Stages 3-4) | `references/sources-ladder.md` |
 
-**Скрипты этого скилла лежат в `.gigacode/skills/migration-map/scripts/`.** Команды ниже - готовые:
-копируй и запускай как есть, из корня мигрируемого проекта (там, где `.gigacode/`); нужен
-Python 3.8+ (команды `python3 ...`; на Windows, где нет `python3`, - `python ...` или `py -3 ...`). Скрипта по этому пути нет (скиллы установлены в другое место) -> найди его один
-раз: `find . ~/.gigacode -path "*migration-map/scripts/*.py" 2>/dev/null | head -3` - и подставляй
-найденный каталог. Скрипт упал с ошибкой -> покажи ошибку в чате и сделай то же самое
-командами вручную по описанию в этом скилле; молча пропускать скрипт нельзя.
+**The scripts for this skill are in `.gigacode/skills/migration-map/scripts/`.**
+Copy the commands below and run them unchanged from the project root, where `.gigacode/` is located.
+Python 3.8+ is required (commands `python3 ...`; on Windows without `python3`, use `python ...` or `py -3 ...`).
+If the script is absent at this path because skills are installed elsewhere, find it once:
+`find . ~/.gigacode -path "*migration-map/scripts/*.py" 2>/dev/null | head -3`.
+Use the directory that you find.
+If a script fails, show the error in the chat.
+Do the same work manually with commands as described in this skill.
+Do not skip a script without notification.
 
-Закончил этап -> **сразу** отметь его `[x]` в разделе 0 карты и обнови `map_stage` в шапке
--> только потом открывай следующий файл. Результаты пиши в файлы по ходу этапа.
+When you finish a stage, immediately mark it `[x]` in section 0 of the map.
+Update `map_stage` in the header.
+Only then open the next file.
+Write results to files during the stage.
 
-## Правила карты
+## Map rules
 
-1. **Код проекта не трогай.** Никаких правок, коммитов, веток. Пишешь только в
-   `.gigacode/data/migration/`.
-2. **Не читай проект целиком.** Считай и ищи командами (`find`, `grep`, `wc`), файлы
-   целиком открывай только как образцы - не больше 3 на один шаблон использования
-   (`references/inventory-guide.md`). Исключение - файлы настроек и подключений на Этапе 2.
-3. **У каждой замены в карте есть док-основание** - запись конспекта `D-<tech>-<n>`. Нет
-   основания -> `НЕТ В ДОКЕ` и таблица «Документация молчит» (Этап 3); вопрос человеку -
-   только если в ней нет строки и вопрос прошёл фильтр.
-4. **Нет технологии в документации - она не мигрируется (`keep`).** Технология или её
-   часть (конкретная СУБД, брокер), о которой документация молчит, остаётся на старой
-   реализации. Юнит `tech` на неё не создаётся, её код в legacy не записывается; допустимы
-   только `arch`-юниты.
-5. **Старые обвязки и проверки не переезжают.** Обёртки вокруг библиотек, свои ассерты,
-   сравниватели и парсеры JSON, DTO ответа ради сравнения полей - legacy под удаление.
-   Вместо них - механизмы фрейма: запрос возвращает валидируемый объект, проверки у него
-   через `.should(...)` с matchers.
-6. **Технологии - по одной и до конца, от простой к сложной.** Порядок ставится на Этапе 2.
-7. **Сначала целевая картина.** Для каждой технологии на Этапе 3 записывается блок `T` -
-   как код выглядит в конце, по документации, а не по старым классам. Все юниты ведут к нему.
-8. **Сабагенты карты** - только те, что описаны в `references/subagents.md`: документация,
-   технологии проекта, инвентаризация модулей, примеры, разбор технологии, составитель
-   карточки, проверяющий карточки. Документация и примеры - агенты `pvatf-docs` и
-   `pvatf-examples`: вызываешь по имени и передаёшь только задание
-   (`references/core-rules.md`, правило 7). Все, кроме составителя, только читают и отвечают по
-   шаблону. Составитель пишет ровно один файл - свою карточку юнита. Код проекта не
-   меняет никто.
+1. **Do not change project code.** Do not make edits, commits, or branches. Write only to `.gigacode/data/migration/`.
+2. **Do not read the whole project.** Count and search with commands (`find`, `grep`, `wc`).
+   Open whole files only as samples, at most 3 per usage pattern (`references/inventory-guide.md`).
+   Configuration and connection files in Stage 2 are exceptions.
+3. **Each replacement in the map has a documentation basis** - doc notes entry `D-<tech>-<n>`.
+   If there is no basis, use `НЕТ В ДОКЕ` and the table «Документация молчит» (Stage 3).
+   Ask the user only if the table has no row and the question passed the filter.
+4. **A technology absent from the documentation is not migrated (`keep`).**
+   A technology or part of it (a specific DBMS or broker) absent from the documentation keeps its old implementation.
+   Do not create a `tech` migration unit for it or record its code in legacy.
+   Only `arch` migration units are permitted.
+5. **Old wrappers and checks do not migrate.** Library wrappers, custom assertions, JSON comparators and parsers are legacy for removal.
+   Response DTOs used to compare fields are also legacy for removal.
+   Use framework mechanisms instead: the request returns a validatable object, with checks through `.should(...)` and matchers.
+6. **Complete technologies one at a time, from simple to complex.** Set the order in Stage 2.
+7. **Define the target state first.** In Stage 3, record a `T` block for each technology.
+   It shows the final code from the documentation, not from old classes.
+   All migration units lead to it.
+8. **Map agents** are only those in `references/subagents.md`: documentation, project technologies, module inventory, examples, technology analysis, card author, and card checker.
+   Documentation and examples use agents `pvatf-docs` and `pvatf-examples`.
+   Call them by name and pass only the task (`references/core-rules.md`, rule 7).
+   All agents except the author only read and reply with the template.
+   The author writes exactly one file - its migration unit card.
+   No agent changes project code.
 
-## Старт - создай карту или найди, где продолжить
+## Start - create the map or find where to continue
 
 ```
 mkdir -p .gigacode/data/migration/units .gigacode/data/migration/inventory .gigacode/data/migration/doc-notes
 ls .gigacode/data/migration/
 ```
 
-- `MIGRATION-MAP.md` нет -> создай его СТРОГО по шаблону из `references/map-template.md`,
-  `map_status: building`, `map_stage: 1`. Поле `scope`: просят перевести только ядро / не
-  трогать тесты -> `core`, иначе `full`. Дальше - `references/stage-1.md`.
-- `MIGRATION-MAP.md` есть -> прочитай шапку и раздел 0. Открой файл этапа из `map_stage`.
-  Сделанные этапы не переделывай.
-- Просят обновить карту (проект изменился, ответы человека меняют карту) -> `references/stage-6.md`, «Обновление карты».
+- If `MIGRATION-MAP.md` is absent, create it STRICTLY from `references/map-template.md`, with `map_status: building` and `map_stage: 1`.
+  For field `scope`, use `core` if the user asks to migrate only the core or not to touch tests.
+  Otherwise use `full`. Then use `references/stage-1.md`.
+- If `MIGRATION-MAP.md` exists, read the header and section 0. Open the stage file from `map_stage`.
+  Do not repeat completed stages.
+- If the user asks to update the map because the project changed or user answers change the map, use `references/stage-6.md`, «Обновление карты».
 
-## Контракт «вход -> выход»
+## Contract input -> output
 
-Перед итоговой сводкой запиши одну строку журнала карты (раздел 7) скриптом, сам
-карту ради журнала не правишь:
+Before the final summary, write one map log line (section 7) with the script.
+Do not edit the map yourself for the log.
 ```
 python3 .gigacode/skills/migration-map/scripts/map.py log "Этап 3 для rest, db: конспекты, G-1..G-4, L-1..L-9"
 ```
 
-Вход: просьба человека и ответы на вопросы (через orchestrator). Выход: файлы карты в
-`.gigacode/data/migration/` (`MIGRATION-MAP.md`, `ARCHITECTURE.md`, `CONNECTIONS.md`,
-`doc-notes/`, `units/`, `inventory/`). Итоговая сводка в чате:
+Input: the user request and answers to questions (through orchestrator).
+Output: map files in `.gigacode/data/migration/` (`MIGRATION-MAP.md`, `ARCHITECTURE.md`, `CONNECTIONS.md`, `doc-notes/`, `units/`, `inventory/`).
+Give the final summary in the chat:
 
-- какие этапы сделаны в этом чате, какой `map_stage` и `map_status` сейчас;
-- пути к файлам: `MIGRATION-MAP.md`, конспекты `doc-notes/*.md`, сколько карточек юнитов;
-- открытые вопросы к человеку;
-- что дальше: «Откройте новый чат и напишите: `/orchestrator Продолжи миграцию`».
+- stages completed in this chat, current `map_stage` and `map_status`;
+- paths to files: `MIGRATION-MAP.md`, doc notes `doc-notes/*.md`, and the number of migration unit cards;
+- open questions for the user;
+- next action: «Откройте новый чат и напишите: `/orchestrator Продолжи миграцию`».
 
-## Если потерял нить
+## If you lose track
 
-Открой `MIGRATION-MAP.md`: шапку и раздел 0 - там видно, какой этап сделан. Открой файл
-этого этапа и продолжи с первого невыполненного пункта. Сделанное не переделывай.
+Open the header and section 0 of `MIGRATION-MAP.md` to see which stage is complete.
+Open the file for that stage and continue from the first incomplete step.
+Do not repeat completed work.
 
-## Обработка ошибок
+## Error handling
 
-| Что случилось | Что делаешь |
+| Condition | Action |
 |---------------|-------------|
-| Скрипт скилла без компиляции и без MCP-вызова не закончил работу за 120 секунд | Прерви вызов, покажи вывод дословно, дальше не иди. Повторно не запускай |
-| Скрипт упал с ошибкой | Покажи ошибку в чате и сделай то же самое командами вручную по описанию скилла; молча пропускать нельзя |
-| `pvatf-docs` вернул `MCP НЕДОСТУПЕН` | Запиши в журнал карты `сабагент не запустился: <ошибка>`, этап не закрывай, скажи человеку |
-| `card.py` нашёл находки | Карточка `tech` - `references/card-subagents.md`, 5.5: не больше 2 кругов составителя, потом исправь сам и запиши в журнал карты. Карточка другого типа - исправь сам и запусти снова; не больше 2 кругов, дальше - строка в «Входящие» |
-| Контекст сжался, не помнишь, где был | «Если потерял нить» выше |
+| A skill script without compilation or an MCP call does not finish in 120 seconds | Stop the call and show the output verbatim. Do not continue or run it again. |
+| A script fails | Show the error in the chat. Do the same work manually with commands as described in the skill. Do not skip it without notification. |
+| `pvatf-docs` returns `MCP НЕДОСТУПЕН` | Write `сабагент не запустился: <ошибка>` in the map log. Do not close the stage. Tell the user. |
+| `card.py` finds findings | For a `tech` card, use `references/card-subagents.md`, 5.5: at most 2 author rounds, then fix it yourself and record it in the map log. For another card type, fix it yourself and run the script again; use at most 2 rounds, then add a line to «Входящие». |
+| Context was compressed and you do not remember where you were | See If you lose track above |
 
-## Чек-лист проверки
+## Checklist
 
-- [ ] Каждый сделанный этап закрыт `map.py done <этап>` с кодом 0 (вручную этапы не отмечаются).
-- [ ] Перед итоговой сводкой - строка журнала: `map.py log "<что сделано в этом чате>"`.
-- [ ] У каждой замены в карте есть `D-<tech>-<n>` или строка «Документация молчит».
-- [ ] Этап 5: `python3 .gigacode/skills/migration-map/scripts/card.py all` -> `ИТОГ: находок 0`.
-- [ ] Код проекта не менялся (`git status --short` - только `.gigacode/`).
+- [ ] Each completed stage is closed by `map.py done <этап>` with exit code 0 (do not mark stages manually).
+- [ ] Before the final summary, a log line: `map.py log "<что сделано в этом чате>"`.
+- [ ] Each replacement in the map has `D-<tech>-<n>` or a row in «Документация молчит».
+- [ ] Stage 5: `python3 .gigacode/skills/migration-map/scripts/card.py all` -> `ИТОГ: находок 0`.
+- [ ] Project code was not changed (`git status --short` - only `.gigacode/`).
