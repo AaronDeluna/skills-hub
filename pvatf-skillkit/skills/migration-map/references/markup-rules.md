@@ -666,83 +666,84 @@ Each check item gives a rule, search method, type (`ошибка` / `замеч�
   stage,layer,system,team` (+ `regress,story` when `model: testops`). Each `НЕТ` in the output is a problem.
   Use one line per annotation with a list of test classes that lack it.
   `ошибка`, `агент` (values - questions in section 4). If only `@Team` is absent, use `замечание`.
-- **П-3. `@Team` по правилу команды** (раздел 1; раздел 4, «Команда и ФОС»). Сначала
-  все значения `@Team` в проекте:
+- **П-3. `@Team` follows the team rule** (section 1; section 4, «Команда и ФОС»). First, list all `@Team` values in the project:
   ```
   grep -rnoE '@Team\("[^"]*"\)' --include='*.java' --include='*.kt' <каталог> | sed 's/.*@Team/@Team/' | sort | uniq -c
   ```
-  Названия сравнивай без части в скобках: `uwptext` и `uwptext (00CG0000)` - одна команда.
-  Каждая `@Team` - и при одной команде, и при нескольких - должна быть `<команда> (<ФОС>)`:
+  Compare names without the part in parentheses: `uwptext` and `uwptext (00CG0000)` are one team.
+  Each `@Team` must have format `<команда> (<ФОС>)`, for one team or multiple teams:
   ```
   grep -rnE "@Team\(" --include='*.java' --include='*.kt' <каталог> | grep -vE '@Team\("[^"(]+ \([0-9]{2}[a-zA-Z][a-zA-Z0-9][0-9]+\)"\)'
   ```
-  Строка вывода - `ошибка`, `агент` (одна команда - вопрос `fos`; несколько - ФОС этой
-  команды в вопросе `team`, вторым текстом).
-- **П-4. `@System` - КЭ вида `CI<цифры>`** (раздел 1; раздел 4, «КЭ»):
+  An output line is `ошибка`, `агент`. For one team, use question `fos`.
+  For multiple teams, get that team's ФОС as the second text in question `team`.
+- **П-4. `@System` - КЭ in format `CI<цифры>`** (section 1; section 4, «КЭ»):
   ```
   grep -rnE "@(ru\.sber\.qa\.allure\.system\.)?System\(" --include='*.java' --include='*.kt' <каталог> | grep -vE 'System\("CI[0-9]+"\)'
   ```
-  `ошибка`, `агент` (вопрос `system`). Значение - константа или вызов -> `замечание: значение
+  Use `ошибка`, `агент` (question `system`). If the value is a constant or call, use `замечание: значение
   не разобрать, проверьте`.
-- **П-5. `@TestStage` - code, dev, st, ift, psi или prom** (раздел 1):
+- **П-5. `@TestStage` - code, dev, st, ift, psi or prom** (section 1):
   ```
   grep -rnE "@TestStage\(" --include='*.java' --include='*.kt' <каталог> | grep -vE '@TestStage\("(code|dev|st|ift|psi|prom)"\)'
   ```
-  `ошибка`, `агент` (вопрос `stage`).
-- **П-6. Слой - не технология** (раздел 3):
+  Use `ошибка`, `агент` (question `stage`).
+- **П-6. The layer is not a technology** (section 3):
   ```
   grep -rnE "@TestLayer\(" --include='*.java' --include='*.kt' <каталог> | grep -vE '@TestLayer\("(api|db|mq|ui|unit|performance|cdcConsumer|cdcProvider)"\)'
   ```
-  Значение - технология (`rest`, `http`, `grpc`, `kafka`, `selenide`, `sql` и т.п.) -> `ошибка`,
-  `агент` (слой по таблице раздела 3). Другое значение -> `замечание: свой слой, проверьте`.
-- **П-7. Нет противоречий у тест-класса** - у него самого и у предков (разделы 1, 2). По
-  цепочке наследования: два разных контура, два разных слоя, два разных КЭ, `@Regress` и
-  `@CriticalRegress` вместе. `ошибка`, `человек` - решает, что оставить.
-- **П-8. `@TmsLink` - только над тест-методом** (раздел 2, п.3):
+  If the value is a technology (`rest`, `http`, `grpc`, `kafka`, `selenide`, `sql` or similar), use `ошибка`, `агент`.
+  Use the layer from the table in section 3. For another value, use `замечание: свой слой, проверьте`.
+- **П-7. No contradictions on the test class** or its ancestors (sections 1, 2).
+  Check the inheritance chain for two different stages, layers or КЭ, or both `@Regress` and `@CriticalRegress`.
+  Use `ошибка`, `человек`. The user decides what to keep.
+- **П-8. `@TmsLink` only above a test method** (section 2, item 3):
   ```
   grep -rnE -A4 "^[[:space:]]*@TmsLink\(" --include='*.java' --include='*.kt' <каталог> | grep -E "^[^:]+-[0-9]+-.*\b(class|interface|object)\b"
   ```
-  Строка вывода - `@TmsLink` над классом. `ошибка`, `человек` - ключ какого тест-метода.
-- **П-9. Ключ в `@TmsLink` - тест-кейс `<КОД>-T<цифры>`** (раздел 2а):
+  An output line means `@TmsLink` is above a class. Use `ошибка`, `человек`.
+  The user decides which test method owns the key.
+- **П-9. The key in `@TmsLink` is a test case (TC) `<КОД>-T<цифры>`** (section 2а):
   ```
   grep -rnoE '@TmsLink\("[^"]*"\)' --include='*.java' --include='*.kt' <каталог> | grep -vE '@TmsLink\("[A-Z][A-Z0-9]*-T[0-9]+"\)'
   ```
-  `замечание`, `человек`: ключ задачи (`PVATF-4567`) - её место в `@Issue` или `@Story`.
-- **П-10. Одинаковых ключей тест-кейсов нет** (раздел 2а, условие 3). Команда «Одинаковые
-  ключи тест-кейсов» (раздел 5). Одна строка на ключ со всеми тест-методами. `ошибка`,
-  `человек` - какому тесту ключ.
-- **П-11. Ключ тест-кейса из аннотации метода взят в `@TmsLink`** (раздел 2а). Команда
-  «Ключи тест-кейсов без `@TmsLink`» (раздел 5), условия раздела 2а выполнены. `ошибка`,
-  `агент`. Условия не выполнены - это П-10 или работа человека, не П-11.
-- **П-12. Импорты аннотаций - из таблицы раздела 2, п.5, без `*`**:
+  Use `замечание`, `человек`: a task key (`PVATF-4567`) belongs in `@Issue` or `@Story`.
+- **П-10. No duplicate test case (TC) keys** (section 2а, condition 3). Use command «Одинаковые
+  ключи тест-кейсов» (section 5). Use one line per key with all its test methods.
+  Use `ошибка`, `человек`. The user decides which test owns the key.
+- **П-11. The test case (TC) key from the method annotation is in `@TmsLink`** (section 2а).
+  Use command «Ключи тест-кейсов без `@TmsLink`» (section 5).
+  If the conditions in section 2а are met, use `ошибка`, `агент`.
+  Otherwise, this is П-10 or work for the user, not П-11.
+- **П-12. Annotation imports are from the table in section 2, item 5, without `*`**:
   ```
   grep -rnE "^import (ru\.sber\.qa\.allure|io\.qameta\.allure)\.[a-zA-Z0-9_.]*\*;" --include='*.java' --include='*.kt' <каталог>
   grep -rnE "^import [a-zA-Z0-9_.]+\.(TestLayer|TestStage|System|Team|Regress|CriticalRegress|ApiTest|DbTest|MqTest|UiTest|TmsLink|Story|Issue);" --include='*.java' --include='*.kt' <каталог>
   ```
-  Первая команда находит импорт со `*` - это `ошибка`. Вторая печатает все импорты этих
-  аннотаций: сравни пакет каждой строки с таблицей раздела 2, п.5. Пакет совпал - не находка.
-  Не совпал - `ошибка`. Исправляет `агент`.
-- **П-13. Общие аннотации - над базовым классом, без дублей** (раздел 2, пп.1, 4).
-  `@System`, `@Team`, `@TestStage` с одним значением стоят над каждым наследником, а над
-  базовым классом нет; или та же аннотация с тем же значением и над классом, и над его
-  предком. `замечание`, `агент` - только если человек согласен.
-- **П-14. Настройка Allure** (раздел 6, п.5): `allure.link.tms.pattern` и
-  `allure-java-commons`. `замечание`, `человек`.
-- **П-15. Сценарии Cucumber** (раздел 0): есть `.feature`. `замечание`, `человек` - их
-  размечают тегами `@allure.label`.
+  The first command finds an import with `*`: use `ошибка`. The second prints all imports of these annotations.
+  Compare the package in each line with the table in section 2, item 5.
+  A matching package is not a finding. For a different package, use `ошибка`. The `агент` corrects it.
+- **П-13. Common annotations above the base class, without duplicates** (section 2, items 1, 4).
+  `@System`, `@Team` or `@TestStage` with one value is above each descendant but not the base class.
+  Or the same annotation with the same value is above a class and its ancestor.
+  Use `замечание`, `агент`. The agent corrects it only if the user agrees.
+- **П-14. Allure configuration** (section 6, item 5): `allure.link.tms.pattern` and
+  `allure-java-commons`. Use `замечание`, `человек`.
+- **П-15. Cucumber scenarios** (section 0): `.feature` exists. Use `замечание`, `человек`.
+  The user marks them up with `@allure.label` tags.
 
-Модель (Allure TestOps или другая TMS) при проверке не известна -> `@Regress` и `@Story`
-в П-2 не проверяются: в отчёт строкой `только для Allure TestOps: регресс и задача не
+If the model (Allure TestOps or another TMS) is unknown during the check, do not check `@Regress` and `@Story` in П-2.
+Add this line to the report: `только для Allure TestOps: регресс и задача не
 проверялись`.
 
-Каждую проблему запиши в раздел «Проблемы» отчёта строкой, нумерация `MK-<n>` по порядку:
+Write each problem as a line in the «Проблемы» section of the report. Number `MK-<n>` in order:
 ```
 - [ ] MK-<n> · П-<n> · <ошибка / замечание> · <агент / человек> · <файл>:<строка> · <что не так, одна фраза> · <как исправить, одна фраза>
 ```
-Одна строка - одно место. Одинаковая проблема больше чем в 15 местах -> первые 15 и строкой
-`и ещё <n> мест: <файлы через запятую>`. Проблем нет -> `нет`.
+Use one line per location. If the same problem occurs in more than 15 locations, list the first 15.
+Add the line `и ещё <n> мест: <файлы через запятую>`. If there are no problems, write `нет`.
 
-**Исправление по отчёту** (`/orchestrator Поправь разметку по отчёту`) меняет только то, что
-названо в строке `MK-<n>` с `агент`: исключение из раздела 2, п.4 - ровно эту аннотацию или
-этот импорт можно поправить или убрать. Строки с `человек` агент не трогает - они остаются в
-отчёте. Ключи `@TmsLink` по-прежнему не снимаются и не переносятся (раздел 6, п.1).
+**Correction per the report** (`/orchestrator Поправь разметку по отчёту`) changes only what a `MK-<n>` line with `агент` specifies.
+This is an exception to section 2, item 4: you can correct or remove only that annotation or import.
+The agent does not touch lines with `человек`. They remain in the report.
+Do not remove or move `@TmsLink` keys (section 6, item 1).

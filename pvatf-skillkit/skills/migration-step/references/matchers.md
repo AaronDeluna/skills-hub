@@ -26,7 +26,7 @@ Use only the documentation agent answer in code and in «Таблицу подт
    The request method returns the validatable object. The step or test calls `.should(...)` on it.
    Custom response DTOs, manual JSON parsing and `assertEquals` are not necessary (`MR-29`, `MR-41`).
 
-## Как писать проверку - по шагам, без отступлений
+## How to write a check - follow each step
 
 Do this for EACH check you migrate. Do not invent a check method.
 The framework already has the necessary features. Find a ready matcher and call it.
@@ -74,7 +74,7 @@ The matcher checks it on the object that the request returned.
 One exception: if neither the doc notes nor documentation has a field matcher, see `code-rules.md`, `MR-41`, «Matcher для нужного
 поля не нашёлся» (standard assert and a line in «Входящие»).
 
-## Запрещённые приёмы (видели в реальных миграциях - не повторяй)
+## Prohibited techniques (observed in migrations - do not repeat)
 
 Each item shows what is prohibited -> what is required. Example names help identify the technique in code.
 Use names from doc notes in your code.
@@ -174,24 +174,24 @@ Write standard asserts retained under `MR-29` (no matcher found) without `assert
 **Before you finish a substep**, run the `MR-48` check command from `code-rules.md` on your files.
 Any output line indicates one of the techniques above. Fix it.
 
-## Какими словами спрашивать
+## Words to use in a request
 
 Build a request from three parts: **section name** + **matcher class** + **what you check**.
 The section name is «Matchers and Conditions». Select the class from the table:
 
-| Что проверяет старый код | Ключевые слова для запроса |
+| What the old code checks | Keywords for the request |
 |--------------------------|----------------------------|
-| код ответа REST, заголовки, куки, тело ответа | `RestMatchers`, `ValidatableResponseWrapper`, REST matchers, статус, заголовок, тело |
-| поля JSON, наличие ключа, значение по jsonPath, сравнение с эталонным JSON, JSON-схема, размер массива | `JsonMatchers`, `ValidatableJson`, JSON matchers, jsonPath, `toValidatableJson` |
-| строки и ячейки таблицы БД, значение ячейки равно X, типизированное значение ячейки, количество строк, null в ячейке, JSON в ячейке | `DatabaseMatchers`, `ValidatableTable`, `ValidatableRow`, Table matchers, ячейка, колонка, cell value equal, typified cell value |
-| сообщения Kafka: количество, ключ, значение, ожидание сообщения | `KafkaMatchers`, `KafkaConsumerClient`, `ValidatableConsumerRecord`, Kafka matchers, запись, ключ, значение |
-| XML: значение по пути, сравнение, схема | `XmlMatchers`, `ValidatableXml`, XML matchers, xmlPath |
-| сравнение текста: равно, содержит, начинается, регулярное выражение, пусто | `TextConditions`, Text conditions |
-| сравнение чисел: больше, меньше, равно | `NumberConditions`, Number conditions |
+| REST response code, headers, cookies, response body | `RestMatchers`, `ValidatableResponseWrapper`, REST matchers, статус, заголовок, тело |
+| JSON fields, key presence, value by jsonPath, comparison with reference JSON, JSON schema, array size | `JsonMatchers`, `ValidatableJson`, JSON matchers, jsonPath, `toValidatableJson` |
+| DB table rows and cells, cell value equals X, typed cell value, row count, null in cell, JSON in cell | `DatabaseMatchers`, `ValidatableTable`, `ValidatableRow`, Table matchers, ячейка, колонка, cell value equal, typified cell value |
+| Kafka messages: count, key, value, wait for a message | `KafkaMatchers`, `KafkaConsumerClient`, `ValidatableConsumerRecord`, Kafka matchers, запись, ключ, значение |
+| XML: value by path, comparison, schema | `XmlMatchers`, `ValidatableXml`, XML matchers, xmlPath |
+| text comparison: equal, contains, starts with, regular expression, empty | `TextConditions`, Text conditions |
+| number comparison: greater, less, equal | `NumberConditions`, Number conditions |
 | true / false | `BooleanConditions`, Boolean conditions |
-| даты: равно, раньше, позже, в диапазоне | `DateTimeConditions`, DateTime conditions |
-| несколько проверок, чтобы упали все сразу (soft assert, assertAll) | `shouldSoft`, мягкая проверка |
-| своё сообщение об ошибке в проверке | `errorMessage`, кастомное сообщение matcher |
+| dates: equal, before, after, in range | `DateTimeConditions`, DateTime conditions |
+| multiple checks that all fail at once (soft assert, assertAll) | `shouldSoft`, мягкая проверка |
+| custom error message in a check | `errorMessage`, кастомное сообщение matcher |
 
 ## Example questions for the documentation agent
 
@@ -201,11 +201,11 @@ Ask about a specific check in the migration unit file, not «какие есть
 |---------------|------------------|-------------------------------|
 | `assertEquals(200, response.statusCode())` | «Каким matcher из RestMatchers проверить код ответа REST через .should()?» | Matchers and Conditions |
 | `assertEquals("x", json.getString("a.b"))` | «Каким matcher из JsonMatchers проверить, что значение JSON по jsonPath равно строке?» | Matchers and Conditions |
-| `assertTrue(list.size() > 0)` по массиву в JSON | «Каким matcher из JsonMatchers проверить размер коллекции в JSON по jsonPath с NumberConditions?» | Matchers and Conditions |
+| `assertTrue(list.size() > 0)` for an array in JSON | «Каким matcher из JsonMatchers проверить размер коллекции в JSON по jsonPath с NumberConditions?» | Matchers and Conditions |
 | `assertEquals(1, rows.size())` | «Каким matcher из DatabaseMatchers проверить количество строк ValidatableTable?» | Matchers and Conditions |
 | `assertEquals("x", row.get("col"))` | «Каким matcher из DatabaseMatchers проверить значение ячейки ValidatableRow по имени колонки?» | Matchers and Conditions |
-| ожидание сообщения в топике и проверка поля | «Каким matcher из KafkaMatchers дождаться записи в топике и проверить значение записи как JSON?» | Matchers and Conditions |
-| ответ десериализуется в DTO и сравниваются поля | «Как из ValidatableResponseWrapper получить ValidatableJson и проверить поля тела ответа без десериализации в объект?» | Matchers and Conditions |
+| wait for a message in a topic and check a field | «Каким matcher из KafkaMatchers дождаться записи в топике и проверить значение записи как JSON?» | Matchers and Conditions |
+| deserialize the response into a DTO and compare fields | «Как из ValidatableResponseWrapper получить ValidatableJson и проверить поля тела ответа без десериализации в объект?» | Matchers and Conditions |
 | `SoftAssertions` / `assertAll` | «Как выполнить несколько matchers так, чтобы были проверены все (shouldSoft)?» | Matchers and Conditions |
 
 Request rules:
