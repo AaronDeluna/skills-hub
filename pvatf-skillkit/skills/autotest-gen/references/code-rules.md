@@ -299,140 +299,133 @@ Conflict priority: framework documentation > project code style (checkstyle, map
   not `org.apache.logging.log4j`, `java.util.logging` or `ch.qos.logback`.
   You can keep messages about items the framework cannot know: scenario progress and domain values («создан заказ <id>», «ждём смены статуса»).
   If unsure whether a line duplicates the framework log, delete it.
-- **MR-42 · Тест-класс чистый: логика не лежит в тесте «снаружи».** В классе с `@Test` -
-  тестовые методы, аннотации, константы тестовых данных и методы подготовки и
-  очистки (`@BeforeEach`/`@AfterEach`). Тело теста читается как сценарий: подготовил данные
-  -> выполнил действие -> проверил через `.should(...)`.
-  **Нельзя: вспомогательные методы в тест-классе.** Никаких приватных (и любых не тестовых)
-  методов, которые:
-  - отправляют запросы, ходят в БД или Kafka (`postExecutionReport(...)`, `selectXxx(...)`,
-    `queryTable(...)`);
-  - читают файлы и собирают запросы (`loadSqlFile`, `Files.readString`,
-    `replaceSqlPlaceholders`), выбирают схему или алиас по условиям (`if ... return "..."`);
-  - маппят ответ или строку таблицы в объект (`toXxxRow(...)`, `cellValue(...)`, пачки
-    `dto.setXxx(...)`), сериализуют (`JacksonHelper`, `ObjectMapper`).
-  Это и есть та логика, ради которой делают инкапсуляцию: она живёт в классах шагов
-  технологии или предметной области (слой и пакет - из целевой картины `T-common`,
-  `T-<tech>`). Класс шагов берёт сервис фрейма и даёт методы-действия: «сделать запрос в
-  API», «отправить в Kafka», «выбрать из БД». Метод шага возвращает валидируемый объект
-  фрейма (`MR-41`), тест его проверяет.
-  **Можно: обратиться к фрейму прямо В ТЕЛЕ тестового метода** - когда это разовое короткое
-  действие именно этого теста (один вызов сервиса и проверка через `.should(...)`), и
-  подходящего шага нет. Это не нарушение. Но как только то же действие нужно второму тесту,
-  или вызов обрастает подготовкой (чтение файла, сборка SQL, маппинг, ветвление) - это уже
-  шаг: выноси в класс шагов, а не в приватный метод теста.
-  Куда выносить:
-  1. нужный метод шага уже есть в классе шагов -> тест вызывает его;
-  2. класс шагов есть, метода нет -> добавь метод туда (файл - в карточке или «добавлен по
-     ходу», если правка механическая);
-  3. класса шагов нет и его нет в карточке -> НЕ складывай логику приватными методами в
-     тест-класс «временно». Создай класс шагов по архитектурному плану (правило «один
-     незапланированный класс за подшаг» - `references/work.md`, Шаг 5, п.2) или, в юните `tech`, допиши подшаг
-     `core`, который его создаст, и сделай его сразу. Вопрос не задаётся.
-  Одинаковая служебная логика (загрузка SQL из файла, подстановка параметров) лежит в ОДНОМ
-  месте, а не копируется в каждый тест-класс.
-- **MR-30 · К фрейму - напрямую, без прослоек.** Код обращается к механизмам фрейма так,
-  как в документации: через базовый слой технологии (`MR-49`), а не через класс-прослойку. Не заворачивай клиент или сервис фрейма в
-  свой `RestHelper`, `ApiClient`, `DbUtils`, `KafkaHelper`, базовый класс или статическую
-  утилиту «чтобы было как раньше». Различай:
-  - **прослойка (нельзя):** метод общего вида, который повторяет фрейм -
-    `RestHelper.post(url, body)`, `DbUtils.select(sql)`, `KafkaHelper.send(topic, msg)`;
-  - **шаг (нужно):** метод с именем действия предметной области -
-    `postExecutionReport(body, headers)`, `selectExecutionReportConfig()`; внутри он
-    обращается к фрейму напрямую и возвращает валидируемый объект. Шаги лежат в классах
-    шагов, а не приватными методами в тест-классе (`MR-42`).
-  **Базовый слой технологии - не прослойка** (`MR-49`): один класс на технологию из
-  архитектурного плана с общими операциями (`get`/`post`/`put`/`delete`, выполнить SQL),
-  каждая возвращает валидируемый объект фрейма. Прослойка - это второй класс поверх него,
-  класс со старыми сигнатурами старой библиотеки или класс, который прячет фрейм.
-  Старые классы-прослойки уходят в `cleanup`. (Единственное
-  исключение - `core`-юнит режима `in-place`: там старый класс ядра временно живёт со
-  старыми публичными методами, см. `MR-23`.)
-- **MR-49 · Слои - ровно те, что в архитектурном плане. Делегатов, фасадов и вложенных
-  классов нет.** Код раскладывается по слоям, и каждый слой делает своё:
+- **MR-42 · Keep the test class clean: do not put logic «снаружи» the test.**
+  A class with `@Test` contains test methods, annotations, test data constants and setup and cleanup methods (`@BeforeEach`/`@AfterEach`).
+  The test body reads as a scenario: prepare data -> perform an action -> check with `.should(...)`.
+  **Do not put helper methods in the test class.** Do not use private or other non-test methods that:
+  - send requests or access DB or Kafka (`postExecutionReport(...)`, `selectXxx(...)`, `queryTable(...)`);
+  - read files and build requests (`loadSqlFile`, `Files.readString`, `replaceSqlPlaceholders`), or select a schema or alias conditionally (`if ... return "..."`);
+  - map a response or table row to an object (`toXxxRow(...)`, `cellValue(...)`, groups of `dto.setXxx(...)`), or serialize (`JacksonHelper`, `ObjectMapper`).
+  This logic belongs in technology or domain steps classes (layer and package from target state `T-common`, `T-<tech>`).
+  A steps class uses a framework service and provides action methods: «сделать запрос в
+  API», «отправить в Kafka», «выбрать из БД».
+  A step method returns a framework validatable object (`MR-41`). The test checks it.
+  **A direct framework call IN THE test method BODY is permitted** for a short one-time action for this test.
+  It must be one service call and a check through `.should(...)`, with no suitable step available.
+  This is not a violation.
+  If a second test needs the same action, move it to a steps class, not a private test method.
+  Do the same if the call needs preparation (file read, SQL construction, mapping, branching).
+  Move logic as follows:
+  1. If the step method already exists in a steps class, call it from the test.
+  2. If the steps class exists but the method does not, add the method there.
+     The file must be in the card or «добавлен по
+     ходу» for a mechanical change.
+  3. If no steps class exists and the card does not list one, do NOT put logic in private test methods «временно».
+     Create a steps class from the architecture plan (rule «один
+     незапланированный класс за подшаг» - `references/work.md`, Step 5, item 2).
+     Alternatively, in a `tech` migration unit, add a `core` substep that creates it. Execute it immediately.
+     Do not ask a question.
+  Keep identical helper logic (load SQL from a file, substitute parameters) in ONE place. Do not copy it to each test class.
+- **MR-30 · Access the framework directly, without an intermediate layer.**
+  Access framework mechanisms as the documentation shows: through the base technology layer (`MR-49`), not an intermediate class.
+  Do not wrap a framework client or service in your own `RestHelper`, `ApiClient`, `DbUtils`, `KafkaHelper`, base class or static utility «чтобы было как раньше».
+  Distinguish these:
+  - **Intermediate layer (prohibited):** a generic method that repeats the framework -
+    `RestHelper.post(url, body)`, `DbUtils.select(sql)`, `KafkaHelper.send(topic, msg)`.
+  - **Step (required):** a method with a domain action name -
+    `postExecutionReport(body, headers)`, `selectExecutionReportConfig()`.
+    It calls the framework directly and returns a validatable object.
+    Steps belong in steps classes, not private methods in a test class (`MR-42`).
+  **The base technology layer is not an intermediate layer** (`MR-49`).
+  It is one class per technology in the architecture plan, with common operations (`get`/`post`/`put`/`delete`, execute SQL).
+  Each operation returns a framework validatable object.
+  An intermediate layer is a second class over it, a class with old library signatures, or a class that hides the framework.
+  Remove old intermediate classes in `cleanup`.
+  The only exception is an `in-place` mode `core` migration unit: the old core class temporarily keeps its old public methods (see `MR-23`).
+- **MR-49 · Use exactly the layers in the architecture plan. No delegates, facades or nested classes.**
+  Arrange code in layers. Each layer has its own role:
 
-  | Слой | Что в нём | Кого вызывает |
+  | Layer | Contents | Calls |
   |------|-----------|---------------|
-  | тесты | сценарий: данные, вызовы шагов, проверки `.should(...)` | шаги |
-  | шаги предметной области (`OrderSteps`, `ReportSteps`) | действия с именами предметной области и `@Step`: собрать тело и заголовки, вызвать базовый слой, вернуть валидируемый объект | базовый слой технологии, данные |
-  | базовый слой технологии (`RestSteps`, `DbSteps`, `KafkaSteps` - один класс на технологию) | общие операции технологии: `get` / `post` / `put` / `delete` с параметрами (путь, тело, заголовки, настройки запроса), выполнить SQL из файла, отправить и прочитать сообщение. Здесь собирается обращение к клиенту фрейма; шаги и тесты эту сборку не повторяют | фрейм |
-  | данные | эндпоинты, тела запросов, файлы SQL, константы | - |
+  | tests | scenario: data, step calls, `.should(...)` checks | steps |
+  | domain steps (`OrderSteps`, `ReportSteps`) | domain actions with `@Step`: build body and headers, call base layer, return a validatable object | base technology layer, data |
+  | base technology layer (`RestSteps`, `DbSteps`, `KafkaSteps` - one class per technology) | common technology operations: `get` / `post` / `put` / `delete` with parameters (path, body, headers, request settings), execute SQL from a file, send and read a message. The framework client call is assembled here; steps and tests do not repeat it | framework |
+  | data | endpoints, request bodies, SQL files, constants | - |
 
-  Разовое обращение к фрейму в теле теста (`MR-42`) тоже идёт через базовый слой, если там
-  есть нужная операция. Стиль шагов `flow` (`MR-44`): слой шагов - классы-флоу, а роль
-  базового слоя играют готовые интерфейсы технологий фрейма (`RestFlow`, `DataBaseFlow` -
-  по `D-common-8`) и свои подключаемые части; запреты ниже действуют так же.
+  A one-time framework call in the test body (`MR-42`) also uses the base layer if the operation exists there.
+  With step style `flow` (`MR-44`), flow classes form the steps layer.
+  Ready framework technology interfaces (`RestFlow`, `DataBaseFlow` - from `D-common-8`) and custom attachable parts serve as the base layer.
+  The prohibitions below also apply.
 
-  Так нельзя:
-  1. **Фасад с делегированием.** Метод, который только вызывает такой же метод другого
-     класса с теми же параметрами:
+  Prohibited techniques:
+  1. **Facade with delegation.** A method only calls the same method of another class with the same parameters:
      ```java
      // НЕЛЬЗЯ
      public static ValidatableJson postJournalDetailed(String body, Map<String, String> headers) {
          return ReportServiceIdocJrnSteps.postJournalDetailed(body, headers);
      }
      ```
-     Делишь большой класс - переводишь вызывающих на новый класс, а не оставляешь старый
-     «тонким фасадом». Вызывающие файлы вне карточки -> они входят в подшаг (или пункт во
-     «Входящие»), фасад не пишется никогда.
-  2. **Вложенные классы.** `static class`, внутренний класс, класс-держатель
-     (`JournalExpectations`), анонимный класс внутри класса шагов - нельзя. Исключение -
-     статический `Builder` внутри класса данных по `MR-34`. Нужна структура
-     данных - это класс слоя данных из плана.
-  3. **Методы-близнецы.** Два и больше метода, у которых одинаковое тело и отличается
-     только путь, таблица, файл SQL или заголовок, - нельзя. Общая часть (сборка запроса,
-     настройки, вызов клиента, проверка кода ответа) - ОДИН метод базового слоя с
-     параметрами. Шаг предметной области вызывает его одной-двумя строками.
-  4. **Класс «всё общее».** `...Common`, `...Helper`, `...Utils`, куда сложены константы,
-     доступ к сервисам, обёртки над matchers и хелперы, - нельзя. Каждая вещь - в свой слой.
-  5. **Деление «на всякий случай».** Новые классы шагов - только те, что в плане
-     (`ARCHITECTURE.md`). Большой класс делится по плану, а не на 10 классов по своему
-     усмотрению.
-  6. **Цепочки слоёв.** Тест -> шаг -> базовый слой -> фрейм. Шаг не вызывает шаг другого
-     класса ради того же запроса; базовый слой не вызывает шаги.
-- **MR-50 · Слой данных - простые классы и файлы, без своей механики.** Данные - это то,
-  ЧТО отправляем и ЧТО ожидаем: эндпоинты, тела запросов, файлы SQL, тестовые значения.
-  Где они лежат - в слое «данные» архитектурного плана. Как они выглядят:
+     If you split a large class, move callers to the new class. Do not leave the old one as a «тонким фасадом».
+     Include caller files outside the card in the substep or add an item to «Входящие».
+     Never write a facade.
+  2. **Nested classes.** Do not use `static class`, an inner class, a holder class
+     (`JournalExpectations`) or an anonymous class inside a steps class.
+     A static `Builder` in a data class under `MR-34` is the exception.
+     If you need a data structure, use a data layer class from the plan.
+  3. **Twin methods.** Do not use two or more methods with identical bodies that differ only in path, table, SQL file or header.
+     Put the common part (request assembly, settings, client call, response code check) in ONE parameterized base layer method.
+     A domain step calls it in one or two lines.
+  4. **«всё общее» class.** Do not use `...Common`, `...Helper`, `...Utils` for constants, service access, matcher wrappers and helpers.
+     Put each item in its layer.
+  5. **Division «на всякий случай».** Create new steps classes only if the plan lists them (`ARCHITECTURE.md`).
+     Split a large class according to the plan, not into 10 classes at your discretion.
+  6. **Layer chains.** Test -> step -> base layer -> framework.
+     A step does not call a step of another class for the same request. The base layer does not call steps.
+- **MR-50 · The data layer contains simple classes and files, without custom mechanics.**
+  Data is WHAT we send and WHAT we expect: endpoints, request bodies, SQL files, test values.
+  The architecture plan «данные» layer specifies their location. Their form:
 
-  | Что | Как хранится | Нельзя |
+  | Item | Storage | Prohibited |
   |-----|--------------|--------|
-  | эндпоинты (пути) | константы `static final String` в классе шагов своей предметной области, или один класс эндпоинтов на сервис, если он уже есть в проекте | enum эндпоинтов с методами, builder пути, класс-«реестр» с логикой |
-  | тело запроса | DTO/модель тела (с билдером, `MR-34`) или файл JSON/XML в ресурсах - как было в проекте | фабрика тел, класс `...Factory`/`...Generator` с ветвлениями, наследование тел ради «общих полей» |
-  | SQL | файл `.sql` в ресурсах или константа - как было; выполнение - базовый слой технологии | свой загрузчик и шаблонизатор SQL, если он есть во фрейме (`D-common-8`) |
-  | тестовые значения | константы в тест-классе или класс тестовых данных предметной области | классы-«держатели» внутри шагов (`MR-49`, п.2), `Map` «поле -> значение» для проверок (`MR-48`) |
+  | endpoints (paths) | `static final String` constants in the domain steps class, or one endpoint class per service if already in the project | endpoint enum with methods, path builder, «реестр» class with logic |
+  | request body | body DTO/model (with builder, `MR-34`) or JSON/XML resource file - as in the project | body factory, `...Factory`/`...Generator` class with branches, body inheritance for «общих полей» |
+  | SQL | resource `.sql` file or constant - as before; execution by the base technology layer | custom SQL loader and template engine if the framework has one (`D-common-8`) |
+  | test values | constants in the test class or a domain test data class | «держатели» classes inside steps (`MR-49`, item 2), `Map` «поле -> значение» for checks (`MR-48`) |
 
-  Класс данных - только поля, константы, билдер. Методов с логикой (запросы, проверки,
-  чтение настроек, ветвления по стендам) в нём нет. Своих классов данных, которых нет в
-  плане, не заводишь; что было в проекте - переносишь как есть (`MR-32`).
-- **MR-31 · Технологии `keep` не трогай.** Код, зависимости и конфиги технологии с решением
-  `keep` в паспорте карты не мигрируются и не удаляются. Исключение - `arch`-юнит, строго по
-  шагам карточки.
-- **MR-51 · Разметка - только аннотации, каскадом.** Юнит `markup` ставит аннотации
-  allure-annotations строго по `references/markup-rules.md` и значениям из строки «Разметка»
-  паспорта: над базовым классом, если значение общее; над тест-классом, если своё. Аннотация
-  уже стоит - не дублируется ниже по иерархии. Логика тестов, шаги и проверки не меняются;
-  `@DisplayName`, `@Zephyr` и другие аннотации с ключом тест-кейса не меняются: ключ из них только
-  копируется в `@TmsLink` (раздел 2а правил разметки). Других аннотаций разметки не придумываешь. Имена аннотаций берутся из
-  `references/markup-rules.md`, а не из конспекта: это исключение из `MR-12`.
-- **MR-52 · Файл данных - ресурс classpath, не путь от корня проекта.** Тело запроса, SQL,
-  шаблон из `src/test/resources` читаются как ресурс: способом из конспекта (запись о чтении
-  файла из ресурсов) или через загрузчик классов, путь - от корня ресурсов. Путь
-  `src/test/resources/...` в коде работает, только если тест запущен из корня проекта.
-  - нельзя: `Files.readString(Path.of("src/test/resources/testdata/6-body.json"))` ->
-    нужно: ресурс `testdata/6-body.json` способом из конспекта, например
+  A data class contains only fields, constants and a builder.
+  It has no methods with logic (requests, checks, reading settings, test stand branches).
+  Do not create custom data classes absent from the plan. Move existing project data as is (`MR-32`).
+- **MR-31 · Do not touch `keep` technologies.**
+  Do not migrate or delete code, dependencies or configurations for a technology marked `keep` in the map passport.
+  An `arch` migration unit is the exception; follow the card steps exactly.
+- **MR-51 · Markup uses only cascading annotations.**
+  The `markup` migration unit applies allure-annotations exactly as `references/markup-rules.md` specifies.
+  Use the values from passport line «Разметка»: above the base class for a common value; above the test class for its own value.
+  If an annotation already exists, do not duplicate it lower in the hierarchy.
+  Do not change test logic, steps or checks. Do not change `@DisplayName`, `@Zephyr` or other annotations with a test case (TC) key.
+  Copy the key from them only into `@TmsLink` (markup rules section 2а). Do not invent other markup annotations.
+  Get annotation names from `references/markup-rules.md`, not doc notes. This is an exception to `MR-12`.
+- **MR-52 · A data file is a classpath resource, not a path from the project root.**
+  Read a request body, SQL or template from `src/test/resources` as a resource.
+  Use the method in doc notes (resource file reading record) or a class loader. The path starts at the resource root.
+  The path `src/test/resources/...` in code works only when the test runs from the project root.
+  - do not: `Files.readString(Path.of("src/test/resources/testdata/6-body.json"))` ->
+    do: Use resource `testdata/6-body.json` with the doc notes method, for example
     `getClass().getClassLoader().getResourceAsStream("testdata/6-body.json")`.
-- **MR-53 · Время - с допуском из ТК, не строкой до минуты.** ТК пишет «время создания (±1
-  минута)» -> проверка: значение попадает в диапазон `время запроса ± допуск`. Нет допуска в
-  ТК - допуск 1 минута. Matcher диапазона - из конспекта (вопрос `pvatf-docs` «каким matcher
+- **MR-53 · Use the time tolerance from the test case (TC), not a minute string.**
+  If the test case (TC) says «время создания (±1
+  минута)», check that the value is in `время запроса ± допуск`.
+  If the test case (TC) has no tolerance, use 1 minute.
+  Get the range matcher from doc notes (question to `pvatf-docs`: «каким matcher
   проверить, что дата-время в диапазоне»).
-  - нельзя: `haveCellValueContains("DATE_CR", callTime.format(ofPattern("yyyy-MM-dd HH:mm")))` -
-    запрос в 12:00:59, запись в 12:01:00 -> тест падает -> нужно: проверка диапазона
-    `callTime.minusMinutes(1)` ... `callTime.plusMinutes(1)` matcher-ом фрейма.
+  - do not: `haveCellValueContains("DATE_CR", callTime.format(ofPattern("yyyy-MM-dd HH:mm")))` -
+    request at 12:00:59, record at 12:01:00 -> test fails -> do: Check the range
+    `callTime.minusMinutes(1)` ... `callTime.plusMinutes(1)` with a framework matcher.
 
-## Как писать код (жёстко, без исключений по вкусу)
+## How to write code (strict rules, no exceptions by preference)
 
-- **MR-33 · `var` запрещён. Только явные типы.** Нигде: ни в локальных переменных, ни в
-  `for`, ни в `try`, ни в лямбдах. Пиши тип полностью:
+- **MR-33 · Do not use `var`. Use explicit types only.** Do not use it in local variables,
+  `for`, `try` or lambdas. Write the full type:
   ```java
   // нельзя
   var entity = new EridProductExecEntity();
@@ -441,8 +434,8 @@ Conflict priority: framework documentation > project code style (checkstyle, map
   EridProductExecEntity entity = ...;
   for (Map.Entry<String, String> entry : headers.entrySet()) { ... }
   ```
-  Тип не знаешь - посмотри сигнатуру метода справа или в документации, а не ставь `var`.
-  В файле юнита уже есть `var` - замени на явный тип.
+  If you do not know the type, check the method signature on the right or in the documentation.
+  Do not use `var`. If a migration unit file already has `var`, replace it with an explicit type.
 - **MR-34 · Объект с несколькими полями создаётся билдером, а не пачкой сеттеров.** Нельзя:
   `new Foo()` и следом 4 и более вызовов `foo.setXxx(...)`.
   ```java
