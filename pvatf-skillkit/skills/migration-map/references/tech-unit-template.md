@@ -1,13 +1,12 @@
-# Шаблон карточки юнита технологии (тип `tech`)
+# Technology migration unit card template (type `tech`)
 
-Путь: `.gigacode/data/migration/units/M-<nnn>.md`. Один юнит `tech` - вся миграция ОДНОЙ
-технологии: от разбора до ревью. Работа внутри разбита на подшаги `S-<nn>`. Исполнитель
-делает их по порядку, все подряд в одном чате (контекст по ходу сжимается сам). Если
-чат всё же оборвался - юнит остаётся `in-progress`, следующий чат открывает карточку и
-берёт первый несделанный подшаг.
+Path: `.gigacode/data/migration/units/M-<nnn>.md`. One `tech` migration unit covers the complete migration of ONE technology, from analysis to review.
+The work has substeps `S-<nn>`. The executor does all substeps in order in one chat.
+The context compresses automatically during the work. If the chat ends, the migration unit stays `in-progress`.
+The next chat opens the card and takes the first unfinished substep.
 
-Карточку читает исполнитель в ДРУГОМ чате. Он не видел твой анализ. Пиши так, чтобы по
-карточке можно было работать, ничего не додумывая.
+The executor reads the card in a DIFFERENT chat. The executor has not seen your analysis.
+Write the card so the executor can work without assumptions.
 
 ```markdown
 ---
@@ -145,91 +144,77 @@ covers: [<G-n>, <L-n>, ...]
 -
 ```
 
-## Какие подшаги и в каком порядке
+## Substep types and order
 
-Порядок видов фиксирован. Вид задаёт границы подшага - те же, что описаны в SKILL.md
-исполнителя для `env`-, `core`-, `usage`-, `cleanup`-, `review`-юнита.
+The order of types is fixed. Each type sets the substep limits.
+These limits are the same as in the executor's SKILL.md for `env`, `core`, `usage`, `cleanup`, and `review` migration units.
 
-| № | Вид | Что делает | Сколько подшагов | Лимит одного подшага |
+| № | Type | Action | Number of substeps | Limit for one substep |
 |---|-----|------------|------------------|----------------------|
-| 1 | `разбор` | перепроверяет список потребителей по текущему коду, код не меняет | один, всегда `S-01` | - |
-| 2 | `env` | конфигурация технологии, перенос значений в файлы настроек фрейма | 1-2 | 6 файлов |
-| 3 | `core` | создаёт классы шагов технологии (режим `new`) или меняет внутренности ядра (`in-place`) | по одному на класс шагов или на группу действий | 6 файлов, 1000 строк |
-| 4 | `usage` | переводит потребителей на классы шагов, их проверки - на matchers | сколько нужно: каждый потребитель ровно в одном подшаге; снизу вверх по уровням, тесты последними | 3 файла, 600 строк |
-| 5 | `cleanup` | удаляет legacy технологии: код -> сборка -> конфиги | «код» - по 1 на каждые 15 удаляемых файлов, «сборка» - 1, «конфиги» - 1 или вместе со «сборкой» (`stage-5.md`, таблица подшагов `cleanup`) | 15 удаляемых файлов |
-| 6 | `review` | ревью кода технологии сабагентами, исправление простых находок | один на каждые 15 файлов | 15 файлов |
+| 1 | `разбор` | Check the consumer list against the current code again; do not change code | One, always `S-01` | - |
+| 2 | `env` | Configure the technology; move values to the framework configuration files | 1-2 | 6 files |
+| 3 | `core` | Create technology step classes (mode `new`) or change core internals (`in-place`) | One per step class or action group | 6 files, 1000 lines |
+| 4 | `usage` | Move consumers to step classes and their checks to matchers | As many as needed: each consumer in exactly one substep; bottom-up by level, tests last | 3 files, 600 lines |
+| 5 | `cleanup` | Remove technology legacy: code -> build -> configs | «код» - 1 per 15 deleted files, «сборка» - 1, «конфиги» - 1 or with «сборкой» (`stage-5.md`, `cleanup` substep table) | 15 deleted files |
+| 6 | `review` | Agents review technology code and fix simple findings | One per 15 files | 15 files |
 
-После `review` исполнитель сам дописывает подшаги вида `fix` или `usage` на находки ревью
-и на несошедшиеся чекпоинты юнита. Ты их не планируешь.
+After `review`, the executor adds `fix` or `usage` substeps for review findings and failed migration unit checkpoints.
+Do not plan these substeps.
 
-Технология `common`: подшаги `env` (конфигурация фрейма, `simplelogger.properties`) и `core`
-(базовый тест-класс); подшагов `usage`, `cleanup` и `review` обычно нет - её классы входят в
-`review` первой технологии после неё. Чекпоинты, которых у неё нет, из таблицы убери.
+For technology `common`, use `env` substeps for framework configuration and `simplelogger.properties`, and `core` substeps for the base test class.
+There are usually no `usage`, `cleanup`, or `review` substeps: the next technology's `review` includes these classes.
+Remove checkpoints that do not apply from the table.
 
-## Как писать подшаг (жёстко)
+## How to write a substep (strict)
 
-Подшаг должен читаться без карты и без этого чата. Проверь каждый:
+The substep must be clear without the migration map or this chat. Check each substep:
 
-1. **Название - что станет, с именами.** Не «мигрировать тесты заказов», а «`OrderTests`,
-   `OrderCancelTests`: запросы через `OrderSteps`, проверки на matchers».
-2. **«Что сделать» - пронумерованные действия, в каждом есть имя.** Имя файла, класса,
-   метода, записи конспекта. «Заменить в `OrderTests` вызовы `RestHelper.post(...)` на
-   `OrderSteps.createOrder(...)` - по `G-4`, `D-rest-3`». Запрещены слова без содержания:
-   «мигрировать», «адаптировать», «привести в порядок», «при необходимости», «и так далее»,
-   «соответствующие», «доработать».
-3. **«Итоговый результат» - факт, который можно проверить глазами или командой.** «В
-   `OrderTests` нет импортов `io.restassured`; все запросы идут через `OrderSteps`; проверки
-   - `.should(...)`». Не «тесты переведены на фрейм».
-4. **«Чекпоинт» - одна команда и ожидаемый вывод.** Обычно grep, который должен стать
-   пустым, или счётчик, который должен быть больше нуля. Чекпоинт проверяет именно
-   «Итоговый результат» этого подшага.
-5. **Подшаг `core`: названы методы.** «Создать `OrderSteps` с методами `createOrder`,
-   `getOrder`, `cancelOrder`; каждый возвращает валидируемый объект». Список методов -
-   действия из колонки «Какие действия делает» таблицы потребителей. Метода, который никому
-   из потребителей не нужен, в списке нет.
-6. **Подшаг `usage`: шаг подключения явный.** «Заменить в `<файл>` обращения `<какие>` на
-   вызовы `<КлассШагов>.<метод>`; свой код запроса из файла убрать; проверки `<какие>`
-   заменить на matchers по `D-<tech>-<n>`». Чекпоинт - grep старых и прямых обращений в
-   файлах подшага пуст.
-7. **Каждый потребитель из таблицы «Разбор технологии» стоит ровно в одном подшаге
-   `usage`,** и в колонке «Подшаг» записан его номер.
-8. **Каждый созданный класс подключается в этой же карточке:** после подшага `core`, который
-   создаёт класс, есть хотя бы один подшаг `usage`, который переводит на него файлы. Некому
-   подключать - класс не создаётся.
-9. **Чекпоинты юнита - с точными командами,** составленными по командам поиска из «Разбор
-   технологии» и по строкам `L` юнита. Исполнитель команды не придумывает.
-10. Код-решение «по памяти» в карточку не пиши. Имена PVATF - только из конспекта.
-11. **«Итоговый результат» - по каждому файлу подшага отдельной строкой**, с именем
-    класса и тем, что в нём стало:
-    - `OrderSteps.java`: запросы через `RestSteps.post(...)`, каждый метод возвращает
-      валидируемый объект;
-    - `OrderTests.java`: проверки ответа - только `.should(...)` / `.shouldSoft(...)`
-      matchers фрейма; `assertEquals`, `JsonNode`, свои обёртки над matcher - нет;
-    - `OrderDto.java`: удалён.
-    Не пиши код правила вместо факта («V19 устранено», «по MR-41»): исполнитель не
-    проверит то, чего не видит.
-12. **У подшагов `usage` и `fix` есть «Критерии по файлам»** - строка на каждый файл с
-    действием `изменить`. «Было» - числа из разбора технологии
-    (`inventory/analysis-<tech>.md`), а не на глаз: исполнитель видит объём и не может
-    отчитаться «перевёл», переведя 3 проверки из 12. «Должно стать» - с именами классов
-    шагов и записью конспекта на КАЖДЫЙ вид проверок файла. «Проверка» - команда и
-    ожидаемый вывод.
-13. **У подшагов `usage` и `fix` в «Чекпоинте» всегда есть команда `MR-48`** по файлам
-    подшага (свои matchers, списки matchers, `JsonNode`, ассерты) с ожидаемым выводом
-    «пусто».
-14. **Подшаг `env`: каждый ключ - со значением.** «Что сделать»: «создать / дополнить
-    `<файл фрейма>` ключами из таблицы «Данные подключения»; сертификаты `<файлы>`
-    подключить так, как велит `D-<tech>-<n>`». «Итоговый результат» - список
-    `ключ = значение` по каждому файлу фрейма. Чекпоинт - grep пустых значений и заглушек
-    в файлах фрейма пуст: `grep -nE "=\s*$|TODO|changeme|<[^>]+>" <файлы фрейма>`.
-15. **Лимит подшага - жёсткий.** Не помещается - дели на два подшага. Пометки
-    «превышение лимита сознательно» не бывает. Одно исключение: подшаг `usage` из одного
-    файла длиннее 600 строк (`stage-5.md`, «Размер (жёстко)»).
-16. **«Правила подшага» - номера правил кода, которые исполнитель прочитает перед
-    правками.** Он читает ТОЛЬКО их (не все правила), и по ним же подшаг проверяет
-    сабагент «проверяющий». Бери строку по виду подшага из таблицы ниже, добавки - по
-    условиям под таблицей. У подшагов `разбор` и `review` поле - `-`.
+1. **Name - the result, with names.** Do not: migrate order tests -> do: `OrderTests`,
+   `OrderCancelTests`: requests through `OrderSteps`, checks with matchers.
+2. **«Что сделать» - numbered actions, each with a name.** Use a file, class, method, or doc notes entry name.
+   Example: Replace `RestHelper.post(...)` calls in `OrderTests` with `OrderSteps.createOrder(...)` per `G-4`, `D-rest-3`.
+   Do not use empty words: migrate, adapt, put in order, if necessary, and so on, applicable, or refine.
+3. **«Итоговый результат» - a fact that a person or command can check.**
+   Do not: tests moved to the framework -> do: `OrderTests` has no `io.restassured` imports;
+   all requests go through `OrderSteps`; checks use `.should(...)`.
+4. **«Чекпоинт» - one command and its expected output.** This is usually grep with empty output, or a counter above zero.
+   The checkpoint checks the substep's «Итоговый результат».
+5. **`core` substep: name the methods.** Create `OrderSteps` with methods `createOrder`, `getOrder`, `cancelOrder`;
+   each returns a validatable object. The method list contains the actions in the consumer table column «Какие действия делает».
+   Do not list methods that no consumer needs.
+6. **`usage` substep: make the connection step explicit.** Replace calls `<какие>` in `<файл>` with `<КлассШагов>.<метод>` calls.
+   Remove the file's own request code. Replace checks `<какие>` with matchers per `D-<tech>-<n>`.
+   The checkpoint grep for old and direct calls in substep files has empty output.
+7. **Each consumer in «Разбор технологии» is in exactly one `usage` substep.**
+   Write its substep number in the «Подшаг» column.
+8. **Connect each created class in the same card.** After the `core` substep that creates the class, include at least one `usage` substep that moves files to it.
+   If no files can use the class, do not create it.
+9. **Give exact commands for migration unit checkpoints.** Use the search commands from «Разбор технологии» and the migration unit's `L` lines.
+   The executor does not invent commands.
+10. Do not write a code solution from memory in the card. Use PVATF names only from the doc notes.
+11. **Write «Итоговый результат» on a separate line for each substep file.** Give the class name and the result:
+    - `OrderSteps.java`: requests through `RestSteps.post(...)`; each method returns a validatable object;
+    - `OrderTests.java`: response checks use only framework matchers `.should(...)` / `.shouldSoft(...)`;
+      no `assertEquals`, `JsonNode`, or custom matcher wrappers;
+    - `OrderDto.java`: deleted.
+    Do not write a rule code instead of a fact («V19 устранено», «по MR-41»).
+    The executor cannot check what is not visible.
+12. **`usage` and `fix` substeps have «Критерии по файлам».** Add a row for each file with action `изменить`.
+    Use numbers from the technology analysis (`inventory/analysis-<tech>.md`) for «Было», not estimates.
+    The executor sees the scope and cannot report completion after moving 3 of 12 checks.
+    For «Должно стать», name step classes and a doc notes entry for EACH type of check in the file.
+    For «Проверка», give a command and its expected output.
+13. **For `usage` and `fix`, «Чекпоинте» always includes the `MR-48` command** for the substep files.
+    This checks custom matchers, matcher lists, `JsonNode`, and assertions. The expected output is «пусто».
+14. **`env` substep: give each key a value.** In «Что сделать», create or extend `<файл фрейма>` with keys from «Данные подключения».
+    Connect certificates `<файлы>` as `D-<tech>-<n>` specifies. In «Итоговый результат», list `ключ = значение` for each framework file.
+    The checkpoint grep for empty values and placeholders in framework files has empty output: `grep -nE "=\s*$|TODO|changeme|<[^>]+>" <файлы фрейма>`.
+15. **The substep limit is strict.** If the work exceeds the limit, divide it into two substeps.
+    Do not mark a limit violation as deliberate. One exception: a `usage` substep with one file longer than 600 lines (`stage-5.md`, «Размер (жёстко)»).
+16. **«Правила подшага» lists code rule numbers that the executor reads before edits.**
+    The executor reads ONLY these rules, and the «проверяющий» agent checks the substep against them.
+    Select the row for the substep type from the table below. Select additions per the conditions below the table.
+    For `разбор` and `review`, use `-` in the field.
 
-    Таблица и добавки - в `references/substep-rules.md` (одна на весь набор). Состав поля
-    проверяет `scripts/card.py` по этой же таблице: не хватает обязательного номера или
-    есть лишний - находка.
+    The table and additions are in `references/substep-rules.md`, one for the entire kit.
+    `scripts/card.py` checks the field against this table. A missing required number or an extra number is a finding.

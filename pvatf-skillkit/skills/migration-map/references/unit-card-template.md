@@ -1,17 +1,15 @@
-# Шаблон карточки юнита (пиши строго по нему)
+# Migration unit card template (follow it strictly)
 
-Путь: `.gigacode/data/migration/units/M-<nnn>.md` (номер трёхзначный: `M-001`, `M-002`...).
+Path: `.gigacode/data/migration/units/M-<nnn>.md` (three-digit number: `M-001`, `M-002`...).
 
-**Этот шаблон - для маленьких юнитов:** `env` фазы 1, `arch`, `cleanup` фазы 4, `markup`
-фазы 5, `fix`, `review` после проверки. Юнит технологии (тип `tech`, фаза 2) пишется по другому шаблону -
-`references/tech-unit-template.md`.
+**This template is for small migration units:** `env` in phase 1, `arch`, `cleanup` in phase 4, `markup` in phase 5, `fix`, and `review` after the review.
+Write a technology migration unit (type `tech`, phase 2) with the other template: `references/tech-unit-template.md`.
 
-Карточку читает исполнитель в ДРУГОМ чате. Он не видел твой анализ и не будет заново изучать
-проект. Пиши так, чтобы по карточке можно было работать, ничего не додумывая: точные пути
-файлов, точные имена из документации, точные ссылки `D-<tech>-<n>`.
+The executor reads the card in a DIFFERENT chat. The executor has not seen your analysis and will not examine the project again.
+Write the card so the executor can work without assumptions. Give exact file paths, names from documentation, and references `D-<tech>-<n>`.
 
-Разделы до «Журнал выполнения» заполняет `migration-map`. «Журнал выполнения» и «Блокер»
-заполняет `migration-step` - при создании карточки оставь их как в шаблоне.
+`migration-map` fills the sections before «Журнал выполнения». `migration-step` fills «Журнал выполнения» and «Блокер».
+When you create the card, leave these sections as in the template.
 
 ```markdown
 ---
@@ -124,38 +122,29 @@ covers: [<G-n>, <A-n>, <L-n>, ...]
 -
 ```
 
-## Правила заполнения
+## Rules to fill the card
 
-- **Список файлов - исчерпывающий.** Исполнителю запрещено менять файлы вне списка. Если не
-  уверен, что файл нужен, - лучше включи. Больше лимита своего типа (`usage` - 3 файла /
-  600 строк; `env`, `core`, `arch` - 6 файлов / 1000 строк) - дели юнит.
-- **Шаги - про «что», с основанием.** Не «мигрировать класс», а «заменить наследование от
-  `<СтарыйБазовыйКласс>` на <механизм из документации> - по `G-3`».
-- **Критерии готовности - факты про конкретные файлы, с командой.** «`ReportSteps.java`:
-  проверки ответа только через `.should(...)` - `grep -nE "assert(Equals|True|All)\(|JsonNode" <файл>`
-  пусто». Нельзя: критерий одним кодом правила («V19 устранено»), «по возможности»,
-  «где получится». В юнитах `usage`, `fix`, `arch` всегда есть критерий с командой `MR-48`
-  из `code-rules.md` по файлам юнита.
-- **Лимит юнита - жёсткий.** Не помещается - два юнита. Пометок «превышение лимита
-  сознательно» не бывает.
-- **Grep-шаблон в критериях - точный**, тот же, по которому ты на инвентаризации нашёл эти
-  файлы (например, `import <старый.пакет>`).
-- **`core`-юнит, режим `new`: напиши в шагах прямо:** «создать <что> по `T-<tech>`; старые
-  классы <перечисли> не править и не копировать». В таблице файлов - только новые файлы
-  (действие `создать`) и файлы, куда переезжают данные.
-- **`core`-юнит, режим `in-place`: напиши в шагах прямо:** «публичные методы (имена,
-  параметры, возвращаемые типы) не менять, тесты и вызывающий код не трогать» - и перечисли
-  эти публичные методы. Исключение - юнит с пометкой «сигнатура меняется, вызывающие файлы
-  включены».
-- **Тест-класс - только сценарий.** В шагах карточки для файла с `@Test` не бывает «добавить
-  приватный метод в тест». Нужное тесту действие - это метод класса шагов: либо он уже
-  есть, либо класс шагов включён в файлы юнита с шагом «добавить метод».
-- **`usage`-юнит: шаги пиши от целевой картины, а не от старого кода.** Не «заменить вызов
-  `RestHelper.get()` на аналог», а «тест вызывает <механизм фрейма> напрямую и проверяет
-  ответ через <matcher> - по `T-rest`, `D-rest-<n>`; ссылки на `RestHelper` убрать».
-- **Показательный тест - с точной командой.** Исполнитель не должен подбирать тест и
-  команду сам. Команду составь по раннеру из паспорта карты (точечный запуск одного метода).
-- **Legacy - конкретными путями.** Не «удалить старые утилиты», а список классов, пакетов,
-  координат зависимостей и файлов конфигов.
-- **Не пиши в карточку код-решение «по памяти».** Имена PVATF - только те, что ты видел в
-  документации и записал в матрицу `G`.
+- **The file list is complete.** The executor must not change files outside the list.
+  If you are not sure that a file is needed, include it.
+  If the work exceeds the type limit, divide the migration unit: `usage` - 3 files / 600 lines; `env`, `core`, `arch` - 6 files / 1000 lines.
+- **Steps state «что» and the basis.** Do not: migrate the class -> do: replace inheritance from
+  `<СтарыйБазовыйКласс>` with <mechanism from documentation> - per `G-3`.
+- **Completion criteria are facts about specific files, with a command.** For example: `ReportSteps.java`:
+  response checks use only `.should(...)` - `grep -nE "assert(Equals|True|All)\(|JsonNode" <файл>` has empty output.
+  Do not use a rule code alone as a criterion («V19 устранено»), or phrases such as "where possible".
+  `usage`, `fix`, and `arch` migration units always have a criterion with the `MR-48` command from `code-rules.md` for the unit files.
+- **The migration unit limit is strict.** If the work exceeds the limit, use two migration units.
+  Do not mark a limit violation as deliberate.
+- **The grep pattern in the criteria is exact.** Use the pattern that found these files in the inventory, for example `import <старый.пакет>`.
+- **For a `core` migration unit in `new` mode, write the steps explicitly:** create <what> per `T-<tech>`; do not edit or copy old classes <list>.
+  List only new files (action `создать`) and files that receive data in the file table.
+- **For a `core` migration unit in `in-place` mode, write the steps explicitly:** do not change public methods (names, parameters, return types), tests, or caller code.
+  List these public methods. The exception is a migration unit marked "signature changes, caller files included".
+- **A test class contains only the scenario.** For a file with `@Test`, the card steps do not include an instruction to add a private method to the test.
+  An action that the test needs is a step class method. The method exists, or the unit includes the step class and a step to add the method.
+- **For a `usage` migration unit, write steps from the target state.** Do not: replace the `RestHelper.get()` call with an equivalent ->
+  do: the test calls <framework mechanism> directly and checks the response with <matcher> per `T-rest`, `D-rest-<n>`; remove references to `RestHelper`.
+- **Give an exact command for the representative test.** The executor must not select the test and command.
+  Make the command for the runner in the migration map passport; run one method.
+- **Give exact paths for legacy.** Do not: delete old utilities -> do: list classes, packages, dependency coordinates, and config files.
+- **Do not write a code solution from memory in the card.** Use only PVATF names that you saw in the documentation and recorded in matrix `G`.

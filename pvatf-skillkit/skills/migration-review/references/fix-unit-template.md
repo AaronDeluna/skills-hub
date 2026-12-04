@@ -1,11 +1,11 @@
-# Шаблон карточки юнита исправления (fix)
+# Fix migration unit card template (fix)
 
-Путь: `.gigacode/data/migration/units/M-<nnn>.md`. Карточку читает исполнитель
-(`migration-step`) в другом чате - он не видел проверку. Пиши так, чтобы по карточке можно
-было работать, ничего не додумывая: точные пути, номера строк, что именно исправить.
+Path: `.gigacode/data/migration/units/M-<nnn>.md`. The executor (`migration-step`) reads the card in another chat.
+The executor has not seen the review. Write the card so the executor can work without assumptions.
+Give exact paths, line numbers, and what to fix.
 
-Юниты типа `arch` и `review`, которые заводит проверка, пишутся по общему шаблону карточки
-из `migration-map` (`.gigacode/skills/migration-map/references/unit-card-template.md`), в шагах - находки из отчёта.
+Write `arch` and `review` migration units that the review creates with the general card template from `migration-map`
+(`.gigacode/skills/migration-map/references/unit-card-template.md`). Put the report findings in the steps.
 
 ```markdown
 ---
@@ -96,25 +96,22 @@ covers: [review-round-<n>]
 -
 ```
 
-## Правила заполнения
+## Rules to fill the card
 
-- **Размер:** до 10 файлов и до 30 находок на юнит. Больше - дели по пакету.
-- **Соответствие правил:** рядом с кодом `V`/`P` пиши правило `MR` (таблица соответствия -
-  в `references/review-subagent.md`), чтобы исполнитель знал, где читать, как исправлять.
-- **Находки про ассерты и DTO ответа (`V4`, `V19`):** в «Как исправить» пиши «заменить на
-  проверку через `.should()`; matcher взять из конспекта `D-<tech>-<n>`» и укажи запись
-  конспекта про matchers этой технологии. Записи нет - так и напиши: «matcher спросить у
-  сабагента документации».
-- **Показательный тест - быстрый**, одним методом; правила выбора те же, что в
-  `migration-map` (нет ожиданий, UI и контейнеров; из отчётов прошлых прогонов - быстрее
-  60 секунд).
+- **Size:** Up to 10 files and up to 30 findings per migration unit. If there are more, divide by package.
+- **Rule correspondence:** Write the `MR` rule next to the `V`/`P` code.
+  Use the correspondence table in `references/review-subagent.md`. The executor can then find how to fix it.
+- **Findings about assertions and response DTOs (`V4`, `V19`):** In «Как исправить», write: replace with a `.should()` check;
+  take the matcher from doc notes `D-<tech>-<n>`. Give the doc notes entry for this technology's matchers.
+  If there is no entry, write: ask the documentation agent for the matcher.
+- **The representative test is fast** and uses one method. Use the same selection rules as in `migration-map`.
+  It has no waits, UI, or containers. Past run reports show a time below 60 seconds.
 
-## Минимальная карта (только для режима «без карты»)
+## Minimal migration map (only for the "без карты" mode)
 
-Если проверка запущена без карты и нашла проблемы, создай
-`.gigacode/data/migration/MIGRATION-MAP.md` ровно в таком виде - этого достаточно, чтобы
-`orchestrator` и `migration-step` выполнили юниты исправления. Заголовки и номера разделов
-не меняй.
+If the review runs without a migration map and finds problems, create `.gigacode/data/migration/MIGRATION-MAP.md` in exactly this form.
+This is sufficient for `orchestrator` and `migration-step` to execute the fix migration units.
+Do not change the headings or section numbers.
 
 ```markdown
 ---
