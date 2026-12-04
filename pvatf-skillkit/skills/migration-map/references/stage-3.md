@@ -1,93 +1,89 @@
-# Этап 3 - Матрица «как сейчас -> как в PVATF» (раздел 2 карты)
+# Stage 3 - Matrix «как сейчас -> как в PVATF» (map section 2)
 
-Часть скилла `migration-map`. Общие правила - `references/core-rules.md`, правила карты и порядок этапов - `SKILL.md`.
+This is part of the `migration-map` skill. See `references/core-rules.md` for general rules.
+See `SKILL.md` for map rules and the order of stages.
 
-Это сердце карты. Для каждого шаблона использования, найденного в инвентаризации (старый
-фрейм, самописные обёртки, способ писать тесты/шаги/страницы/API-вызовы/конфиги/отчёты):
+This is the core of the map. Use each usage pattern from the inventory: the old framework, custom wrappers,
+and methods to write tests, steps, pages, API calls, configurations, and reports.
 
-1. Иди по списку технологий из паспорта, по ОДНОЙ технологии за раз. На каждую технологию
-   два запуска сабагента документации (`references/subagents.md`, раздел 1), по очереди.
-   В промпт Запуска А впиши «Якорь технологии» из `references/frame-topics.md`: сабагент
-   начнёт с запроса по имени сервиса (`RestService`, `DatabaseService`, `KafkaService` ...) и
-   вернёт словарь ключевых слов документации; `notes.py merge` запишет его второй строкой
-   конспекта («Ключевые слова: ...»). Вопросы Запуска Б формулируй уже ЭТИМИ словами (имена
-   классов и методов из этой строки) и передай словарь в промпт. Запуски:
-   - **Запуск А - как устроен модуль.** Вопросы РОВНО эти (подставь технологию):
-     1. Какой модуль фрейма отвечает за <технология> и что он умеет?
-     2. Какие зависимости и плагины нужно подключить для <технология>?
-     3. Как настроить и сконфигурировать <технология>: файлы конфигурации, параметры,
-        подключение к стенду?
-     4. Как выполнить основные действия с <технология> (<действия, которые делает проект:
-        напр. отправить запрос и разобрать ответ>): классы, методы, пример?
-     5. Как выглядит тест или шаг с <технология> на фрейме - пример?
-   - **Запуск Б - чем заменить то, что есть в проекте.** По одному вопросу на каждый шаблон
-     использования этой технологии из инвентаризации. Вопрос - про ДЕЙСТВИЕ, а не про имя
-     старого класса: «как <что делает старый код>». Больше 5 вопросов - несколько запусков.
-   После каждого запуска СРАЗУ `notes.py merge <tech> migration/doc-notes "этап 3"` (порядок -
-   `references/subagents.md`, раздел 1): записи `D-<tech>-<n>` попадут в
-   `.gigacode/data/migration/doc-notes/<технология>.md`. Сам конспект не правишь. Статус `найден
-   частично` или `НЕТ В ДОКЕ` - действуй по правилам «Сначала конспект, потом сабагент»
-   (переспроси иначе).
-   - **Первые вопросы Запуска Б - всегда про проверки.** Прочитай `references/matchers.md`
-     и задай вопросы по нему: (1) «Какой объект возвращает <операция технологии> и как у
-     него вызвать проверку через .should()?»; (2) по одному вопросу на каждый ВИД проверки,
-     который реально есть в проекте по этой технологии (код ответа, поле JSON, количество
-     строк, значение ячейки, сообщение в топике...), с названием класса matchers из
-     таблицы ключевых слов. Ответы нужны, чтобы заменить старые ассерты и DTO ответа
-     (правило карты 5).
-   - **Документация молчит про технологию целиком** (на вопрос 1 Запуска А окончательное
-     `НЕТ В ДОКЕ` - 8 формулировок, см. `references/subagents.md`) -> это `keep` (правило карты 4):
-     в таблице «Технологии проекта» поставь решение `keep` и причину, в строку «Остаётся как
-     есть» раздела 2 допиши технологию. Запуск Б не делай, строк `G` и `L` по ней не пиши,
-     вопрос человеку НЕ заводи. Запусти `map.py tech-done <метка>`
-     (он допишет метку в раздел 0 карты) и переходи к следующей технологии.
-   - **Документация молчит про ЧАСТЬ технологии** (про `db` есть, а про Oracle нет) -> эту
-     часть выдели отдельной строкой в таблице «Технологии проекта» (метка `db-oracle`,
-     решение `keep`), остальное мигрируется.
-2. Запиши строку `G-<n>` в раздел 2 карты: технология (метка из паспорта, одна и та же для
-   всего, что относится к одной технологии) -> что сейчас -> где и сколько (модули, число файлов) -> чем заменить в
-   PVATF (**точные** имена из документации) -> док-основание `D-<tech>-<n>` -> пример
-   файла-образца в проекте.
-3. Документация не отвечает, чем заменить, или описывает процесс не до конца (непонятно,
-   как вызвать или донастроить) -> СНАЧАЛА таблица «Документация молчит» (ниже, после
-   таблицы про DTO): подходит строка - решение из неё, вопроса нет. Не подходит -> иди по
-   лестнице источников из `references/sources-ladder.md`,
-   раздел 4: исходники фрейма, затем проект-пример (пути - в паспорте), затем вопрос
-   человеку с вариантами в раздел 6 карты. Пока ответа нет - в колонке замены `НЕТ В ДОКЕ`.
-   Не подбирай замену сам.
-4. То, что уже сделано на PVATF по документации, пометь `уже PVATF` - это мигрировать не надо.
-5. **Legacy под удаление.** Для каждой технологии выпиши в таблицу «Legacy под удаление»
-   (раздел 2 карты) строки `L-<n>`: всё старое, что после перевода этой технологии на PVATF
-   должно исчезнуть из проекта ЦЕЛИКОМ - самописные классы, обёртки (в том числе обвязки
-   вокруг RestAssured, JDBC, Kafka-клиента), базовые классы, утилиты, хелперы, свои классы
-   ассертов и assertions, свои сравниватели и парсеры JSON, свои фильтры, перехватчики и
-   утилиты для логирования запросов и ответов (фрейм логирует обращения сам, `MR-43`),
-   всё старое логирование проекта (см. ниже), свой код чтения настроек и сами старые
-   файлы настроек подключений (см. ниже),
-   старые пакеты, старые зависимости и плагины в сборке, старые конфиги и ресурсы. По технологиям с решением
-   `keep` строк `L` не бывает.
-   **Настройки подключений - читает фрейм.** У фрейма свои файлы настроек, он сам их
-   читает и настраивает сервисы (`MR-47`). Поэтому по каждой технологии: (а) в
-   `CONNECTIONS.md`, в разделе технологии, заполни таблицу «Перенос в фрейм»: какие файлы
-   и ключи нужны фрейму (из ответа на вопрос 3 Запуска А) и какое значение каждому ключу
-   берётся из таблицы «Сейчас в проекте».
-   Значения переносятся в properties фрейма как данные - туда, куда и как велит конспект.
-   Как проект подставлял их раньше (профили, `-D`, фильтрация, выбор файла в коде), не
-   повторяй: это нужно было только, чтобы найти значения. Несколько стендов -> во фрейме это
-   разные ключи в его properties (ключ со стендом, по конспекту): значения каждого стенда -
-   своими ключами, выбор стенда - так, как описано в документации.
-   Ключу фрейма нет значения в таблице:
-   1) повтори поиск шага 1а (пункты 4-6) словами этого ключа и посмотри историю:
+1. Follow the technology list in the passport. Process ONE technology at a time.
+   For each technology, run the documentation agent twice, in sequence (`references/subagents.md`, section 1).
+   Put «Якорь технологии» from `references/frame-topics.md` in the Run A prompt.
+   The agent starts with a query for the service name (`RestService`, `DatabaseService`, `KafkaService` ...).
+   It returns a dictionary of documentation keywords. `notes.py merge` writes it as the second line of the doc notes («Ключевые слова: ...»).
+   Use THESE words for Run B questions: the class and method names from this line.
+   Put the dictionary in the prompt. The runs are:
+   - **Run A - how the module works.** Use EXACTLY these questions. Substitute the technology:
+     1. Which framework module handles <технология>, and what can it do?
+     2. Which dependencies and plugins does <технология> need?
+     3. How do you set up and configure <технология>: configuration files, parameters, and connection to the test stand?
+     4. How do you perform the main actions with <технология> (<действия, которые делает проект:
+        напр. отправить запрос и разобрать ответ>): classes, methods, and an example?
+     5. What does a test or step with <технология> on the framework look like? Give an example.
+   - **Run B - replacements for what the project has.** Ask one question for each usage pattern of this technology in the inventory.
+     Ask about the ACTION, not the old class name: «как <что делает старый код>».
+     If there are more than 5 questions, use multiple runs.
+   Immediately after each run, run `notes.py merge <tech> migration/doc-notes "этап 3"`.
+   See `references/subagents.md`, section 1, for the order.
+   The script writes entries `D-<tech>-<n>` to `.gigacode/data/migration/doc-notes/<технология>.md`.
+   Do not edit the doc notes. If the status is `найден
+   частично` or `НЕТ В ДОКЕ`, follow «Сначала конспект, потом сабагент». Ask again with different words.
+   - **The first Run B questions are always about checks.** Read `references/matchers.md`.
+     Ask questions according to it: (1) «Какой объект возвращает <операция технологии> и как у
+     него вызвать проверку через .should()?».
+     (2) Ask one question for each TYPE of check the project uses for this technology.
+     Examples are response code, JSON field, row count, cell value, and topic message.
+     Include the matcher class name from the keyword table. The answers replace old assertions and response DTOs (map rule 5).
+   - **The documentation is silent about the whole technology.** If Run A question 1 ends with `НЕТ В ДОКЕ`, use `keep` (map rule 4).
+     Use 8 phrasings; see `references/subagents.md`. In «Технологии проекта», write `keep` and the reason.
+     Add the technology to «Остаётся как есть» in section 2. Do not do Run B.
+     Do not write `G` or `L` rows for it. Do not create a question for the user.
+     Run `map.py tech-done <метка>`. The script adds the label to map section 0.
+     Continue with the next technology.
+   - **The documentation is silent about PART of the technology.** For example, it covers `db`, but not Oracle.
+     Add a separate row for this part in «Технологии проекта» (label `db-oracle`, decision `keep`).
+     Migrate the rest.
+2. Write a `G-<n>` row in map section 2: technology -> current state -> location and quantity -> replacement in PVATF -> documentation basis -> example project file.
+   Use the passport label for the technology. Use the same label for all items of one technology.
+   Give modules and file count for location and quantity. Use the **exact** names from the documentation for the replacement.
+   Use `D-<tech>-<n>` for the documentation basis.
+3. If the documentation does not identify a replacement or fully describe the process, first check «Документация молчит» below the DTO table.
+   This includes unclear calls or additional configuration. If a row applies, use its decision. Do not create a question.
+   If no row applies, follow the sources ladder in `references/sources-ladder.md`, section 4.
+   Check framework sources, then the example project; the passport has their paths.
+   Then put a question with options for the user in map section 6.
+   Until there is an answer, put `НЕТ В ДОКЕ` in the replacement column. Do not select a replacement yourself.
+4. Mark items already implemented on PVATF according to the documentation as `уже PVATF`. Do not migrate them.
+5. **Legacy под удаление.** For each technology, write `L-<n>` rows in «Legacy под удаление» in map section 2.
+   Include all old items that must disappear COMPLETELY after migration of the technology to PVATF:
+   custom classes and wrappers, including wrappers for RestAssured, JDBC, and the Kafka client;
+   base classes, utilities, helpers, custom assertion classes and assertions, comparators, and JSON parsers;
+   custom filters, interceptors, and utilities for request and response logs (the framework logs calls itself, `MR-43`);
+   all old project logs (see below), custom settings read code, and old connection settings files (see below);
+   old packages, build dependencies and plugins, configurations, and resources.
+   Do not write `L` rows for technologies with the decision `keep`.
+   **Connection settings - the framework reads them.** The framework reads its own settings files and configures services (`MR-47`).
+   For each technology, do the following. (a) In `CONNECTIONS.md`, fill in «Перенос в фрейм» in the technology section.
+   List the files and keys the framework needs, from the answer to Run A question 3.
+   For each key, give its value from «Сейчас в проекте».
+   Transfer values as data to framework properties, where and as specified in the doc notes.
+   Do not repeat the old project substitution method: profiles, `-D`, filtering, or file selection in code.
+   That method was only necessary to find the values.
+   If there are multiple test stands, the framework uses different property keys for them, as in the doc notes.
+   Use separate keys for each test stand's values. Select the test stand as described in the documentation.
+   If the table has no value for a framework key:
+   1) Repeat the search in step 1a, points 4-6, with the key's words. Inspect the history:
       `git log --all -p -S "<слово>" -- '*.properties' '*.yml' '*.yaml' | head -60`;
-   2) нашёл - допиши в обе таблицы;
-   3) не нашёл, а ключ необязательный или у него есть значение по умолчанию (по
-      конспекту) - в «Чего фрейму не хватает»: `<ключ> - необязательный / по умолчанию <...>, D-...`;
-   4) не нашёл, ключ обязательный, а проект делает то, для чего он нужен, - значит,
-      значение приходит снаружи: найди как (шаг 1а, пункт 3) и запиши `снаружи: <имя>`;
-   5) проект этого не делает - ключ не нужен (фильтр вопросов, проверка 3).
-   Вопрос человеку - только если после пунктов 1-5 обязательного значения нет, а проект
-   этим явно пользуется; и он проходит «Фильтр вопросов». (б) В `L` заведи строки на
-   старый код чтения настроек и сборки подключений и на старые файлы настроек. Найди их:
+   2) If you find it, add it to both tables.
+   3) If you do not find it and the key is optional or has a default value in the doc notes,
+      write `<ключ> - необязательный / по умолчанию <...>, D-...` in «Чего фрейму не хватает».
+   4) If you do not find it, the key is mandatory, and the project uses its function, the value comes from outside.
+      Find how it comes in (step 1a, point 3). Write `снаружи: <имя>`.
+   5) If the project does not use its function, the key is not needed (question filter, check 3).
+   Ask the user only if a mandatory value is still missing after points 1-5 and the project explicitly uses it.
+   The question must also pass «Фильтр вопросов».
+   (b) Create `L` rows for old code that reads settings and builds connections, and for old settings files.
+   Find them:
    ```
    grep -rlE "ConfigFactory\.create|new Properties\(\)|ResourceBundle\.getBundle|System\.(getProperty|getenv)\(|@Value\(" --include=*.java --include=*.kt <src>
    find <src> -name "*Config*.java" -o -name "*Propert*.java" -o -name "*Settings*.java" | head -40
