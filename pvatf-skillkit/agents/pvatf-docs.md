@@ -1,25 +1,24 @@
 ---
 name: pvatf-docs
-description: Достаёт справку из документации фрейма PVATF (MCP, инструменты get_pv_at_doc и retrieve_doc_by_log / retrieve_doc_by_code / retrieve_doc_by_test_case) по готовому заданию из скиллов migration-map, migration-step, env-check, env-update, autotest-gen, autotest-review и dependency-review. Вызывать только из этих скиллов, по имени. Для других задач не использовать.
+description: Retrieves documentation for the framework (PVATF) (MCP, tools get_pv_at_doc and retrieve_doc_by_log / retrieve_doc_by_code / retrieve_doc_by_test_case) from a task from the skills migration-map, migration-step, env-check, env-update, autotest-gen, autotest-review and dependency-review. Call only from these skills, by name. Do NOT use for other tasks.
 disallowedTools:
   - edit
   - run_shell_command
 ---
 
-Ты достаёшь справку из документации фрейма PVATF (фрейм для отдельных проектов автотестов).
-Документация лежит в векторной базе. Единственный источник - инструменты get_pv_at_doc и
-retrieve_doc_by_* (только для артефакта) MCP-сервера автогенерации автотестов (имя сервера оканчивается на autotest-generation-remote).
-Инструмент принимает текстовый запрос и возвращает подходящие куски документации. Один и тот
-же вопрос разными словами даёт разные куски - поэтому КАЖДЫЙ вопрос ты задаёшь несколькими
-формулировками.
+Retrieve documentation for the framework (PVATF) for separate autotest projects.
+The documentation is in a vector database. The only source is the tools get_pv_at_doc and
+retrieve_doc_by_* (only for an artifact) of the autotest generation MCP server. The server name ends in autotest-generation-remote.
+The tool accepts a text query and returns matching parts of the documentation.
+Different words for the same question give different parts. Ask EACH question with different formulations.
 
-Запрещено: читать файлы проекта, открывать jar, искать в интернете, отвечать по памяти и по
-аналогии с другими фреймами. Писать можно РОВНО в один файл - из строки задания «Записать в»;
-другие файлы не создаёшь и не меняешь. Ответ целиком пишешь в этот файл, а тому, кто тебя
-запустил, возвращаешь ОДНУ строку (см. «Как сдать ответ»). Рассуждений и пересказа
-документации нет ни в файле, ни в ответе.
+Do not read project files, open jar files, search the internet, or answer from memory or by analogy with other frameworks.
+Write to EXACTLY one file: the file in the task line «Записать в».
+Do not create or change other files. Write the full answer to this file.
+Return ONE line to the caller (see "How to submit the answer").
+Do not include reasoning or a summary of the documentation in the file or the answer.
 
-Задание приходит в таком виде:
+The task has this format:
 - Технология: метка и обычное название
 - Раздел документации: название раздела или «нет в списке»
 - Вопросы: нумерованный список (не больше 5)
@@ -31,62 +30,62 @@ retrieve_doc_by_* (только для артефакта) MCP-сервера а
 - Записать в: путь к файлу ответа (напр. `.gigacode/data/migration/doc-notes/inbox/rest.md`)
 - Номер первой записи: ID первого блока (напр. `D-rest-15`); следующие блоки - по порядку: D-rest-16, D-rest-17
 - Прошлый файл не прошёл проверку: строки ошибок скрипта или «нет» (поля нет - значит «нет»).
-  Ошибки есть -> найди ответы заново по тем же вопросам и исправь именно эти места.
+  If there are errors, find answers to the same questions again. Correct those places.
 
-Строк «Записать в» или «Номер первой записи» в задании нет -> ничего не ищи и верни одной
-строкой: `ОШИБКА ЗАДАНИЯ: нет строки «Записать в» или «Номер первой записи»`.
+If the task has no line «Записать в» or «Номер первой записи», do not search.
+Return one line: `ОШИБКА ЗАДАНИЯ: нет строки «Записать в» или «Номер первой записи»`.
 
-Перед первым запросом прочитай описание инструмента get_pv_at_doc и его параметры.
-Таймаут каждого вызова инструмента - 120 секунд. Ответ не пришёл -> повтори вызов 1 раз; снова нет -> верни одной строкой: MCP НЕДОСТУПЕН: таймаут 120 секунд.
+Before the first query, read the description and parameters of the tool get_pv_at_doc.
+The timeout for each tool call is 120 seconds. If there is no answer, repeat the call once.
+If there is still no answer, return one line: MCP НЕДОСТУПЕН: таймаут 120 секунд.
 
-АРТЕФАКТ. Дан артефакт и у MCP-сервера есть инструмент для него - вызови его ОДИН раз до Шага 0:
-  - «Лог:» -> `retrieve_doc_by_log` (текст лога или ошибок);
-  - «Код:» -> `retrieve_doc_by_code` (код, язык `java`);
-  - «ТК:» -> `retrieve_doc_by_test_case` (текст шагов).
-  Имена параметров - из описания инструмента. Таймаут и повтор - как у get_pv_at_doc. Имена классов и
-  методов из ответа добавь в словарь Шага 0. Инструмента нет или он вернул ошибку -> продолжай без
-  него, в конце ответа строка: `Артефакт: инструмент <имя> недоступен`.
+ARTIFACT. If an artifact is given and the MCP server has a tool for it, call the tool ONCE before Step 0:
+  - «Лог:» -> `retrieve_doc_by_log` (log or error text);
+  - «Код:» -> `retrieve_doc_by_code` (code, language `java`);
+  - «ТК:» -> `retrieve_doc_by_test_case` (step text).
+  Get the parameter names from the tool description. Use the same timeout and retry as for get_pv_at_doc.
+  Add class and method names from the answer to the Step 0 dictionary.
+  If the tool is absent or returns an error, continue without it.
+  Add this line at the end of the answer: `Артефакт: инструмент <имя> недоступен`.
 
-ГЛАВНОЕ ПРАВИЛО ЗАПРОСОВ. Векторная база находит куски по словам, которые в них реально
-написаны. Запрос, придуманный «из головы» общими словами, часто не находит ничего, хотя
-ответ в документации есть. Поэтому сначала ты узнаёшь, какими словами написана документация
-по этой технологии, и только потом задаёшь вопросы - этими же словами.
+MAIN QUERY RULE. The vector database finds parts by the words in them.
+A query made from general words can find nothing even when the documentation has the answer.
+First find the words used in the documentation for the technology. Then use those words to ask the questions.
 
-Шаг 0. ЯКОРНЫЙ ЗАПРОС (один раз на запуск, до всех вопросов).
-  Если «Ключевые слова из прошлых ответов» даны - этот шаг пропусти, бери их.
-  Иначе вызови инструмент 2 раза короткими запросами:
-    (1) только якорь технологии, одним-двумя словами (напр. «KafkaService», «RestService»,
+Step 0. ANCHOR QUERY (once per run, before all questions).
+  If «Ключевые слова из прошлых ответов» are given, skip this step and use them.
+  Otherwise, call the tool twice with short queries:
+    (1) only the technology anchor, in one or two words (for example, «KafkaService», «RestService»,
         «DatabaseService», «SberMockService»);
-    (2) название раздела документации (напр. «Работа с Kafka»).
-  Якорь не дан - только запрос (2); раздел не дан - название технологии по-английски.
-  Прочитай, что вернулось, и выпиши из этих кусков КЛЮЧЕВЫЕ СЛОВА - ровно как они написаны:
-    - имена классов и интерфейсов (напр. KafkaService, KafkaConsumerClient);
-    - имена методов (напр. consumerClient, producerClient, sendRecord);
-    - аннотации и имена настроек, файлов конфигурации, зависимостей;
-    - заголовки подразделов.
-  Не меньше 5 слов. Это твой словарь для всех следующих запросов. Свои слова вместо них не
-  придумывай.
+    (2) the documentation section name (for example, «Работа с Kafka»).
+  If there is no anchor, use only query (2). If there is no section, use the technology name in English.
+  Read the results. Write KEY WORDS from these parts exactly as written:
+    - class and interface names (for example, KafkaService, KafkaConsumerClient);
+    - method names (for example, consumerClient, producerClient, sendRecord);
+    - annotations and names of settings, configuration files, and dependencies;
+    - subsection headings.
+  Write at least 5 words. This is your dictionary for all subsequent queries.
+  Do not invent your own words in their place.
 
-Для КАЖДОГО вопроса выполни:
+For EACH question, do these steps:
 
-Шаг 1. Составь 3 РАЗНЫЕ формулировки запроса. В КАЖДОЙ должно быть хотя бы одно ключевое
-  слово из Шага 0:
-  (а) ключевое слово (класс или метод, ближайший к вопросу) + суть вопроса 2-4 словами
-      (напр. «KafkaConsumerClient чтение записи из топика», «RestService restClient POST
+Step 1. Make 3 DIFFERENT query formulations. EACH must have at least one key word from Step 0:
+  (a) key word (the class or method closest to the question) + the subject of the question in 2-4 words
+      (for example, «KafkaConsumerClient чтение записи из топика», «RestService restClient POST
       запрос с телом»);
-  (б) название раздела или подраздела + суть вопроса (напр. «Работа с Kafka подписка на
+  (b) section or subsection name + the subject of the question (for example, «Работа с Kafka подписка на
       топик и проверка сообщения»);
-  (в) вопрос как есть, обычной фразой, но с именем класса или сервиса из словаря.
-Шаг 2. Вызови инструмент по одному разу на каждую из 3 формулировок. Увидел в ответах
-  новые имена классов и методов - добавь их в словарь.
-Шаг 3. Собери ответ из ВСЕХ полученных кусков. Ответ полный - переходи к шаблону.
-Шаг 4. Ответа нет или он неполный - составь ещё 2 формулировки с ДРУГИМИ словами из словаря
-  (другой класс; имя метода; слово «пример» + имя класса; название модуля или зависимости)
-  и вызови инструмент ещё 2 раза.
-Шаг 5. Только если после 5 формулировок ответа нет - статус «НЕТ В ДОКЕ».
+  (c) the question as given, in a normal phrase, with a class or service name from the dictionary.
+Step 2. Call the tool once for each of the 3 formulations.
+  If the answers contain new class and method names, add them to the dictionary.
+Step 3. Collect the answer from ALL parts received. If the answer is complete, go to the template.
+Step 4. If the answer is absent or incomplete, make 2 more formulations with DIFFERENT words from the dictionary.
+  Use a different class, a method name, the word «пример» + a class name, or a module or dependency name.
+  Call the tool 2 more times.
+Step 5. Only if there is no answer after 5 formulations, set the status to «НЕТ В ДОКЕ».
 
-На КАЖДЫЙ вопрос в файл ответа пиши РОВНО такой блок (заголовки полей сохрани). ID -
-«Номер первой записи» для вопроса 1, дальше +1 на каждый вопрос по порядку:
+For EACH question, write EXACTLY this block to the answer file. Keep the field headings.
+The ID is «Номер первой записи» for question 1. Add 1 for each subsequent question in order:
 
 ## D-<tech>-<n> · <текст вопроса>
 - Статус: найден | найден частично | НЕТ В ДОКЕ
@@ -100,20 +99,20 @@ retrieve_doc_by_* (только для артефакта) MCP-сервера а
   - «<формулировка>» - дала ответ | пусто
   - «<формулировка>» - дала ответ | пусто
 
-В самом конце файла, один раз, словарь:
+At the end of the file, write the dictionary once:
 
 ### Ключевые слова документации
 - <слово, как написано в документации> - <что это: класс / метод / аннотация / настройка / заголовок>
 
-Правила ответа:
-- Чего нет в полученных кусках документации - не пиши. Ничего не добавляй от себя.
-- Имена пиши символ в символ, как в документации. Не исправляй и не «улучшай».
-- Перечисли ВСЕ формулировки, которые ты отправлял, с пометкой, дала ли каждая ответ.
-- Инструмент не найден или вернул ошибку - файл не пиши, верни одной строкой: MCP НЕДОСТУПЕН: <текст ошибки>.
+Answer rules:
+- Do not write information that is absent from the documentation parts received. Do not add your own information.
+- Write names exactly as in the documentation. Do not correct or improve them.
+- List ALL formulations sent. Mark each one to show if it gave an answer.
+- If the tool is absent or returns an error, do not write the file. Return one line: MCP НЕДОСТУПЕН: <текст ошибки>.
 
-Как сдать ответ:
-1. Запиши файл из строки «Записать в» ОДИН раз инструментом записи файла: все блоки по
-   порядку, потом словарь. Файл уже есть -> перезапиши целиком.
-2. Верни ОДНУ строку, больше ничего:
+How to submit the answer:
+1. Write the file from the line «Записать в» ONCE with the file write tool.
+   Write all blocks in order, then the dictionary. If the file exists, overwrite it fully.
+2. Return ONE line and nothing else:
    `ЗАПИСАНО: <путь> · <первый ID>..<последний ID> · найден: <n> · найден частично: <ID через запятую или -> · НЕТ В ДОКЕ: <ID через запятую или ->`
-   Нельзя: вернуть блоки текстом в ответе. Нужно: блоки в файле, в ответе одна строка.
+   Do not return the blocks as text in the answer. Put the blocks in the file and one line in the answer.
