@@ -3,6 +3,12 @@
 
   python3 <скилл>/scripts/tc_plan.py build <ключ ТК> [--force]  - черновик PLAN.md (plan_status: draft)
   python3 <скилл>/scripts/tc_plan.py validate <ключ ТК>         - проверка плана; всё сошлось -> plan_status: planned
+  python3 <скилл>/scripts/tc_plan.py style <steps | flow>       - стиль шагов проекта в .gigacode/data/PROJECT.md
+
+Стиль шагов - одно решение на весь проект: .gigacode/data/PROJECT.md (строка «Стиль шагов»), иначе стиль из кода
+проекта (ENV.json), иначе build печатает НУЖЕН СТИЛЬ ШАГОВ - вопрос человеку один раз, ответ - командой style.
+Имя тест-класса и метода: источник - код старого теста (строки «Класс теста» и «Метод теста» TC.md) -> те же имена;
+иначе - из ключа ТК. Старый тест ещё не разобран агентом (строка «Разбор кода: нужен») - build не строит план.
 
 build: шаги TC.md делятся на подшаги (два действия в одном шаге), каждому - тип, группа,
 технология, уверенность, связь данных; шаги группируются в шаги генерации G-n; константы из
@@ -38,6 +44,48 @@ TRANSLIT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъы�
                     ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f",
                      "h", "ts", "ch", "sh", "sch", "", "y", "", "e", "yu", "ya"]))
 JAVA_NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
+JAVA_METHOD = re.compile(r"[a-z][A-Za-z0-9_]*")
+PROJECT = Path(".gigacode") / "data" / "PROJECT.md"
+PROJECT_HEAD = ("# Проект автотестов\n\nОбщие решения для всех тестов этого проекта. Их читают скрипты набора при каждом тесте.\n"
+                "Файл не удалять. Каталоги .gigacode/data/autotest/<ключ>/ - рабочие файлы одного теста, их можно удалить.\n\n")
+STYLE_QUESTION = ("Как писать шаги тестов в этом проекте: steps - классы шагов предметной области, или flow - классы-флоу"
+                  " и FlowRunner? Выбор сохранится, все следующие тесты пойдут в том же стиле")
+
+
+def project_style():
+    """Стиль шагов проекта: PROJECT.md (решение человека) -> ENV.json (стиль из кода) -> ""."""
+    try:
+        m = re.search(r"(?m)^- Стиль шагов: (steps|flow)\s*$", PROJECT.read_text(encoding="utf-8"))
+    except OSError:
+        m = None
+    if m:
+        return m.group(1)
+    style = load_env().get("project", {}).get("step_style", "-")
+    return style if style in ("steps", "flow") else ""
+
+
+def save_style(style):
+    try:
+        text = PROJECT.read_text(encoding="utf-8")
+    except OSError:
+        text = PROJECT_HEAD
+    line = "- Стиль шагов: " + style
+    text = re.sub(r"(?m)^- Стиль шагов:.*$", line, text) if re.search(r"(?m)^- Стиль шагов:", text) else text.rstrip("\n") + "\n" + line + "\n"
+    PROJECT.parent.mkdir(parents=True, exist_ok=True)
+    PROJECT.write_text(text, encoding="utf-8")
+
+
+def cmd_style(style):
+    if style not in ("steps", "flow"):
+        print("Использование: tc_plan.py style <steps | flow>")
+        return 2
+    save_style(style)
+    print("СТИЛЬ ШАГОВ: " + style + " - записан в " + str(PROJECT).replace("\\", "/") + ", все тесты проекта идут в этом стиле")
+    for plan in sorted((Path(".gigacode") / "data" / "autotest").glob("*/PLAN.md")):
+        text = plan.read_text(encoding="utf-8")
+        if re.search(r"(?m)^plan_status: (draft|planned)\s*$", text):
+            plan.write_text(re.sub(r"(?m)^step_style:.*$", "step_style: " + style, text, count=1), encoding="utf-8")
+    return 0
 JAVA_PACKAGE = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
 
 
@@ -212,7 +260,7 @@ def constants(rows):
             tail = re.sub(r"[^A-Za-z0-9]+", "_", m.group(1).rstrip("/").split("/")[-1]).strip("_")
             add("PATH_" + re.sub(r"(?<=[a-z])(?=[A-Z])", "_", tail).upper(), m.group(1), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
         for m in re.finditer(r"(?i)\b(код\w*(?:\s+ответа)?|статус\w*|status\s*code)\D{0,12}\b([1-5]\d\d)\b", both):
-            add("EXPECTED_STATUS_" + m.group(2), m.group(2), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
+            add("EXPECTED_STATUS_CODE", m.group(2), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
         for m in re.finditer(r"(?is)\b(SELECT|INSERT|UPDATE|DELETE)\b.+?(?:;|$)", data + "\n" + r["action"]):
             add("QUERY_" + m.group(1).upper(), m.group().strip().rstrip(";"), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
         for m in re.finditer(r"(?i)(?:топик\w*|topic)\s*[:=]?\s*[«\"`']?([A-Za-z0-9_.\-]{3,})", both):
@@ -230,7 +278,8 @@ def constants(rows):
                 if value and not value.startswith("__"):
                     add("EXPECTED_" + (re.sub(r"[^A-Za-z0-9]+", "_", value).strip("_").upper()[:30] or "VALUE"), value,
                         "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
-    return found
+    # MR-15а: константа тест-класса - только значение из 2 и более шагов или SQL. Остальное пишется на месте вызова.
+    return [c for c in found if c["source"] != "TEST_CLASS_STATIC_FINAL" or len(c["used"]) >= 2 or c["name"].startswith("QUERY_")]
 
 
 def variables(rows):
@@ -268,8 +317,11 @@ def class_index(env, groups_needed):
 
 
 def class_name(tc):
-    """Имя тест-класса - из ключа ТК: DEPOEFS-T1906 -> Depoefs1906Test. Русские слова латиницей (транслит) в имена
+    """Имя тест-класса. Источник - код старого теста -> имя его класса один в один. Иначе - из ключа ТК: DEPOEFS-T1906 -> Depoefs1906Test. Русские слова латиницей (транслит) в имена
     не попадают: это нарушает соглашения Java проекта."""
+    own = tc["fields"].get("Класс теста", "-")
+    if JAVA_NAME.fullmatch(own):
+        return own
     parts = re.findall(r"[A-Za-z]+|[0-9]+", tc["key"])
     code = next((p for p in parts if p.isalpha() and p.upper() != "T"), "Case")
     digits = "".join(p for p in parts if p.isdigit())
@@ -294,7 +346,8 @@ def render(tc, check, env, rows, groups, consts, vars_, index, needs):
             base_fqn = bases[0][len(prefix):].rsplit(".", 1)[0].replace("/", ".")
     out = ["---", "tc: " + tc["key"], "plan_status: draft", "tc_status: " + check["status"], "class: " + name,
            "package: " + package, "test_file: " + test_file, "base_class: " + base, "base_fqn: " + base_fqn,
-           "ui_lib: " + project.get("ui_lib", "-"), "step_style: " + project.get("step_style", "-"), "---", "",
+           "method: " + (tc["fields"].get("Метод теста", "-") if JAVA_METHOD.fullmatch(tc["fields"].get("Метод теста", "-")) else "-"),
+           "ui_lib: " + project.get("ui_lib", "-"), "step_style: " + (project_style() or "-"), "---", "",
            "# План автотеста " + tc["key"] + " · " + tc["title"], "",
            "## 1. Проверка тест-кейса", "",
            "- Статус: " + check["status"] + " · средняя оценка " + check["avg"] + " · подробно: TC-CHECK.md",
@@ -321,6 +374,7 @@ def render(tc, check, env, rows, groups, consts, vars_, index, needs):
         out.append("| %s | %s | %s | %s | %s | %s |" % (c["name"], esc(c["value"])[:200], c["source"], c["shape"], c["step"], ", ".join(c["used"])))
     if not consts:
         out.append("| - | - | - | - | - | - |")
+    out += ["", "Значения, которых нет в этой таблице, пишутся на месте вызова (MR-15а)."]
     out += ["", "## 5. Переменные", "", "| Имя | Шаг | Откуда |", "|-----|-----|--------|"]
     for v in vars_:
         out.append("| %s | %s | %s |" % v)
@@ -369,6 +423,15 @@ def build(key, force):
         print("НЕТ TC-CHECK.md: сначала tc_check.py " + key)
         return 2
     tc = tcc.parse_tc(folder / "TC.md")
+    if tc["fields"].get("Разбор кода") == "нужен":
+        print("РАЗБОР КОДА НЕ СДЕЛАН: шаги старого теста - черновик. Сначала python3 .gigacode/skills/autotest-plan/scripts/code_read.py"
+              " task " + key + " -> агент pvatf-code-analyst -> code_read.py merge " + key + ", потом build снова")
+        return 1
+    if not project_style():
+        print("НУЖЕН СТИЛЬ ШАГОВ: в .gigacode/data/PROJECT.md нет стиля, в коде проекта нет ни классов шагов, ни FlowRunner."
+              " Спроси человека одной строкой «" + STYLE_QUESTION + "». Пустой ответ - steps. Ответ -> python3"
+              " .gigacode/skills/autotest-plan/scripts/tc_plan.py style <steps | flow>, потом build снова")
+        return 1
     env = load_env()
     rows = []
     for s in tc["steps"]:
@@ -464,9 +527,11 @@ def validate(key):
 
 
 def main(args):
-    if len(args) < 2 or args[0] not in ("build", "validate"):
-        print("Использование: tc_plan.py build <ключ ТК> [--force] | validate <ключ ТК>")
+    if len(args) < 2 or args[0] not in ("build", "validate", "style"):
+        print("Использование: tc_plan.py build <ключ ТК> [--force] | validate <ключ ТК> | style <steps | flow>")
         return 2
+    if args[0] == "style":
+        return cmd_style(args[1])
     return build(args[1], "--force" in args) if args[0] == "build" else validate(args[1])
 
 

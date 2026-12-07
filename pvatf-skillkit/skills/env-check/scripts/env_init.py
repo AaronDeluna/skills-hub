@@ -101,6 +101,11 @@ def main(args):
                    + "\n- groupId: " + group + "\n- artifactId: " + artifact + "\n- Корень пакетов: " + package
                    + "\n- Пакет тестов: " + package + ".tests" + "\n- Стиль шагов: " + style
                    + "\n\n## Создано\n\n" + "\n".join("- " + c for c in created) + "\n", encoding="utf-8")
+    project = Path(".gigacode") / "data" / "PROJECT.md"  # общее решение для всех тестов проекта (читает tc_plan.py)
+    if not project.is_file():
+        project.write_text("# Проект автотестов\n\nОбщие решения для всех тестов этого проекта. Их читают скрипты набора при каждом тесте.\n"
+                           "Файл не удалять. Каталоги .gigacode/data/autotest/<ключ>/ - рабочие файлы одного теста, их можно удалить.\n\n"
+                           "- Стиль шагов: " + style + "\n", encoding="utf-8")
     for item in created:
         print("СОЗДАНО: " + item)
     print("КОРЕНЬ ПАКЕТОВ: " + package + " · тесты " + package + ".tests · стиль шагов " + style)

@@ -26,7 +26,6 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 CODE_EXT = (".java", ".kt", ".groovy")
 SKIP_DIRS = {".git", ".gigacode", ".qwen", ".claude", ".idea", "target", "build", "out", "node_modules", ".gradle", ".mvn"}
 LIMIT_FILES, LIMIT_LINES, LIMIT_MODULES = 150, 10000, 5
-STOP_AFTER = (2, 3, 4)
 STAGE_NAMES = {1: "обзор фрейма", 2: "паспорт и инвентаризация", 3: "документация и матрица",
                4: "архитектура", 5: "юниты и карточки"}
 
@@ -113,9 +112,10 @@ def cmd_size():
     print("Строку выше впиши в паспорт (раздел 1 карты) как есть, своими словами не пересчитывай.")
     if big:
         print("Проект большой (больше " + str(LIMIT_FILES) + " файлов, или " + str(LIMIT_LINES) + " строк, или "
-              + str(LIMIT_MODULES) + " модулей): после Этапов 2, 3 и 4 чат заканчивается - это скажет `map.py done`.")
+              + str(LIMIT_MODULES) + " модулей): этапы всё равно идут подряд в этом же чате, контекст сжимается сам."
+              " Чат оборвался - «/orchestrator Продолжи миграцию» продолжит с map_stage.")
     else:
-        print("Проект обычный: этапы можно делать подряд в одном чате.")
+        print("Проект обычный: этапы идут подряд в этом же чате.")
     return 0
 
 
@@ -320,12 +320,7 @@ def cmd_done(stage):
     text = re.sub(r"(?m)^updated:.*$", "updated: " + datetime.date.today().isoformat(), text, count=1)
     MAP.write_text(text, encoding="utf-8")
     print("ОК: Этап " + str(stage) + " отмечен [x], map_stage: " + str(stage + 1))
-    big = (passport(text, "Размер") or "").startswith("большой")
-    if big and stage in STOP_AFTER:
-        print("СТОП: проект большой. Скажи пользователю: «Этап " + str(stage) + " готов. Откройте новый чат и "
-              "напишите: `/orchestrator Продолжи миграцию`». Этап " + str(stage + 1) + " в этом чате не начинай.")
-    else:
-        print("Дальше: Этап " + str(stage + 1) + ".")
+    print("Дальше: Этап " + str(stage + 1) + " в этом же чате. Новый чат не предлагай.")
     return 0
 
 

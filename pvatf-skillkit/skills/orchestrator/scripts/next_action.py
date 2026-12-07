@@ -33,7 +33,7 @@ MIGRATION = DATA / "migration"
 AUTOTEST = DATA / "autotest"
 REVIEW = DATA / "autotest-review"
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-checker", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
+AGENT_NAMES = ["pvatf-checker", "pvatf-code-analyst", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
 BATCH_LIMIT = 5
 STATUSES = ["todo", "in-progress", "done", "blocked"]
 
@@ -490,7 +490,8 @@ def queue_next(explicit):
         else:
             action, why = "autotest-plan " + item["key"], "загрузить ТК из Zephyr по ключу, потом разбор, проверка, план"
         say(action, "очередь, " + where + " - " + why)
-    print("ЗАМЕТКА: очередь ТК - после итога скажи: «Откройте новый чат и напишите: /orchestrator продолжи очередь»")
+    print("ЗАМЕТКА: очередь ТК - после итога этого пункта сразу запусти next_action.py autotest queue в этом же чате."
+          " Новый чат не предлагай: очередь идёт до конца по одной просьбе человека")
     return True
 
 
@@ -568,9 +569,16 @@ def autotest_step(tc, status, tc_status):
         return ("autotest-gen " + tc, "тест-класс собран - проверка (at_tools.py check), потом ревью кода агентом pvatf-reviewer")
     if status == "checked":
         return ("autotest-gen " + tc, "тест-класс прошёл проверку - ревью кода агентом pvatf-reviewer (at_tools.py review)")
+    run_status = front_matter(read(AUTOTEST / tc / "PLAN.md") or "").get("run_status", "-")
+    if run_status in ("", "-"):
+        return ("autotest-gen " + tc + " запуск", "тест-класс прошёл проверку и ревью - запусти тест сразу, без вопроса человеку"
+                " (at_tools.py run), потом at_tools.py done")
+    if run_status != "passed":
+        return ("autotest-gen " + tc + " запуск", "прошлый запуск: " + run_status + " - at_tools.py done скажет, что дальше:"
+                " починка падений КОД и снова run или итог с «Осталось человеку»")
     if KIT_MODE == "auto":
-        return ("финал " + tc, "тест-класс прошёл проверку и ревью - покажи итог из CHECK.md и REVIEW.md")
-    return ("финал " + tc, "тест-класс прошёл проверку и ревью - покажи итог из CHECK.md и REVIEW.md и предложи разметку: «/orchestrator разметь тесты»"
+        return ("финал " + tc, "тест-класс прошёл проверку, ревью и запуск - покажи итог из CHECK.md, REVIEW.md и RUN.md")
+    return ("финал " + tc, "тест-класс прошёл проверку, ревью и запуск - покажи итог из CHECK.md, REVIEW.md и RUN.md и предложи разметку: «/orchestrator разметь тесты»"
             " и проверку по правилам: «/orchestrator проверь автотест <test_file>»")
 
 

@@ -11,8 +11,11 @@
 - лог прогона (.log, .txt): шаги из @Step / Allure-шагов, HTTP-запросов, SQL, топиков Kafka, ошибок проверок;
 - код автотеста на любом фреймворке (.java, .kt): шаги из Allure.step, методов @Step, вызовов
   REST / SQL / Kafka, проверок; @BeforeEach / @BeforeAll - предусловия, @AfterEach / @AfterAll -
-  шаги очистки; импорты - строка «Технологии источника». Несколько тестов в файле - нужен --method.
-HTML в полях (<br>, <pre>, <p>) превращается в текст. Ключа нет -> нужен --key.
+  шаги очистки; импорты - строка «Технологии источника». Несколько тестов в файле - нужен --method
+  или путь вида <файл>#<метод>. Имя класса и метода старого теста - строки «Класс теста» и «Метод теста»
+  (новый тест получает те же имена). Шаги из кода - черновик: строка «Разбор кода: нужен», их заменит
+  разбор агентом pvatf-code-analyst (code_read.py). Ключа ТК в коде нет - служебный ключ NOTC-<n>.
+HTML в полях (<br>, <pre>, <p>) превращается в текст. Ключа нет (кроме кода) -> нужен --key.
 Пишет .gigacode/data/autotest/<ключ>/TC.md и печатает: ТК, ШАГОВ, ИСТОЧНИК, ФАЙЛ.
 Python 3.8+, только стандартная библиотека. Код выхода: 0 - записано, 1 - шагов нет или формат
 не распознан, 2 - неверные аргументы.
@@ -29,7 +32,10 @@ KEY = re.compile(r"\b[A-Z][A-Z0-9]*-T[0-9]+\b")
 FIELDS = [("title", "Название"), ("key", "Ключ"), ("system", "КЭ"), ("priority", "Приоритет"),
           ("status", "Статус"), ("folder", "Папка"), ("kind", "Вид теста"), ("objective", "Цель"),
           ("precondition", "Предусловия"), ("test_data", "Требования к тестовым данным"), ("tags", "Тэги"),
-          ("source", "Источник"), ("source_tech", "Технологии источника"), ("origin", "Файл источника")]
+          ("source", "Источник"), ("source_tech", "Технологии источника"), ("origin", "Файл источника"),
+          ("test_class", "Класс теста"), ("test_method", "Метод теста")]
+EXTRA = [("analysis", "Разбор кода")]  # строка есть только у старого теста
+NO_TC = "NOTC"  # служебный ключ теста без ТК: NOTC-1, NOTC-2
 TAG = re.compile(r"@[A-Za-z][\w]*(?:\([^)]*\))?")
 HTTP = re.compile(r"\b(GET|POST|PUT|PATCH|DELETE)\b[\s:]+[\"']?((?:https?://)?[\w.:\-]*/[\w/{}.\-?=&%]*)", re.I)
 SQL = re.compile(r"\b(SELECT\s+.+?\s+FROM\s+\S+|INSERT\s+INTO\s+\S+|UPDATE\s+\S+\s+SET|DELETE\s+FROM\s+\S+)", re.I)
@@ -346,6 +352,7 @@ def from_code(source, method):
     if len(tests) > 1:
         raise LookupError("ТЕСТОВ НЕСКОЛЬКО: " + ", ".join(t[0] for t in tests) + " - запусти с --method <имя метода>")
     name, notes, end = tests[0]
+    tc["test_method"] = name
     shown = re.search(r"@DisplayName\s*\(\s*\"([^\"]+)\"", notes)
     tms = re.search(r"@TmsLink\s*\(\s*\"([^\"]+)\"", notes)
     tc["title"] = KEY.sub("", shown.group(1)).strip(" :-·") if shown else name
@@ -364,11 +371,26 @@ def render(tc):
     out = ["# " + tc["key"] + " · " + (tc.get("title") or "-"), ""]
     for name, label in FIELDS:
         out.append("- " + label + ": " + (tc.get(name) or "-"))
+    out += ["- " + label + ": " + tc[name] for name, label in EXTRA if tc.get(name)]
     out += ["", "## Шаги", "", "| № | Действие | Тестовые данные | Ожидаемый результат |",
             "|---|----------|-----------------|---------------------|"]
     for number, s in enumerate(tc["steps"], 1):
         out.append("| %d | %s | %s | %s |" % (number, s["action"] or "-", s["data"] or "-", s["expected"] or "-"))
     return "\n".join(out) + "\n"
+
+
+def next_no_tc_key():
+    """Следующий свободный служебный ключ NOTC-<n>."""
+    used = [int(m.group(1)) for d in (DATA.iterdir() if DATA.is_dir() else []) for m in [re.fullmatch(NO_TC + r"-(\d+)", d.name)] if m]
+    return NO_TC + "-" + str(max(used, default=0) + 1)
+
+
+def key_of_origin(origin):
+    """Ключ, под которым этот же старый тест уже разобран: повторный запуск не плодит NOTC-ключи."""
+    for tc in sorted(DATA.glob("*/TC.md")) if DATA.is_dir() else []:
+        if re.search(r"(?m)^- Файл источника: " + re.escape(origin) + r"\s*$", tc.read_text(encoding="utf-8")):
+            return tc.parent.name
+    return ""
 
 
 def option(args, name):
@@ -382,6 +404,8 @@ def main(args):
         return 2
     path = Path(args[0])
     key_arg, method, name = option(args, "--key"), option(args, "--method"), option(args, "--name")
+    if "#" in args[0] and not path.exists():  # «файл#метод»: один тест из класса с несколькими тестами
+        path, method = Path(args[0].split("#", 1)[0]), method or args[0].split("#", 1)[1]
     suffix = path.suffix.lower()
     try:
         source = "" if path.is_dir() else path.read_text(encoding="utf-8-sig")
@@ -408,19 +432,25 @@ def main(args):
         print("ФОРМАТ НЕ РАСПОЗНАН: " + str(error))
         return 1
     tc.setdefault("source", "tms")
-    tc["origin"] = path.as_posix().rstrip("/")  # по нему очередь генерации находит ключ ТК
+    is_code = suffix in (".java", ".kt")
+    tc["origin"] = path.as_posix().rstrip("/") + ("#" + tc["test_method"] if is_code else "")  # по нему очередь находит ключ ТК
+    if is_code:
+        tc["test_class"] = path.stem  # имя класса старого теста - один в один
+        tc["analysis"] = "нужен"  # шаги из регулярных выражений - черновик, их заменит разбор агентом (code_read.py)
     if key_arg:
         tc["key"] = key_arg
-    if not tc.get("key"):
+    if not tc.get("key") and not is_code:
         found = KEY.search(source)
         tc["key"] = found.group() if found else ""
+    if is_code and not tc.get("key"):
+        tc["key"] = key_of_origin(tc["origin"]) or next_no_tc_key()  # ТК нет: служебный ключ, человека не спрашиваем
     if not tc.get("key"):
         print("КЛЮЧА НЕТ: в файле нет ключа тест-кейса вида CODE-T123 - запусти с --key <ключ>")
         return 1
     tc["key"] = re.sub(r"[^A-Za-z0-9_-]", "", tc["key"])
     steps = [s for s in tc["steps"] if s["action"] or s["expected"]]
     tc["steps"] = steps
-    if not steps:
+    if not steps and not is_code:
         print("ШАГОВ НЕТ: в файле не найдено ни одного шага (таблица «Шаги выполнения», steps, testScript)")
         return 1
     target = DATA / tc["key"] / "TC.md"
@@ -428,8 +458,11 @@ def main(args):
     target.write_text(render(tc), encoding="utf-8")
     print("ТК: " + tc["key"] + " · " + (tc.get("title") or "-"))
     print("ШАГОВ: " + str(len(steps)))
-    print("ИСТОЧНИК: " + tc["source"] + (" - шаги восстановлены скриптом, сверь их с артефактом" if tc["source"] in ("log", "code") else ""))
+    print("ИСТОЧНИК: " + tc["source"] + (" - шаги восстановлены скриптом, сверь их с артефактом" if tc["source"] == "log" else ""))
     print("ФАЙЛ: " + str(target).replace("\\", "/"))
+    if is_code:
+        print("КЛАСС И МЕТОД: " + tc["test_class"] + "#" + tc["test_method"] + " - новый тест получает те же имена")
+        print("РАЗБОР КОДА: нужен -> python3 .gigacode/skills/autotest-plan/scripts/code_read.py task " + tc["key"])
     return 0
 
 

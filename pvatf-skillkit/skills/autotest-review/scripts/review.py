@@ -297,8 +297,7 @@ def cmd_find(target):
         if not where:
             continue
         shared = [f for f, body in other_text.items() if literal in body]
-        is_number = not literal.startswith('"')
-        if not (len(where) >= 2 or is_number or re.search(r"\d", literal) or len(shared) >= SHARED_FILES):
+        if not (len(where) >= 2 or len(shared) >= SHARED_FILES):  # MR-15а: литерал из одного места остаётся на месте
             continue
         name = const_name(literal, lines[where[0] - 1])
         if name and name in taken:
@@ -474,7 +473,7 @@ def write_rules(target):
     source = read(SKILL / "references" / "code-rules.md")
     out, copying, found = ["# Правила кода для проверки " + Path(target).stem + "\n\n" + GLOSSARY], False, []
     for line in source.split("\n"):
-        rule = re.match(r"^- \*\*(MR-[0-9H]+) ·", line)
+        rule = re.match(r"^- \*\*(MR-[0-9H]+[а-я]?) ·", line)
         if rule:
             copying = rule.group(1) in REVIEW_RULES
             if copying:

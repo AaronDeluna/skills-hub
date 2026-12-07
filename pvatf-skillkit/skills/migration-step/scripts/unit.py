@@ -148,7 +148,7 @@ def flow_style():
 
 def rule_ids(card, step):
     """Номера правил: из карточки, иначе - по виду подшага из таблицы references/substep-rules.md."""
-    ids = re.findall(r"MR-[0-9H]+", step.rules)
+    ids = re.findall(r"MR-[0-9H]+[а-я]?", step.rules)
     if ids:
         return ids
     kind = step.kind
@@ -163,7 +163,7 @@ def rule_ids(card, step):
         if kind == "core":
             match = "`core`" in head and ("in-place" if card.core_mode == "in-place" else "new") in head
         if match:
-            ids.extend(re.findall(r"MR-[0-9H]+", parts[2]))
+            ids.extend(re.findall(r"MR-[0-9H]+[а-я]?", parts[2]))
             if kind == "core" and card.core_mode == "in-place":
                 ids.extend(["MR-12", "MR-13", "MR-24", "MR-30", "MR-32", "MR-41", "MR-43", "MR-49", "MR-50"])
     if flow_style() and kind in ("core", "usage") and "MR-44" not in ids:
@@ -242,7 +242,7 @@ def rules(card, step):
     found = []
     copying = False
     for line in text.split("\n"):
-        rule = re.match(r"^- \*\*(MR-[0-9H]+) ·", line)
+        rule = re.match(r"^- \*\*(MR-[0-9H]+[а-я]?) ·", line)
         if rule:
             copying = rule.group(1) in ids
             if copying and rule.group(1) not in found:

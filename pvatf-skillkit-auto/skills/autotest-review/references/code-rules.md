@@ -82,21 +82,29 @@
 - **MR-15 · Без хардкода.** Адреса, логины, пароли, таймауты, имена стендов - не в коде.
   Куда их класть - по документации фрейма (раздел про конфигурацию). Существующий хардкод, о
   котором нет шага в карточке, не трогай - запиши во «Входящие».
-- **MR-15а · Константа - только там, где она нужна.** Константа `static final` заводится для:
-  тестовых данных ТК (ожидаемые значения, id, тела, пути эндпоинтов - раздел «Константы» плана)
-  и значения, которое в файле используется 2 и более раз. Имя заголовка, его значение, путь JSON,
-  выражение проверки, которые встречаются один раз, пишутся на месте вызова.
+- **MR-15а · Константа - только там, где она нужна.** Константа `static final` заводится только в 3 случаях:
+  1. значение используется в файле 2 и более раз;
+  2. такая константа уже есть в проекте - используй её;
+  3. значение - текст SQL-запроса.
+
+  Всё остальное пиши на месте вызова. Это пути эндпоинтов, коды ответа, id, ожидаемые значения ТК,
+  имена и значения заголовков, пути JSON, выражения проверки, если каждое встречается один раз.
+  Раздел «Константы» плана уже содержит только эти 3 случая. Новых констант сверх плана не заводи.
   ```java
   // нельзя
-  private static final String RESPONSE_FORMAT_HEADER = "Accept";
+  private static final String PATH_PAYMENTS = "/api/v1/payments";
+  private static final int EXPECTED_STATUS_200 = 200;
+  private static final String EXPECTED_STATUS_ACTIVE = "ACTIVE";
   private static final String OPERATION_STATUS_JSON_PATH = "code";
-  spec.header(RESPONSE_FORMAT_HEADER, ACCEPT_HEADER_VALUE) ... haveBodyJsonValueEqualTo(OPERATION_STATUS_JSON_PATH, ...)
+  paymentSteps.createPayment(PATH_PAYMENTS, EXPECTED_STATUS_200);
+  paymentSteps.checkStatus(OPERATION_STATUS_JSON_PATH, EXPECTED_STATUS_ACTIVE);
   // нужно
-  spec.header("Accept", "*/*") ... haveBodyJsonValueEqualTo("code", expectedResultCode)
+  paymentSteps.createPayment("/api/v1/payments", 200);
+  paymentSteps.checkStatus("code", "ACTIVE");
   ```
-  Ожидаемое значение ТК объявляется в тест-классе и передаётся в метод шага параметром; в
-  классе шагов констант `EXPECTED_*` нет. Имя константы - по смыслу (`EXPECTED_STATUS_CODE`),
-  не по значению (`EXPECTED_STATUS_200`).
+  Ожидаемое значение ТК передаётся в метод шага параметром. В классе шагов констант `EXPECTED_*` нет.
+  Имя константы - по смыслу (`EXPECTED_STATUS_CODE`), не по значению (`EXPECTED_STATUS_200`).
+  Адреса, логины, топики - в настройках фрейма (MR-15), тела запросов - в файлах данных. Это не константы.
 - **MR-16 · Зависимости - только из документации.** Не добавляй библиотеку или плагин,
   которых нет в документации фрейма или в шагах карточки. Версии - там, где их держит проект
   (BOM, `dependencyManagement`, каталог версий), а не в модуле. Сами номера версий фрейма и
@@ -445,6 +453,20 @@
   - нельзя: `haveCellValueContains("DATE_CR", callTime.format(ofPattern("yyyy-MM-dd HH:mm")))` -
     запрос в 12:00:59, запись в 12:01:00 -> тест падает -> нужно: проверка диапазона
     `callTime.minusMinutes(1)` ... `callTime.plusMinutes(1)` matcher-ом фрейма.
+- **MR-54 · Больше 5 параметров - один объект входных данных.** У метода шага или класса данных
+  не больше 5 параметров. Больше 5 -> заведи класс входных данных (DTO запроса) с билдером (`MR-34`):
+  поля - эти параметры, имя - по смыслу (`IdocData`, `PaymentRequestData`). Пакет - пакет моделей или
+  данных проекта; нет такого - `<корень пакетов>.data`. Метод принимает этот объект.
+  ```java
+  // нельзя
+  public static ValidatableJson createIdoc(String docType, String sender, String receiver, String mandt,
+                                           String direct, String status, String partner, String date) { ... }
+  // нужно
+  public static ValidatableJson createIdoc(IdocData idoc) { ... }
+  IdocData idoc = IdocData.builder().docType("ORDERS").sender("SAP").receiver("RMOC").build();
+  ```
+  Это DTO ВХОДНЫХ данных, он разрешён. Запрет `MR-41` - только на DTO ОТВЕТА для проверок.
+  Метод проекта, который уже принимает больше 5 параметров и который ты не меняешь, не трогай.
 
 ## Как писать код (жёстко, без исключений по вкусу)
 

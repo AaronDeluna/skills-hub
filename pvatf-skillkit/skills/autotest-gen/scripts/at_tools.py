@@ -10,11 +10,14 @@
   python3 <скилл>/scripts/at_tools.py review-merge <ключ ТК>       - принять ответ ревью: находки -> G в todo с ИСПРАВЬ
   python3 <скилл>/scripts/at_tools.py review-accept <ключ ТК>      - человек принял код как есть после СТОП ревью
   python3 <скилл>/scripts/at_tools.py run <ключ ТК> [--dry-run | --report-only] - запуск тест-класса, разбор отчёта JUnit
+  python3 <скилл>/scripts/at_tools.py done <ключ ТК>              - можно ли писать итог: последний запуск - на текущем коде
 
 run: команда - из команды компиляции ENV.json (Maven: test -Dtest=<класс>, Gradle: test --tests <класс>),
 таймаут 540 секунд; падения делит на СТЕНД (сеть, доступ), ПРОВЕРКА (ассерты), КОД (остальное);
 --dry-run - только печать команды, --report-only - разобрать отчёт прогона, который запускал человек.
 Пишет RUN.md, run.log и run_status в шапку PLAN.md. Запуск - только после ревью (plan_status reviewed).
+done: итог «Задача выполнена» - только если последний run прошёл на текущем коде; код менялся после запуска -
+ДЕЙСТВИЕ: check, review, снова run; падения КОД - ДЕЙСТВИЕ: починка, не больше 2 кругов (3 запуска).
 
 Файлы - в .gigacode/data/autotest/<ключ>/: PLAN.md (план), fragments/G-<n>.md (фрагменты от
 агента), rules-now.md, docs-now.md, CHECK.md (итог проверки), REVIEW.md (находки ревью), review/, fix/. Повторный запуск любой команды
@@ -34,9 +37,9 @@ DATA = Path(".gigacode") / "data" / "autotest"
 SKILL = Path(__file__).resolve().parent.parent
 NOTE_DIRS = [Path(".gigacode") / "data" / "doc-notes", Path(".gigacode") / "data" / "migration" / "doc-notes"]
 MARK = "// Сгенерировано autotest-gen по тест-кейсу "
-GEN_RULES = ["MR-1", "MR-2", "MR-3", "MR-4", "MR-5", "MR-8", "MR-12", "MR-13", "MR-14", "MR-15", "MR-19", "MR-20",
+GEN_RULES = ["MR-1", "MR-2", "MR-3", "MR-4", "MR-5", "MR-8", "MR-12", "MR-13", "MR-14", "MR-15", "MR-15а", "MR-19", "MR-20",
              "MR-21", "MR-22", "MR-29", "MR-48", "MR-41", "MR-43", "MR-42", "MR-30", "MR-49", "MR-50", "MR-33", "MR-34",
-             "MR-35", "MR-46", "MR-47", "MR-37", "MR-38", "MR-39", "MR-40", "MR-45"]
+             "MR-35", "MR-46", "MR-47", "MR-37", "MR-38", "MR-39", "MR-40", "MR-45", "MR-53", "MR-54"]
 STATUSES = ("todo", "ok", "stub", "blocked")
 GLOSSARY = """Правила общие с миграцией. При генерации автотеста слова в них значат:
 - «карточка», «юнит», «подшаг» - задание агенту на один G и план PLAN.md;
@@ -108,7 +111,7 @@ def cmd_rules(key):
     ids = list(GEN_RULES) + (["MR-44"] if head.get("step_style") == "flow" else [])
     out, copying, found = ["# Правила кода для генерации " + key + "\n\n" + GLOSSARY], False, []
     for line in source.split("\n"):
-        rule = re.match(r"^- \*\*(MR-[0-9H]+) ·", line)
+        rule = re.match(r"^- \*\*(MR-[0-9H]+[а-я]?) ·", line)
         if rule:
             copying = rule.group(1) in ids
             if copying:
@@ -325,6 +328,13 @@ def cmd_assemble(key):
         imports.append("import " + base_fqn + ";")  # BaseTest в <корень>, тест - в <корень>.tests
     name = head["class"]
     method = name[0].lower() + name[1:-4] if name.endswith("Test") and len(name) > 4 else "scenario"
+    if re.fullmatch(r"[a-z][A-Za-z0-9_]*", head.get("method", "-")):
+        method = head["method"]  # имя метода старого теста - один в один
+    tms = [] if key.startswith("NOTC-") else ["    @TmsLink(\"" + key + "\")"]  # ТК нет: служебный ключ в тест не ставится
+    shown = (title if key.startswith("NOTC-") else "[" + key + "] " + title).replace("\\", "\\\\").replace("\"", "\\\"")
+    target = Path(head["test_file"])
+    if target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()] and head.get("method", "-") != "-":
+        return append_test(path, text, key, target, imports, fields, phases, method, tms, shown, gens, parts)
     base = head.get("base_class", "-")
     out = ["package " + head["package"] + ";", ""] + sorted(imports) + ["", MARK + key,
            "public class " + name + (" extends " + base if base not in ("", "-") else "") + " {", ""]
@@ -333,16 +343,13 @@ def cmd_assemble(key):
     if phases["before"]:
         out += ["    @BeforeEach", "    void before" + suffix + "() {"]
         out += [("        " + l if l.strip() else "") for l in phases["before"]] + ["    }", ""]
-    out += ["    @Test", "    @TmsLink(\"" + key + "\")",
-            "    @DisplayName(\"[" + key + "] " + title.replace("\\", "\\\\").replace("\"", "\\\"") + "\")",
-            "    void " + method + "() {"]
+    out += ["    @Test"] + tms + ["    @DisplayName(\"" + shown + "\")", "    void " + method + "() {"]
     out += [("        " + l if l.strip() else "") for l in phases["test"]]
     out += ["    }"]
     if phases["after"]:
         out += ["", "    @AfterEach", "    void after" + suffix + "() {"]
         out += [("        " + l if l.strip() else "") for l in phases["after"]] + ["    }"]
     out += ["}", ""]
-    target = Path(head["test_file"])
     if target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()]:
         return fail("ФАЙЛ ЕСТЬ: " + str(target) + " создан не autotest-gen - не перезаписываю; поменяй class в плане", 1)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -353,6 +360,50 @@ def cmd_assemble(key):
     print("СОБРАНО: " + str(target) + " · фрагментов " + str(len(parts)) + " · импортов " + str(len(imports)) + " · полей " + str(len(fields)))
     print("ЗАГЛУШКИ: " + (", ".join(stubs) or "нет"))
     print("МЕТОДЫ: @BeforeEach %s · @Test · @AfterEach %s" % ("есть" if phases["before"] else "нет", "есть" if phases["after"] else "нет"))
+    return 0
+
+
+APPEND_END = "// Конец теста autotest-gen "
+
+
+def append_test(path, text, key, target, imports, fields, phases, method, tms, shown, gens, parts):
+    """Класс старого теста уже есть в проекте: тест дописывается в него между метками, остальной код класса не меняется.
+    Подготовка и очистка теста - в его методе (try / finally): @BeforeEach класса выполнялся бы для всех его тестов."""
+    source = read(target)
+    lines = source.split("\n")
+    start = [i for i, l in enumerate(lines) if l.strip() == MARK + key]
+    if start:  # повторная сборка: старый блок этого теста убирается
+        end = next((i for i in range(start[0], len(lines)) if lines[i].strip() == APPEND_END + key), start[0])
+        first = start[0] - 1 if start[0] > 0 and not lines[start[0] - 1].strip() else start[0]
+        del lines[first:end + 1]
+    if re.search(r"\bvoid\s+" + re.escape(method) + r"\s*\(", "\n".join(lines)):
+        return fail("МЕТОД ЕСТЬ: в " + str(target) + " уже есть метод " + method + " - тест не дописан."
+                    " Покажи эту строку человеку и спроси одной строкой «Метод " + method + " уже есть в классе: заменить его?»", 1)
+    have = set(l.strip() for l in lines)
+    last_import = max([i for i, l in enumerate(lines) if l.startswith("import ")] or
+                      [next((i for i, l in enumerate(lines) if l.startswith("package ")), 0)])
+    new_imports = [i for i in sorted(imports) if i not in have and i not in ("import org.junit.jupiter.api.BeforeEach;",
+                                                                              "import org.junit.jupiter.api.AfterEach;")]
+    lines[last_import + 1:last_import + 1] = new_imports
+    names = set(re.findall(r"\b([A-Za-z_]\w*)\s*[=;]", "\n".join(lines)))
+    block = ["    " + MARK + key]
+    block += ["    " + f for f in fields if not (re.search(r"\b([A-Za-z_]\w*)\s*[=;]", f) and re.search(r"\b([A-Za-z_]\w*)\s*[=;]", f).group(1) in names)]
+    block += ["", "    @Test"] + tms + ["    @DisplayName(\"" + shown + "\")", "    void " + method + "() {"]
+    pad = "            " if phases["after"] else "        "
+    body = [(pad + l if l.strip() else "") for l in phases["before"] + phases["test"]]
+    if phases["after"]:
+        block += ["        try {"] + body + ["        } finally {"] + [("            " + l if l.strip() else "") for l in phases["after"]] + ["        }"]
+    else:
+        block += body
+    block += ["    }", "    " + APPEND_END + key]
+    close = max(i for i, l in enumerate(lines) if l.strip() == "}")
+    lines[close:close] = [""] + block
+    target.write_text("\n".join(lines), encoding="utf-8")
+    stubs = [g[0] for g, p in zip(gens, parts) if p["status"] != "ok" or not p["body"].strip() or re.search(r"//\s*STUB\b", p["body"])]
+    path.write_text(journal(set_head(text, "plan_status", "assembled"), "assemble -> дописан в " + str(target)), encoding="utf-8")
+    print("ДОПИСАНО: " + str(target) + " · метод " + method + " · класс уже был в проекте, его остальной код не менялся")
+    print("ЗАГЛУШКИ: " + (", ".join(stubs) or "нет"))
+    print("МЕТОДЫ: @Test" + (" · подготовка и очистка - внутри метода (try / finally)" if phases["before"] or phases["after"] else ""))
     return 0
 
 
@@ -367,6 +418,9 @@ def cmd_check(key, compile_on):
         return fail("НЕТ ТЕСТ-КЛАССА " + str(target) + " - сначала assemble")
     findings = []
     lines = read(target).splitlines()
+    marks = [i for i, l in enumerate(lines) if l.strip() in (MARK + key, APPEND_END + key)]
+    if len(marks) == 2:  # тест дописан в класс человека: проверяется только его блок, чужие строки - пустые
+        lines = [l if marks[0] <= i <= marks[1] else "" for i, l in enumerate(lines)]
     findings += scan(str(target), lines, CHECKS + TEST_ONLY)
     if head.get("package", "-") not in read(target).split("\n", 1)[0]:
         findings.append("ПАКЕТ %s - первая строка не package %s" % (target, head.get("package")))
@@ -395,7 +449,10 @@ def cmd_check(key, compile_on):
     print("КОМПИЛЯЦИЯ: " + status + (" · " + details[0] if details else ""))
     print("ИТОГ: находок " + str(len(findings)) + (" - чисто" if not findings else " - исправь и запусти снова"))
     if not [f for f in findings if not f.startswith("STUB ")] and status in ("ok", "skipped"):
-        path.write_text(journal(set_head(text, "plan_status", "checked"), "check -> чисто"), encoding="utf-8")
+        text = set_head(text, "plan_status", "checked")
+        if "run_status:" in text.split("\n---", 1)[0]:
+            text = set_head(text, "run_status", "-")  # код после проверки ещё не запускался
+        path.write_text(journal(text, "check -> чисто"), encoding="utf-8")
         print("plan_status: checked")
     return 0 if not findings and status in ("ok", "skipped") else 1
 
@@ -490,8 +547,9 @@ def report_result(key, path, text, head, reports, since, run_status, command, ta
             status = run_status  # сборка упала или не уложилась: XML мог остаться от прошлого запуска
         else:
             status = "passed" if counts["tests"] > counts["skipped"] else "no-tests"
+    import at_review
     lines = ["# Запуск автотеста " + key, "", "- Тест-класс: " + head.get("test_file", "-"),
-             "- Команда: " + command, "- Результат: " + status]
+             "- Команда: " + command, "- Результат: " + status, "- Отпечаток кода: " + at_review.stamp(key, text, head)]
     if counts:
         lines.append("- Тестов: %d · упало: %d · пропущено: %d" % (counts["tests"], counts["failures"] + counts["errors"], counts["skipped"]))
     lines += ["", "| Тест-метод | Вид | Сообщение |", "|------------|-----|-----------|"]
@@ -554,10 +612,45 @@ def cmd_run(key, args):
     return report_result(key, path, text, head, reports, since, run_status, command, tail)
 
 
+RUNS = 3  # первый запуск и 2 круга починки
+
+
+def cmd_done(key):
+    """Можно ли писать итог «Задача выполнена»: последний запуск прошёл на том коде, который сейчас в файлах."""
+    import at_review
+    path, text, head = plan(key)
+    if text is None:
+        return fail("НЕТ PLAN.md")
+    if head.get("plan_status") != "reviewed" or not at_review.reviewed_ok(key, text, head):
+        print("ДЕЙСТВИЕ: check и review - код не прошёл проверку и ревью в текущем виде (шаги 5-6), потом run")
+        return 1
+    run = read(folder(key) / "RUN.md")
+    result = re.search(r"(?m)^- Результат: (\S+)", run)
+    if head.get("run_status", "-") in ("", "-") or not result:
+        print("ДЕЙСТВИЕ: run - тест ещё не запускался на этом коде. Запусти без вопроса человеку (шаг 8)")
+        return 1
+    mark = re.search(r"(?m)^- Отпечаток кода: (\S+)", run)
+    if not mark or mark.group(1) != at_review.stamp(key, text, head):
+        print("ДЕЙСТВИЕ: снова run - код менялся после последнего запуска")
+        return 1
+    if result.group(1) == "passed":
+        print("ИТОГ: тест прошёл на текущем коде - итог «Задача выполнена»")
+        return 0
+    runs = len(re.findall(r"run -> ", text))
+    code_falls = re.findall(r"(?m)^\| (\S+) \| КОД \|", run)
+    if code_falls and runs < RUNS:
+        print("ДЕЙСТВИЕ: почини падения КОД (" + ", ".join(code_falls) + ") по шагу 9, потом check, review и снова run."
+              " Запусков " + str(runs) + " из " + str(RUNS))
+        return 1
+    print("ИТОГ: тест не прошёл (" + result.group(1) + ") - итог запуска, падения - в «Осталось человеку»"
+          + (" (кругов починки больше нет)" if code_falls else ""))
+    return 0
+
+
 def main(args):
     reviews = ("review", "review-merge", "review-accept")
-    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "assemble", "check", "run") + reviews:
-        print("Использование: at_tools.py rules|next|assemble|check|run|review|review-merge|review-accept <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
+    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "assemble", "check", "run", "done") + reviews:
+        print("Использование: at_tools.py rules|next|assemble|check|run|done|review|review-merge|review-accept <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
         return 2
     if args[0] in reviews:
         import at_review
@@ -568,7 +661,7 @@ def main(args):
         return cmd_check(args[1], "--no-compile" not in args)
     if args[0] == "run":
         return cmd_run(args[1], args[2:])
-    return {"rules": cmd_rules, "next": cmd_next, "assemble": cmd_assemble}[args[0]](args[1])
+    return {"rules": cmd_rules, "next": cmd_next, "assemble": cmd_assemble, "done": cmd_done}[args[0]](args[1])
 
 
 if __name__ == "__main__":

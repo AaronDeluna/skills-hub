@@ -30,6 +30,8 @@ CHECKS = [
     ("MR-14", r"Thread\.sleep|TimeUnit\.[A-Z]+\.sleep", "sleep вместо ожидания фрейма"),
     ("MR-21", r"\b(TODO|FIXME)\b|TODO-CONST", "TODO в коде - место не доделано"),
     ("STUB", r"//\s*STUB\b", "заглушка: шаг не сгенерирован"),
+    ("MR-54", r"^\s*(public |protected |private )?(static )?(final )?[\w<>\[\],.? ]+\s[a-z]\w*\s*\([^()]*,[^()]*\)\s*(throws [\w., ]+)?\{",
+     "больше 5 параметров - один объект входных данных с билдером"),
 ]
 # только для тест-класса (класса с @Test)
 TEST_ONLY = [("MR-42", r"^\s*(private|protected|static) [^=]*\([^)]*\)\s*(throws [A-Za-z, ]+)?\{", "вспомогательный метод в тест-классе (место - класс шагов)")]
@@ -58,6 +60,14 @@ def comment_lines(lines):
     return result
 
 
+def params(line):
+    """Число параметров в объявлении метода на одной строке. Запятые внутри <...> не считаются."""
+    inside = line[line.find("(") + 1:line.rfind(")")]
+    while re.search(r"<[^<>]*>", inside):
+        inside = re.sub(r"<[^<>]*>", "", inside)
+    return len([p for p in inside.split(",") if p.strip()])
+
+
 def scan_items(lines, checks):
     """Находки по строкам: список (правило, номер строки, что не так, строка)."""
     found, comments = [], comment_lines(lines)
@@ -70,6 +80,8 @@ def scan_items(lines, checks):
                     continue
                 if rule == "MR-15" and re.match(r"\s*@(Link|TmsLink|Issue)\s*\(", line):
                     continue  # ссылка allure на ТК или задачу - не адрес стенда и не секрет
+                if rule == "MR-54" and params(line) <= 5:
+                    continue
                 if rule == "MR-53" and not re.search(r"(?i)contains\(", line + (lines[number - 2] if number > 1 else "")):
                     continue  # формат до минуты без сравнения «содержит» - не находка
                 found.append((rule, number, message, line.strip()[:140]))

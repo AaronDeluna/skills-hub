@@ -398,8 +398,10 @@ def describe_tests(report, root, java_files, test_roots, build_text):
     lowered = build_text.lower()
     libs = [name for name in ("playwright", "selenide") if name in lowered]
     report["project"]["ui_lib"] = libs[0] if len(libs) == 1 else ("playwright+selenide" if libs else "-")
-    report["project"]["step_style"] = "flow" if flow and flow >= steps else ("steps" if steps else
-                                     (style_match.group(1) if style_match else "plain"))
+    # решение человека в .gigacode/data/PROJECT.md главнее стиля из кода: им пишутся все новые тесты
+    chosen = re.search(r"(?m)^- Стиль шагов: (steps|flow)\s*$", read(Path(".gigacode") / "data" / "PROJECT.md"))
+    report["project"]["step_style"] = chosen.group(1) if chosen else ("flow" if flow and flow >= steps else ("steps" if steps else
+                                     (style_match.group(1) if style_match else "plain")))
 
 
 def run_compile(report, command, timeout):

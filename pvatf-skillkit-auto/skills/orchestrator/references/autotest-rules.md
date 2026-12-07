@@ -123,6 +123,8 @@
     Нельзя: тест-класс рядом с `BaseTest` в `<корень>`, конфигурация в `<корень>.tests.config`.
     Нужно: `ru.sber.demo.tests.Bnk101Test`, `ru.sber.demo.config.DemoEnvironmentConfiguration`.
     Проект уже был (нет `ENV-INIT.md`) -> пакеты как у существующих классов проекта.
-    Стиль шагов (`steps` или `flow`) - строка «Стиль шагов» в `ENV-INIT.md`, его выбирают один раз
-    при создании проекта и дальше держат: `steps` - классы шагов, FlowRunner не вводится; `flow` -
-    классы-флоу и FlowRunner.
+    Стиль шагов (`steps` или `flow`) - строка «Стиль шагов» в `.gigacode/data/PROJECT.md`. Его выбирают
+    один раз на проект и дальше держат: `steps` - классы шагов, FlowRunner не вводится; `flow` -
+    классы-флоу и FlowRunner. Строки нет -> `tc_plan.py build` печатает `НУЖЕН СТИЛЬ ШАГОВ`. Вопрос не
+    задавай (правило 8): запиши `tc_plan.py style steps` и добавь в итог строку
+    `Нужно от человека: подтвердить стиль шагов steps или сменить командой tc_plan.py style flow`.
