@@ -193,10 +193,33 @@ def cmd_next(key):
     import at_review
     fixes = at_review.fixes(key, g[0])
     if fixes:
-        lines.append("- ИСПРАВЬ (находки ревью прошлого круга в коде этого G; место в тест-классе правишь во фрагменте):")
+        lines.append("- ИСПРАВЬ (находки проверки, ревью или запуска в коде этого G; место в тест-классе правишь во фрагменте;"
+                     " как исправлять - " + str(SKILL / "references" / "generation.md") + ", раздел «Исправление находок check»;"
+                     " фрагмент перепиши целиком в тот же файл):")
         lines += ["  - " + f for f in fixes]
     print("\n".join(lines))
     return 0
+
+
+FIX_KINDS = ("- РЕВЬЮ ", "- ПРОВЕРКА ", "- ЗАПУСК ")
+FRAG_STAMP = re.compile(r"(?m)^- Фрагмент до исправления: (\S+)$")
+PLACE = re.compile(r"([\w./\\:-]+?\.(?:java|kt)):\[?(\d+)")
+CHECK_ROUNDS = 3
+
+
+def frag_sha(key, gid):
+    import hashlib
+    return hashlib.sha1(read(folder(key) / "fragments" / (gid + ".md")).encode("utf-8")).hexdigest()[:12]
+
+
+def fix_head(key, gid, title):
+    """Шапка fix/<G-n>.md: отпечаток фрагмента до исправления. mark ok сверяет его - фрагмент должен переписать агент."""
+    return "# " + title + " " + gid + "\n\n- Фрагмент до исправления: " + frag_sha(key, gid) + "\n\n"
+
+
+def fix_pending(key, gid):
+    stamp = FRAG_STAMP.search(read(folder(key) / "fix" / (gid + ".md")))
+    return bool(stamp) and stamp.group(1) == frag_sha(key, gid)
 
 
 def cmd_mark(key, gid, status):
@@ -211,6 +234,10 @@ def cmd_mark(key, gid, status):
     frag = folder(key) / "fragments" / (gid + ".md")
     if status == "ok" and not frag.is_file():
         return fail("нет фрагмента fragments/" + gid + ".md - агент его не записал; статус не меняю", 1)
+    if status == "ok" and fix_pending(key, gid):
+        return fail("ФРАГМЕНТ НЕ ИЗМЕНЁН: у " + gid + " есть задание ИСПРАВЬ (fix/" + gid + ".md), а fragments/" + gid + ".md"
+                    " тот же, что до него. Передай задание из next " + key + " агенту pvatf-generator дословно - исправляет он."
+                    " Сам код и фрагмент не правь", 1)
     if status in ("stub", "blocked") and not frag.is_file():
         # заглушка с комментарием «// Шаг <n>» на каждый шаг G: проверка покрытия видит шаг,
         # а строка STUB уходит в итог человеку
@@ -447,7 +474,8 @@ def cmd_check(key, compile_on):
     for f in findings:
         print(f)
     print("КОМПИЛЯЦИЯ: " + status + (" · " + details[0] if details else ""))
-    print("ИТОГ: находок " + str(len(findings)) + (" - чисто" if not findings else " - исправь и запусти снова"))
+    print("ИТОГ: находок " + str(len(findings)) + (" - чисто" if not findings else
+          " - дальше at_tools.py fix " + key + ": находки уйдут агенту pvatf-generator. Сам код не правь"))
     if not [f for f in findings if not f.startswith("STUB ")] and status in ("ok", "skipped"):
         text = set_head(text, "plan_status", "checked")
         if "run_status:" in text.split("\n---", 1)[0]:
@@ -509,8 +537,10 @@ def kind_of(text):
     return "КОД"
 
 
-def parse_report(path):
-    """JUnit XML -> (счётчики, падения [(метод, вид, сообщение)])."""
+def parse_report(path, names=None):
+    """JUnit XML -> (счётчики, падения [(метод, вид, сообщение, место)]). Место - первая строка стека в файле
+    кода теста (names: имя файла -> путь), «<путь>:<строка>»; нет такой - «-»."""
+    names = names or {}
     import xml.etree.ElementTree as ET
     try:
         root = ET.parse(str(path)).getroot()
@@ -529,15 +559,17 @@ def parse_report(path):
             for bad in list(case.findall("failure")) + list(case.findall("error")):
                 body = (bad.get("type", "") + ": " + (bad.get("message") or "") + "\n" + (bad.text or "")).strip()
                 first = next((l.strip() for l in body.splitlines() if l.strip()), "-")
-                falls.append((case.get("name", "-"), kind_of(body), first[:300]))
+                place = next((names[f] + ":" + n for f, n in re.findall(r"\((\w+\.(?:java|kt)):(\d+)\)", body) if f in names), "-")
+                falls.append((case.get("name", "-"), kind_of(body), first[:300], place))
     return counts, falls
 
 
 def report_result(key, path, text, head, reports, since, run_status, command, tail):
     found = [r for r in reports if r.is_file() and r.stat().st_mtime >= since]
     counts, falls = (None, [])
+    import at_review
     if found:
-        counts, falls = parse_report(found[0])
+        counts, falls = parse_report(found[0], {Path(c).name: c.replace("\\", "/") for c in at_review.code(key, text, head)})
     if counts is None:
         status = run_status if run_status != "ok" else "no-report"
     else:
@@ -547,13 +579,12 @@ def report_result(key, path, text, head, reports, since, run_status, command, ta
             status = run_status  # сборка упала или не уложилась: XML мог остаться от прошлого запуска
         else:
             status = "passed" if counts["tests"] > counts["skipped"] else "no-tests"
-    import at_review
     lines = ["# Запуск автотеста " + key, "", "- Тест-класс: " + head.get("test_file", "-"),
              "- Команда: " + command, "- Результат: " + status, "- Отпечаток кода: " + at_review.stamp(key, text, head)]
     if counts:
         lines.append("- Тестов: %d · упало: %d · пропущено: %d" % (counts["tests"], counts["failures"] + counts["errors"], counts["skipped"]))
-    lines += ["", "| Тест-метод | Вид | Сообщение |", "|------------|-----|-----------|"]
-    lines += ["| %s | %s | %s |" % (m, k, s.replace("|", "\\|")) for m, k, s in falls] or ["| нет | - | - |"]
+    lines += ["", "| Тест-метод | Вид | Сообщение | Место |", "|------------|-----|-----------|-------|"]
+    lines += ["| %s | %s | %s | %s |" % (m, k, s.replace("|", "\\|"), w) for m, k, s, w in falls] or ["| нет | - | - | - |"]
     if status in ("no-report", "timeout", "error") and tail:
         lines += ["", "Последние строки вывода:", "", "```"] + tail + ["```"]
     (folder(key) / "RUN.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -565,8 +596,8 @@ def report_result(key, path, text, head, reports, since, run_status, command, ta
         print("РЕЗУЛЬТАТ: " + status + " - отчёта " + str(reports[0]) + " нет")
         for line in tail[-15:]:
             print("  " + line)
-    for m, k, s in falls:
-        print("ПАДЕНИЕ " + m + " " + k + ": " + s)
+    for m, k, s, w in falls:
+        print("ПАДЕНИЕ " + m + " " + k + ": " + s + (" · место " + w if w != "-" else ""))
     print("ОТЧЁТ: " + str(folder(key) / "RUN.md").replace("\\", "/"))
     return 0 if status == "passed" else 1
 
@@ -639,7 +670,8 @@ def cmd_done(key):
     runs = len(re.findall(r"run -> ", text))
     code_falls = re.findall(r"(?m)^\| (\S+) \| КОД \|", run)
     if code_falls and runs < RUNS:
-        print("ДЕЙСТВИЕ: почини падения КОД (" + ", ".join(code_falls) + ") по шагу 9, потом check, review и снова run."
+        print("ДЕЙСТВИЕ: fix " + key + " - падения КОД (" + ", ".join(code_falls) + ") уйдут агенту pvatf-generator;"
+              " потом next -> агент -> mark ok, assemble, check, review и снова run. Сам код не правь."
               " Запусков " + str(runs) + " из " + str(RUNS))
         return 1
     print("ИТОГ: тест не прошёл (" + result.group(1) + ") - итог запуска, падения - в «Осталось человеку»"
@@ -647,10 +679,75 @@ def cmd_done(key):
     return 0
 
 
+def cmd_fix(key):
+    """Находки check или падения КОД запуска -> задания агенту pvatf-generator. Основной чат код не правит:
+    G - хозяин места - возвращается в todo, строки находок - в fix/<G-n>.md, их покажет next в разделе ИСПРАВЬ."""
+    import at_review
+    path, text, head = plan(key)
+    if text is None:
+        return fail("НЕТ PLAN.md")
+    status = head.get("plan_status")
+    tail = text.split("check -> чисто")[-1]
+    if status == "assembled":
+        kind = "ПРОВЕРКА"
+        items = [l[2:-2].replace("\\|", "|") for l in read(folder(key) / "CHECK.md").splitlines()
+                 if l.startswith("| ") and l not in ("| Находка |", "| нет |") and not l.startswith("| STUB ")]
+        if len(re.findall(r"fix -> ПРОВЕРКА", tail)) >= CHECK_ROUNDS:
+            return fail("СТОП: " + str(CHECK_ROUNDS) + " круга исправления check не дали чистой проверки. Итог: находки из CHECK.md"
+                        " - в «Осталось человеку». Сам код не правь", 1)
+    elif status == "reviewed" and head.get("run_status") == "failed":
+        kind = "ЗАПУСК"
+        items = [m + " КОД: " + msg + " · место " + w for m, msg, w in
+                 re.findall(r"(?m)^\| (\S+) \| КОД \| (.*) \| (\S+) \|$", read(folder(key) / "RUN.md"))]
+        if len(re.findall(r"run -> ", text)) >= RUNS:
+            return fail("СТОП: кругов починки запуска больше нет (" + str(RUNS) + " запуска). Падения - в «Осталось человеку»", 1)
+    else:
+        return fail("ИСПРАВЛЯТЬ НЕЧЕГО: fix - после check с находками (plan_status assembled) или после run с падениями КОД"
+                    " (plan_status reviewed, run_status failed). Сейчас plan_status " + str(status), 1)
+    if not items:
+        return fail("ИСПРАВЛЯТЬ НЕЧЕГО: находок для агента нет (" + kind + ")", 1)
+    ok = at_review.generated(text)
+    by_step = {s.strip(): g[0] for g in at_review.gens(text) for s in g[1].split(",")}
+    routed, lost = {}, []
+    for item in items:
+        g = ""
+        cover = re.match(r"ПОКРЫТИЕ шаг (\S+)", item)
+        named = re.match(r"ФАЙЛ (\S+) - назван во фрагменте", item)
+        place = PLACE.search(item)
+        if cover:
+            g = by_step.get(cover.group(1), "")
+        elif named:
+            g = next((gid for gid in ok if named.group(1) in fragment(folder(key) / "fragments" / (gid + ".md"))["files"]), "")
+        elif place:
+            try:
+                g = at_review.owner(key, text, head, ["", "", place.group(1).replace("\\", "/") + ":" + place.group(2)])
+            except (ValueError, TypeError, IndexError):
+                g = ""
+        (routed.setdefault(g, []) if g in ok else lost).append(item)
+    if lost:
+        for item in lost:
+            print("  - " + item)
+        return fail("СТОП: строки выше не в коде агента (нет G-хозяина места). Агента не запускай, сам не правь."
+                    " Итог: эти строки - в «Осталось человеку»", 1)
+    at_review.drop_fixes(key)
+    for g, lines in routed.items():
+        fix = at_review.fix_path(key, g)
+        fix.parent.mkdir(parents=True, exist_ok=True)
+        fix.write_text(fix_head(key, g, "Находки " + kind.lower() + " в коде") + "\n".join("- " + kind + " " + l for l in lines) + "\n",
+                       encoding="utf-8")
+    path.write_text(journal(text, "fix -> " + kind + ": " + ", ".join(sorted(routed))), encoding="utf-8")
+    for g in sorted(routed):
+        cmd_mark(key, g, "todo")
+    print("ЗАДАНИЯ АГЕНТУ: " + kind + " · " + str(len(items)) + " строк · вернул в todo: " + ", ".join(sorted(routed)))
+    print("ДАЛЬШЕ: next " + key + " -> задание агенту pvatf-generator дословно -> mark ok (по каждому G), потом assemble и check."
+          " Сам код, фрагменты и тест-класс не правь")
+    return 0
+
+
 def main(args):
     reviews = ("review", "review-merge", "review-accept")
-    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "assemble", "check", "run", "done") + reviews:
-        print("Использование: at_tools.py rules|next|assemble|check|run|done|review|review-merge|review-accept <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
+    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "assemble", "check", "fix", "run", "done") + reviews:
+        print("Использование: at_tools.py rules|next|assemble|check|fix|run|done|review|review-merge|review-accept <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
         return 2
     if args[0] in reviews:
         import at_review
@@ -661,7 +758,7 @@ def main(args):
         return cmd_check(args[1], "--no-compile" not in args)
     if args[0] == "run":
         return cmd_run(args[1], args[2:])
-    return {"rules": cmd_rules, "next": cmd_next, "assemble": cmd_assemble, "done": cmd_done}[args[0]](args[1])
+    return {"rules": cmd_rules, "next": cmd_next, "assemble": cmd_assemble, "fix": cmd_fix, "done": cmd_done}[args[0]](args[1])
 
 
 if __name__ == "__main__":

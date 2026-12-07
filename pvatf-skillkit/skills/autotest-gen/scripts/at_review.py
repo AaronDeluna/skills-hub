@@ -394,7 +394,7 @@ def cmd_merge(key):
     for g, items in groups.items():
         fix = fix_path(key, g)
         fix.parent.mkdir(parents=True, exist_ok=True)
-        fix.write_text("# Находки ревью в коде " + g + "\n\n" + "\n".join("- РЕВЬЮ " + finding_line(n) for n in items) + "\n", encoding="utf-8")
+        fix.write_text(at.fix_head(key, g, "Находки ревью в коде") + "\n".join("- РЕВЬЮ " + finding_line(n) for n in items) + "\n", encoding="utf-8")
         at.cmd_mark(key, g, "todo")
     print("НАХОДКИ РЕВЬЮ: " + str(len(finds)) + " · круг " + str(number) + " из " + str(ROUNDS) + " · вернул в todo: " + ", ".join(groups))
     print("НУЖНО: " + TOOL + " next " + key + " (находки уже в задании, раздел ИСПРАВЬ) -> агент pvatf-generator -> mark ok;"
@@ -418,5 +418,5 @@ def cmd_accept(key):
 
 
 def fixes(key, gid):
-    """Строки раздела ИСПРАВЬ задания G: находки ревью из fix/<G-n>.md."""
-    return [l[2:] for l in at.read(fix_path(key, gid)).splitlines() if l.startswith("- РЕВЬЮ ")]
+    """Строки раздела ИСПРАВЬ задания G: находки ревью, проверки и запуска из fix/<G-n>.md."""
+    return [l[2:] for l in at.read(fix_path(key, gid)).splitlines() if l.startswith(at.FIX_KINDS)]

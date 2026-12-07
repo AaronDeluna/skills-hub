@@ -50,6 +50,11 @@ def main():
     args = sys.argv[1:]
     if args and args[0] == "--notes-fresh":
         return notes_fresh(args[1:])
+    import env_fix
+    if env_fix.pending():
+        print("СТОП: выдано задание агенту pvatf-env-fixer (" + str(env_fix.TASK).replace("\\", "/") + "), его ответ не принят."
+              " Сначала агент и env_fix.py merge (агент 2 раза не ответил - env_fix.py drop). Файлы окружения сам не правь")
+        return 1
     compile_on = True
     as_json = False
     timeout = DEFAULT_TIMEOUT

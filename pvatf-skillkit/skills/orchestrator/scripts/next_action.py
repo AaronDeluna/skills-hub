@@ -33,7 +33,7 @@ MIGRATION = DATA / "migration"
 AUTOTEST = DATA / "autotest"
 REVIEW = DATA / "autotest-review"
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-checker", "pvatf-code-analyst", "pvatf-docs", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
+AGENT_NAMES = ["pvatf-checker", "pvatf-code-analyst", "pvatf-docs", "pvatf-env-fixer", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
 BATCH_LIMIT = 5
 STATUSES = ["todo", "in-progress", "done", "blocked"]
 

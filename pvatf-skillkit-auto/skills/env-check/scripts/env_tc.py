@@ -64,6 +64,11 @@ def main(args):
         print("Использование: env_tc.py <ключ ТК> [--no-compile]")
         return 2
     key = keys[0]
+    import env_fix
+    if env_fix.pending():
+        print("СТОП: выдано задание агенту pvatf-env-fixer (" + str(env_fix.TASK).replace("\\", "/") + "), его ответ не принят."
+              " Сначала агент и env_fix.py merge (агент 2 раза не ответил - env_fix.py drop). Файлы окружения сам не правь")
+        return 1
     plan_file = OUT_DIR / key / "PLAN.md"
     if not plan_file.is_file():
         print("НЕТ ПЛАНА: " + str(plan_file).replace("\\", "/") + " - сначала autotest-plan")
