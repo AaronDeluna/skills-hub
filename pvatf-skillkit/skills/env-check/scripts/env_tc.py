@@ -163,18 +163,27 @@ def tc_data(tc):
             before = text[:match.start()]
             name = re.search(r"([A-Za-z][\w\-]*)\s*[:=]\s*$", before)
             data["rest"].append({"name": name.group(1) if name else "-", "url": url})
-        if not JDBC.search(text):
+        if not JDBC.search(text) and AUTH.search(text) and not HEADER.search(text):
+            # логин в заголовке, параметре или теле запроса - тестовые данные шага, не настройка окружения
             login = word_after(text, ("логин", "login"))
             if login:
                 data["user"].append({"login": login, "password": word_after(text, ("пароль", "password"))})
     return data
 
 
+AUTH = re.compile(r"авториз|аутентиф|сесси|войти|вход\b|sign.?in|log.?in\s+(?:page|form)", re.I)
+HEADER = re.compile(r"заголов|header|параметр|тел[оеа] запроса|body|query", re.I)
+NOT_VALUE = {"из", "в", "во", "на", "для", "по", "и", "или", "с", "со", "от", "к", "не", "нет", "это", "как",
+             "пользователя", "заголовка", "заголовке", "запроса", "from", "in", "of", "for", "the", "is"}
+
+
 def word_after(text, words):
+    """Значение после слова: «логин: x», «login = `x`», «пароль 123». Служебное слово («логин из заголовка») - не значение."""
     for word in words:
-        match = re.search(r"\b" + word + r"\s*[:=]?\s+([^\s,;|]+)", text, flags=re.I)
-        if match:
-            return match.group(1).strip(".")
+        for match in re.finditer(r"\b" + word + r"(?!\w)`?\s*[:=]?\s*[`'\"]?([^\s,;|`'\"]+)", text, flags=re.I):
+            value = match.group(1).strip(".")
+            if value.lower() not in NOT_VALUE and re.search(r"\w", value):
+                return value
     return None
 
 
