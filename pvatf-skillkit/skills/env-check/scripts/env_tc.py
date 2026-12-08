@@ -21,6 +21,9 @@
   регистрацию для них агент делает по ответу документации;
 - каждое значение подключения из ТК (адрес REST-клиента, адрес, пользователь и пароль БД,
   логин и пароль пользователя) записано в файл настроек (src/test/resources) или в класс *Configuration;
+- перенос старого теста: каждое подключение старого проекта, которое использует тест (OLD-CONNECTIONS.md,
+  «Используется тестом: да»), есть ключом в настройках нового проекта; нет - строка «подключение» (значения
+  переносит агент pvatf-env-fixer из файла старого проекта, человека не спрашивают);
 - тесты компилируются (команда из env_check.py).
 Имена ключей настроек и классов скрипт не знает и не проверяет - их даёт документация фрейма.
 
@@ -109,6 +112,10 @@ def main(args):
     for name, value in values(data):
         if value not in stored:
             need.append(("значение", name, value))
+    for conf_key, place, kind in old_connections(OUT_DIR / key / "OLD-CONNECTIONS.md"):
+        leaf = conf_key.split(".")[-1]
+        if not re.search(r"(?m)^\s*[\w.\-]*\b" + re.escape(leaf) + r"\s*[=:]", stored):
+            need.append(("подключение", kind, "из старого проекта: " + place + " · ключ " + conf_key))
     compile_status = "skipped"
     if compile_on:
         compile_status = run_compile(root)
@@ -235,6 +242,16 @@ def method_body(text, start):
             if depth == 0:
                 return text[open_at:i + 1]
     return text[open_at:]
+
+
+def old_connections(path):
+    """Строки OLD-CONNECTIONS.md (пишет code_read.py merge) с «Используется тестом: да»: (ключ, файл:строка, вид)."""
+    out = []
+    for line in env_check.read(path).splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []
+        if len(cells) == 4 and cells[3] == "да":
+            out.append((cells[0], cells[1], cells[2]))
+    return out
 
 
 def stored_text(root):

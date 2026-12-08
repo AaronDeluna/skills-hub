@@ -178,6 +178,9 @@ def split_step(s):
     return rows
 
 
+WEAK_UI = {"поле", "форм", "экран", "отображается"}  # слова UI, которые бывают и в проверках БД и ответа
+
+
 def classify_rows(rows, ui_lib):
     for r in rows:
         r["type"] = tcc.step_type(r["action"])
@@ -187,6 +190,9 @@ def classify_rows(rows, ui_lib):
         if group == "UNKNOWN_GROUP":
             group, tech, label, conf, found = tcc.classify(r["expected"])
             conf = "MEDIUM" if conf == "HIGH" else conf
+        if group == "ui" and ui_lib in ("", "-") and set(found) <= WEAK_UI:
+            # «поле», «форма», «отображается» есть и в проверках БД и ответа; в проекте нет UI - это не UI-шаг
+            group, tech, label, conf, found = "UNKNOWN_GROUP", "UNKNOWN_TECHNOLOGY", "-", "LOW", []
         r.update(group=group, tech=tech, label=label, conf=conf, why=", ".join(found[:3]) or "-")
     for index, r in enumerate(rows):
         if r["group"] != "UNKNOWN_GROUP":
@@ -331,12 +337,31 @@ def class_name(tc):
 
 # ---------- запись ----------
 
+def existing_class(roots, name):
+    """(путь, пакет) тест-класса с этим именем в тестовых каталогах проекта; нет или их несколько - None."""
+    hits = [f for r in roots if Path(r).is_dir() for f in Path(r).rglob(name + ".java")]
+    if len(hits) != 1:
+        return None
+    pkg = re.search(r"(?m)^\s*package\s+([\w.]+)\s*;", hits[0].read_text(encoding="utf-8", errors="replace"))
+    return hits[0].as_posix(), (pkg.group(1) if pkg else "-")
+
+
+def init_tests_package():
+    """Новый проект (ENV-INIT.md): тест-классы - в «<Корень пакетов>.tests» (autotest-rules.md, правило 13)."""
+    init = Path(".gigacode") / "data" / "autotest" / "ENV-INIT.md"
+    root = re.search(r"(?m)^- Корень пакетов:\s*([\w.]+)\s*$", init.read_text(encoding="utf-8") if init.is_file() else "")
+    return root.group(1) + ".tests" if root else ""
+
+
 def render(tc, check, env, rows, groups, consts, vars_, index, needs):
     project = env.get("project", {})
-    package = project.get("test_package") or project.get("base_package") or "-"
+    package = project.get("test_package") or project.get("base_package") or init_tests_package() or "-"
     roots = project.get("test_roots") or ["src/test/java"]
     name = class_name(tc)
     test_file = roots[0].rstrip("/") + "/" + (package.replace(".", "/") + "/" if package != "-" else "") + name + ".java"
+    found = existing_class(roots, name)
+    if found:  # класс с этим именем уже есть (перенос второго теста того же класса) - дописываем в него, второй класс не создаём
+        test_file, package = found
     bases = project.get("base_test_classes") or []
     base = bases[0].split("/")[-1].replace(".java", "").replace(".kt", "") if bases else "-"
     base_fqn = "-"
@@ -474,8 +499,11 @@ def validate(key):
     problems = []
     if head.get("tc_status") == "FAIL":
         problems.append("tc_status FAIL - тест-кейс не прошёл проверку, нужен исправленный ТК")
-    if not JAVA_NAME.fullmatch(head.get("class", "")) or not head.get("class", "").endswith("Test"):
-        problems.append("class «" + head.get("class", "") + "» - нужно имя Java с большой буквы и окончанием Test")
+    old_class = re.search(r"(?m)^- Класс теста: (\S+)\s*$", (plan.parent / "TC.md").read_text(encoding="utf-8") if (plan.parent / "TC.md").is_file() else "")
+    keeps_old = bool(old_class) and old_class.group(1) == head.get("class", "")  # перенос: имя старого класса один в один
+    if not JAVA_NAME.fullmatch(head.get("class", "")) or not (head.get("class", "").endswith("Test") or keeps_old):
+        problems.append("class «" + head.get("class", "") + "» - нужно имя Java с большой буквы и окончанием Test"
+                        " (перенос старого теста - имя старого класса без изменений)")
     if not JAVA_PACKAGE.fullmatch(head.get("package", "")):
         problems.append("package «" + head.get("package", "") + "» - нужен пакет Java, например ru.sber.demo.tests")
     if not head.get("test_file", "").endswith("/" + head.get("class", "") + ".java"):

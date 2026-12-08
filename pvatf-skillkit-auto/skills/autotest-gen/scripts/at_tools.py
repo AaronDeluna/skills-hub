@@ -2,7 +2,10 @@
 """Инструменты генерации автотеста по плану (скилл autotest-gen). Запуск из корня проекта:
 
   python3 <скилл>/scripts/at_tools.py rules <ключ ТК>              - правила кода и конспект в rules-now.md, docs-now.md
+  python3 <скилл>/scripts/at_tools.py docs <ключ ТК> [skip <метка> <причина>] - документация до кода: по каждой
+      метке G со статусом todo в конспекте есть запись; нет - готовое задание агенту pvatf-docs (код 1)
   python3 <скилл>/scripts/at_tools.py next <ключ ТК>               - задание агенту pvatf-generator на следующий G
+                                                                    (метка без конспекта - СНАЧАЛА ДОКУМЕНТАЦИЯ, код 1)
   python3 <скилл>/scripts/at_tools.py mark <ключ ТК> <G-n> <статус> - статус G в плане: ok / stub / blocked / todo
   python3 <скилл>/scripts/at_tools.py assemble <ключ ТК>           - собрать тест-класс из фрагментов
   python3 <скилл>/scripts/at_tools.py check <ключ ТК> [--no-compile] - самопроверка кода, покрытие шагов, компиляция
@@ -143,6 +146,92 @@ def cmd_rules(key):
     return 1 if missing else 0
 
 
+# ---------- docs: документация до кода ----------
+
+DOC_SKIP = re.compile(r"(?m)^\| at_tools \| docs skip (\S+):")
+NO_DOCS = ("-", "", "common")
+
+
+def note_records(label):
+    """Записи конспекта по метке в обоих каталогах: [(ID, статус)]."""
+    out = []
+    for base in NOTE_DIRS:
+        for rec in re.finditer(r"(?ms)^#{2,3} (D-[A-Za-z0-9-]+-\d+)\b(.*?)(?=^#{1,3} |\Z)", read(base / (label + ".md"))):
+            status = re.search(r"(?m)^- Статус:\s*(.+?)\s*$", rec.group(2))
+            out.append((rec.group(1), status.group(1) if status else "-"))
+    return out
+
+
+def doc_table():
+    """Таблица правила 3 autotest-rules.md: метка -> (раздел документации, якорь)."""
+    table = {}
+    for line in read(SKILL / "references" / "autotest-rules.md").split("\n"):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("| `") else []
+        if len(cells) == 3:
+            labels = re.findall(r"`([\w-]+)`", cells[0])
+            sections, anchors = cells[1].split(" / "), cells[2].split(" / ")
+            for i, label in enumerate(labels):
+                table[label] = (sections[min(i, len(sections) - 1)], anchors[min(i, len(anchors) - 1)])
+    return table
+
+
+def docs_missing(key, text):
+    """Метки G со статусом todo, по которым в конспекте нет ни одной записи и нет пропуска в журнале."""
+    skipped = set(DOC_SKIP.findall(text))
+    labels = []
+    for g in section_rows(text, "3. Порядок генерации"):
+        if len(g) >= 8 and g[7] == "todo" and g[4] not in NO_DOCS and g[4] not in labels:
+            labels.append(g[4])
+    return [l for l in labels if not note_records(l) and l not in skipped]
+
+
+def cmd_docs(key, args):
+    path, text, head = plan(key)
+    if text is None:
+        return fail("НЕТ PLAN.md: сначала autotest-plan")
+    if args[:1] == ["skip"]:
+        if len(args) < 3:
+            return fail("docs <ключ ТК> skip <метка> <причина>")
+        path.write_text(journal(text, "docs skip " + args[1] + ": " + " ".join(args[2:])), encoding="utf-8")
+        print("ПРОПУСК ЗАПИСАН: метка " + args[1] + " - код по ней без конспекта, места без документации -> stub")
+        return 0
+    gens = section_rows(text, "3. Порядок генерации")
+    steps = {r[0]: r for r in section_rows(text, "2. Шаги")}
+    missing = docs_missing(key, text)
+    table = doc_table()
+    for label in sorted({g[4] for g in gens if len(g) >= 8 and g[4] not in NO_DOCS}):
+        recs = note_records(label)
+        mark = "пропуск в журнале" if label in DOC_SKIP.findall(text) else ("записей " + str(len(recs)) + " (" + ", ".join(
+            r + " " + st for r, st in recs[:6]) + ("..." if len(recs) > 6 else "") + ")" if recs else "НЕТ ЗАПИСЕЙ")
+        print("МЕТКА " + label + ": " + mark)
+    if not missing:
+        print("ДОКУМЕНТАЦИЯ ГОТОВА: по всем меткам G есть конспект - дальше at_tools.py next " + key)
+        return 0
+    for label in missing:
+        section, anchor = table.get(label, ("нет в списке", "нет"))
+        ids = [s.strip() for g in gens if len(g) >= 8 and g[4] == label for s in g[1].split(",")]
+        acts = [steps[i][1] for i in ids if i in steps][:4]
+        checks = [steps[i][2] for i in ids if i in steps and steps[i][2] not in ("-", "")][:3]
+        print("")
+        print("ЗАДАНИЕ для агента pvatf-docs по метке " + label + " (перед ним notes.py task " + label + " doc-notes, две строки вывода - в конец задания):")
+        print("- Технология: " + label)
+        print("- Раздел документации: " + section)
+        print("- Вопросы:")
+        print("  1. Как подключить и настроить " + (anchor if anchor != "нет" else "сервис раздела «" + section + "»")
+              + ": зависимость, регистрация в конфигурации окружения, ключи настроек")
+        print("  2. Каким классом и методами фрейма выполнить: " + "; ".join(acts or ["действия шагов этого раздела"]))
+        print("  3. Какими matcher проверить: " + "; ".join(checks or ["ожидаемый результат шагов"]))
+        print("- Якорь технологии: " + anchor)
+        print("- Ключевые слова из прошлых ответов документации: нет")
+        print("- Формулировки, которые уже пробовали и они НИЧЕГО не дали: нет")
+        print("- Уже есть в конспекте: нет")
+        print("- Артефакт: ТК: " + " | ".join("шаг " + i + " " + steps[i][1] + " -> " + steps[i][2] for i in ids if i in steps)[:1500])
+    print("")
+    print("ДАЛЬШЕ: по каждой метке - notes.py task, агент pvatf-docs, notes.py merge (ДАЛЬШЕ из merge - агент pvatf-examples), потом"
+          " at_tools.py rules " + key + " и снова docs. Документация недоступна - at_tools.py docs " + key + " skip <метка> <причина>")
+    return 1
+
+
 # ---------- next / mark ----------
 
 def cmd_next(key):
@@ -156,6 +245,11 @@ def cmd_next(key):
     todo = [g for g in gens if len(g) >= 8 and g[7] == "todo"]
     if not todo:
         print("ВСЕ G ГОТОВЫ: " + ", ".join(g[0] + " " + g[7] for g in gens) + " - дальше assemble")
+        return 1
+    missing = docs_missing(key, text)
+    if missing:
+        print("СНАЧАЛА ДОКУМЕНТАЦИЯ: по меткам " + ", ".join(missing) + " в конспекте нет записей. Код до документации не пишется."
+              " Запусти at_tools.py docs " + key)
         return 1
     g = todo[0]
     tc = read(folder(key) / "TC.md")
@@ -316,6 +410,27 @@ def lift_shared(phases):
     return fields
 
 
+FIELD_NAME = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|public|protected|static|final)\s+)*"
+                        r"[A-Za-z_][\w.]*(?:<[^=;]*>)?(?:\[\])?\s+([A-Za-z_]\w*)\s*(?:=|;)")
+
+
+def field_statements(block):
+    """Блок fields фрагмента -> объявления целиком: строки до «;» в конце. Строка продолжения (SQL, условия
+    через «+») остаётся со своим объявлением - знак «=» внутри строки не считается новым полем."""
+    out, current = [], []
+    for line in block.split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        current.append(line)
+        if line.endswith(";") or (len(current) == 1 and line.startswith(("//", "@")) and not FIELD_NAME.match(line)):
+            out.append(current)
+            current = []
+    if current:
+        out.append(current)
+    return out
+
+
 def cmd_assemble(key):
     path, text, head = plan(key)
     if text is None:
@@ -325,18 +440,38 @@ def cmd_assemble(key):
     if not_ready:
         return fail("НЕ ГОТОВЫ: " + ", ".join(not_ready) + " - сначала next/mark по каждому G", 1)
     parts = [fragment(folder(key) / "fragments" / (g[0] + ".md")) for g in gens]
-    imports, fields, field_names = [], [], set()
-    for p in parts:
+    imports, fields, owners, clashes = [], [], {}, {}
+    for g, p in zip(gens, parts):
         for line in p["imports"].split("\n"):
             line = line.strip()
             if line.startswith("import ") and line not in imports:
                 imports.append(line)
-        for line in p["fields"].split("\n"):
-            name = re.search(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
-            if line.strip() and (not name or name.group(1) not in field_names):
-                fields.append(line.strip())
-                if name:
-                    field_names.add(name.group(1))
+        for statement in field_statements(p["fields"]):
+            name = FIELD_NAME.match(statement[0])
+            if name and name.group(1) in owners:
+                first_g, first = owners[name.group(1)]
+                if " ".join(first).split() != " ".join(statement).split():  # то же имя, другое значение - не теряем молча
+                    clashes.setdefault(g[0], []).append("ПРОВЕРКА поле " + name.group(1) + " уже объявлено в " + first_g
+                                                        + " с другим значением. Нужно: используй поле " + first_g
+                                                        + " или дай своему полю другое имя (и замени его в теле)")
+                continue  # то же объявление уже есть
+            if not name and "\n".join(statement) in "\n".join(fields):
+                continue  # тот же комментарий или аннотация уже есть
+            fields += statement
+            if name:
+                owners[name.group(1)] = (g[0], statement)
+    if clashes:
+        import at_review
+        for gid, lines in clashes.items():
+            fix = at_review.fix_path(key, gid)
+            fix.parent.mkdir(parents=True, exist_ok=True)
+            fix.write_text(fix_head(key, gid, "Конфликт полей при сборке") + "\n".join("- " + l for l in lines) + "\n", encoding="utf-8")
+            cmd_mark(key, gid, "todo")
+            for l in lines:
+                print("  - " + gid + ": " + l)
+        path.write_text(journal(read(path), "assemble -> конфликт полей: " + ", ".join(sorted(clashes))), encoding="utf-8")
+        return fail("КОНФЛИКТ ПОЛЕЙ: тест-класс не собран, " + ", ".join(sorted(clashes)) + " вернул в todo. ДАЛЬШЕ: next " + key
+                    + " -> задание агенту pvatf-generator дословно -> mark ok -> assemble. Сам фрагменты не правь", 1)
     tc_head = read(folder(key) / "TC.md").split("\n", 1)[0].lstrip("# ")
     title = tc_head.split("·", 1)[1].strip() if "·" in tc_head else tc_head
     types = {r[0]: r[3] for r in section_rows(text, "2. Шаги") if len(r) > 3}
@@ -436,6 +571,26 @@ def append_test(path, text, key, target, imports, fields, phases, method, tms, s
 
 # ---------- check ----------
 
+def norm(finding):
+    """Находка без номеров строк: после пересборки класса строки сдвигаются, а находка та же."""
+    return re.sub(r":\[?\d+\]?", "", finding.replace("\\", "/")).strip()
+
+
+def accepted(key):
+    """Находки, оставленные человеку (ACCEPTED.md): у места нет G-хозяина или так решил человек. check их не считает."""
+    return {norm(l[2:].split(" · решение: ")[0]) for l in read(folder(key) / "ACCEPTED.md").splitlines() if l.startswith("- ")}
+
+
+def accept(key, items, why):
+    path = folder(key) / "ACCEPTED.md"
+    old = read(path) or "# Оставлено человеку " + key + "\n\nНаходки, которые агент не исправляет. check их не считает, итог - «Осталось человеку».\n\n"
+    have = accepted(key)
+    new = ["- " + i + " · решение: " + why for i in items if norm(i) not in have]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(old + "".join(l + "\n" for l in new), encoding="utf-8")
+    return len(new)
+
+
 def cmd_check(key, compile_on):
     path, text, head = plan(key)
     if text is None:
@@ -467,22 +622,30 @@ def cmd_check(key, compile_on):
     status, details = ("skipped", ["--no-compile"]) if not compile_on else compile_project(540)
     if status == "failed":
         findings += ["КОМПИЛЯЦИЯ " + d for d in details]
+    left = accepted(key)
+    real = [f for f in findings if not f.startswith("STUB ") and norm(f) not in left]  # заглушка и принятое - не находки
+    kept = [f for f in findings if not f.startswith("STUB ") and norm(f) in left]
+    stubs = [f for f in findings if f.startswith("STUB ")]
     report = ["# Проверка автотеста " + key, "", "- Тест-класс: " + str(target), "- Компиляция: " + status,
-              "- Находок: " + str(len(findings)), "", "| Находка |", "|---------|"]
+              "- Находок: " + str(len(real)), "- Заглушек: " + str(len(stubs)), "", "| Находка |", "|---------|"]
     report += ["| " + f.replace("|", "\\|") + " |" for f in findings] or ["| нет |"]
     (folder(key) / "CHECK.md").write_text("\n".join(report) + "\n", encoding="utf-8")
     for f in findings:
         print(f)
     print("КОМПИЛЯЦИЯ: " + status + (" · " + details[0] if details else ""))
-    print("ИТОГ: находок " + str(len(findings)) + (" - чисто" if not findings else
+    if stubs:
+        print("ЗАГЛУШКИ: " + str(len(stubs)) + " - это не находки, агенту не уходят. Итог: строки STUB - в «Осталось человеку»")
+    if kept:
+        print("ОСТАВЛЕНО ЧЕЛОВЕКУ: " + str(len(kept)) + " (ACCEPTED.md) - не находки для агента. Итог: эти строки - в «Осталось человеку»")
+    print("ИТОГ: находок " + str(len(real)) + (" - чисто" if not real else
           " - дальше at_tools.py fix " + key + ": находки уйдут агенту pvatf-generator. Сам код не правь"))
-    if not [f for f in findings if not f.startswith("STUB ")] and status in ("ok", "skipped"):
+    if not real and status in ("ok", "skipped"):
         text = set_head(text, "plan_status", "checked")
         if "run_status:" in text.split("\n---", 1)[0]:
             text = set_head(text, "run_status", "-")  # код после проверки ещё не запускался
         path.write_text(journal(text, "check -> чисто"), encoding="utf-8")
         print("plan_status: checked")
-    return 0 if not findings and status in ("ok", "skipped") else 1
+    return 0 if not real and status in ("ok", "skipped") else 1
 
 
 # ---------- run / report ----------
@@ -492,6 +655,10 @@ STAND = re.compile(r"ConnectException|Connection refused|Connection reset|Unknow
                    r"SocketTimeout|Read timed out|connect timed out|SSLHandshake|PKIX path|"
                    r"\b(?:status|code|статус)\D{0,12}(?:401|403|502|503|504)\b", re.I)
 CHECK_FAIL = re.compile(r"AssertionError|AssertionFailedError|ComparisonFailure|MultipleFailuresError|SoftAssert", re.I)
+# окружение проекта: сервис не зарегистрирован, нет настроек или драйвера - чинит агент окружения, а не генератор
+ENVIRONMENT = re.compile(r"ServiceNotFound|IllegalConfig|ConfigurationException|DatabaseConnectionError|No suitable driver|"
+                         r"ClassNotFoundException\S*:\s*\S*(?:Driver|jdbc)|NoClassDefFoundError|"
+                         r"(?:properties|\.yml|\.yaml)\S*\s*(?:not found|не найден)|Missing (?:configuration|property)", re.I)
 
 
 def set_or_add_head(text, name, value):
@@ -532,6 +699,8 @@ def run_argv(env, head):
 def kind_of(text):
     if STAND.search(text):
         return "СТЕНД"
+    if ENVIRONMENT.search(text):
+        return "ОКРУЖЕНИЕ"
     if CHECK_FAIL.search(text):
         return "ПРОВЕРКА"
     return "КОД"
@@ -643,7 +812,18 @@ def cmd_run(key, args):
     return report_result(key, path, text, head, reports, since, run_status, command, tail)
 
 
-RUNS = 3  # первый запуск и 2 круга починки
+RUNS = 3  # первый запуск и 2 круга починки кода
+FIX_RUN_ROUNDS = RUNS - 1  # круги считаются только по fix -> ЗАПУСК: падения окружения и стенда их не тратят
+ENV_ROUNDS = 2  # круги правки окружения после падений ОКРУЖЕНИЕ (агент pvatf-env-fixer)
+
+
+def run_rounds(text):
+    return len(re.findall(r"fix -> ЗАПУСК", text))
+
+
+def code_items(run):
+    """Строки RUN.md с падением КОД: (метод, сообщение, место)."""
+    return re.findall(r"(?m)^\| (\S+) \| КОД \| (.*) \| (\S+) \|$", run)
 
 
 def cmd_done(key):
@@ -667,12 +847,29 @@ def cmd_done(key):
     if result.group(1) == "passed":
         print("ИТОГ: тест прошёл на текущем коде - итог «Задача выполнена»")
         return 0
-    runs = len(re.findall(r"run -> ", text))
-    code_falls = re.findall(r"(?m)^\| (\S+) \| КОД \|", run)
-    if code_falls and runs < RUNS:
+    rounds = run_rounds(text)
+    env_falls = re.findall(r"(?m)^\| (\S+) \| ОКРУЖЕНИЕ \|", run)
+    setup = DATA / "ENV-SETUP.md"
+    if env_falls and setup.is_file() and setup.stat().st_mtime > (folder(key) / "RUN.md").stat().st_mtime:
+        print("ДЕЙСТВИЕ: снова run - окружение исправлено после последнего запуска (ENV-SETUP.md новее RUN.md)")
+        return 1
+    if env_falls and len(re.findall(r"done -> ОКРУЖЕНИЕ", text)) >= ENV_ROUNDS:
+        print("ИТОГ: тест не прошёл (окружение) - " + str(ENV_ROUNDS) + " круга правки окружения не помогли."
+              " Итог запуска, падения ОКРУЖЕНИЕ - в «Осталось человеку». Конфиги сам не правь")
+        return 0
+    if env_falls:
+        if text.rfind("run -> ") > text.rfind("done -> ОКРУЖЕНИЕ"):  # повторный done на том же запуске круг не считает
+            path.write_text(journal(text, "done -> ОКРУЖЕНИЕ: " + ", ".join(env_falls)), encoding="utf-8")
+        print("ДЕЙСТВИЕ: env_fix.py task " + key + " - падения ОКРУЖЕНИЕ (" + ", ".join(env_falls) + "): сервис, настройки"
+              " или драйвер. Скрипт env-check выдаст задание агенту pvatf-env-fixer, потом env_fix.py merge и снова run."
+              " Конфиги и код сам не правь. Круги починки кода это не тратит")
+        return 1
+    left = accepted(key)
+    code_falls = [m for m, msg, w in code_items(run) if norm(m + " КОД: " + msg + " · место " + w) not in left]
+    if code_falls and rounds < FIX_RUN_ROUNDS:
         print("ДЕЙСТВИЕ: fix " + key + " - падения КОД (" + ", ".join(code_falls) + ") уйдут агенту pvatf-generator;"
               " потом next -> агент -> mark ok, assemble, check, review и снова run. Сам код не правь."
-              " Запусков " + str(runs) + " из " + str(RUNS))
+              " Кругов починки " + str(rounds) + " из " + str(FIX_RUN_ROUNDS))
         return 1
     print("ИТОГ: тест не прошёл (" + result.group(1) + ") - итог запуска, падения - в «Осталось человеку»"
           + (" (кругов починки больше нет)" if code_falls else ""))
@@ -697,10 +894,12 @@ def cmd_fix(key):
                         " - в «Осталось человеку». Сам код не правь", 1)
     elif status == "reviewed" and head.get("run_status") == "failed":
         kind = "ЗАПУСК"
-        items = [m + " КОД: " + msg + " · место " + w for m, msg, w in
-                 re.findall(r"(?m)^\| (\S+) \| КОД \| (.*) \| (\S+) \|$", read(folder(key) / "RUN.md"))]
-        if len(re.findall(r"run -> ", text)) >= RUNS:
-            return fail("СТОП: кругов починки запуска больше нет (" + str(RUNS) + " запуска). Падения - в «Осталось человеку»", 1)
+        left = accepted(key)
+        items = [i for i in (m + " КОД: " + msg + " · место " + w for m, msg, w in code_items(read(folder(key) / "RUN.md")))
+                 if norm(i) not in left]
+        if run_rounds(text) >= FIX_RUN_ROUNDS:
+            return fail("СТОП: кругов починки кода больше нет (" + str(FIX_RUN_ROUNDS) + " из " + str(FIX_RUN_ROUNDS)
+                        + "). Итог: падения КОД - в «Осталось человеку». Сам код не правь, свой fix-файл не пиши", 1)
     else:
         return fail("ИСПРАВЛЯТЬ НЕЧЕГО: fix - после check с находками (plan_status assembled) или после run с падениями КОД"
                     " (plan_status reviewed, run_status failed). Сейчас plan_status " + str(status), 1)
@@ -727,8 +926,13 @@ def cmd_fix(key):
     if lost:
         for item in lost:
             print("  - " + item)
-        return fail("СТОП: строки выше не в коде агента (нет G-хозяина места). Агента не запускай, сам не правь."
-                    " Итог: эти строки - в «Осталось человеку»", 1)
+        accept(key, lost, "нет G-хозяина места (код собрал скрипт из шапки плана или класс человека)")
+        print("ОСТАВЛЕНО ЧЕЛОВЕКУ: строки выше не в коде агента - записаны в " + str(folder(key) / "ACCEPTED.md").replace("\\", "/")
+              + ", check их больше не считает. Итог: эти строки - в «Осталось человеку». Шапку плана и код сам не правь")
+    if not routed:
+        path.write_text(journal(text, "fix -> " + kind + ": оставлено человеку " + str(len(lost))), encoding="utf-8")
+        print("ДАЛЬШЕ: check " + key + (" (находок для агента нет)" if kind == "ПРОВЕРКА" else " -> итог запуска: падения - в «Осталось человеку»"))
+        return 0
     at_review.drop_fixes(key)
     for g, lines in routed.items():
         fix = at_review.fix_path(key, g)
@@ -738,7 +942,7 @@ def cmd_fix(key):
     path.write_text(journal(text, "fix -> " + kind + ": " + ", ".join(sorted(routed))), encoding="utf-8")
     for g in sorted(routed):
         cmd_mark(key, g, "todo")
-    print("ЗАДАНИЯ АГЕНТУ: " + kind + " · " + str(len(items)) + " строк · вернул в todo: " + ", ".join(sorted(routed)))
+    print("ЗАДАНИЯ АГЕНТУ: " + kind + " · " + str(sum(len(v) for v in routed.values())) + " строк · вернул в todo: " + ", ".join(sorted(routed)))
     print("ДАЛЬШЕ: next " + key + " -> задание агенту pvatf-generator дословно -> mark ok (по каждому G), потом assemble и check."
           " Сам код, фрагменты и тест-класс не правь")
     return 0
@@ -746,8 +950,8 @@ def cmd_fix(key):
 
 def main(args):
     reviews = ("review", "review-merge", "review-accept")
-    if len(args) < 2 or args[0] not in ("rules", "next", "mark", "assemble", "check", "fix", "run", "done") + reviews:
-        print("Использование: at_tools.py rules|next|assemble|check|fix|run|done|review|review-merge|review-accept <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
+    if len(args) < 2 or args[0] not in ("rules", "docs", "next", "mark", "assemble", "check", "fix", "run", "done") + reviews:
+        print("Использование: at_tools.py rules|docs|next|assemble|check|fix|run|done|review|review-merge|review-accept <ключ ТК> | mark <ключ ТК> <G-n> <статус>")
         return 2
     if args[0] in reviews:
         import at_review
@@ -758,6 +962,8 @@ def main(args):
         return cmd_check(args[1], "--no-compile" not in args)
     if args[0] == "run":
         return cmd_run(args[1], args[2:])
+    if args[0] == "docs":
+        return cmd_docs(args[1], args[2:])
     return {"rules": cmd_rules, "next": cmd_next, "assemble": cmd_assemble, "fix": cmd_fix, "done": cmd_done}[args[0]](args[1])
 
 

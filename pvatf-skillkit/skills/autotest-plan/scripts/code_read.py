@@ -109,6 +109,77 @@ def class_files(path, rounds=3):
     return seen[:60]
 
 
+CONFIG_FILES = (".properties", ".yml", ".yaml", ".conf")
+CONN_KIND = [("сертификат", r"cert|keystore|truststore|ssl|tls|jks|p12|pfx"),
+             ("БД", r"jdbc|datasource|database|\bdb\b|db[._-]|schema"),
+             ("учётка", r"login|user|username|password|passwd|pwd|pass\b|token|secret|client[._-]?id"),
+             ("адрес", r"url|uri|host|port|endpoint|base[._-]?path|baseuri|address|bootstrap|broker")]
+
+
+def conn_kind(key):
+    low = key.lower()
+    return next((kind for kind, rx in CONN_KIND if re.search(rx, low)), "")
+
+
+def config_keys(path):
+    """(ключ, строка) из файла настроек. properties - «ключ=», yaml - путь по отступам. Значения не читаются в вывод."""
+    keys, stack = [], []
+    yaml = path.suffix in (".yml", ".yaml")
+    for number, line in enumerate(read(path).splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith(("#", "!", "//", "-")):
+            continue
+        if yaml:
+            m = re.match(r"^(\s*)([\w.\-]+)\s*:", line)
+            if not m:
+                continue
+            depth = len(m.group(1))
+            stack = [(d, k) for d, k in stack if d < depth] + [(depth, m.group(2))]
+            keys.append((".".join(k for _, k in stack), number))
+        else:
+            m = re.match(r"^\s*([\w.\-]+)\s*[=:]", line)
+            if m:
+                keys.append((m.group(1), number))
+    return keys
+
+
+def old_connections(key):
+    """Подключения старого проекта: ключи настроек с адресами, учётками, сертификатами и БД. Только имена ключей
+    и места - значения в файл не попадают. Ключ «используется тестом» - его имя есть в коде теста или его классов."""
+    path, _, _ = source_of(key)
+    if not path or not Path(path).is_file():
+        return None, []
+    root = project_of(path)
+    code = "\n".join(read(f) for f in [Path(path)] + class_files(path))
+    rows = []
+    for current, dirs, files in os.walk(str(root)):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP)
+        for name in sorted(files):
+            f = Path(current) / name
+            if not name.endswith(CONFIG_FILES) or name.startswith(".env"):
+                continue
+            for conf_key, number in config_keys(f):
+                kind = conn_kind(conf_key)
+                if kind:
+                    leaf = conf_key.split(".")[-1]
+                    used = conf_key in code or ('"' + leaf + '"') in code
+                    rows.append((not used, conf_key, show(f) + ":" + str(number), kind, "да" if used else "нет"))
+    return root, sorted(rows)[:80]
+
+
+def write_old_connections(key):
+    root, rows = old_connections(key)
+    if root is None:
+        return 0
+    lines = ["# Подключения старого проекта " + key, "",
+             "Пишет code_read.py merge. Только имена ключей и места - значений здесь нет. Значения агент pvatf-env-fixer",
+             "переносит из файла старого проекта в настройки нового. Человека про них не спрашивают.", "",
+             "- Старый проект: " + show(root), "",
+             "| Ключ | Файл:строка | Вид | Используется тестом |", "|------|-------------|-----|---------------------|"]
+    lines += ["| %s | %s | %s | %s |" % r[1:] for r in rows] or ["| нет | - | - | - |"]
+    (folder(key) / "OLD-CONNECTIONS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return len([r for r in rows if r[4] == "да"])
+
+
 def show(path):
     try:
         return Path(path).resolve().relative_to(Path(".").resolve()).as_posix()
@@ -312,8 +383,11 @@ def cmd_merge(key):
     for name in ("CODE.md", "CODE-ERRORS.md"):
         if (tasks / name).is_file():
             (tasks / name).unlink()
+    used = write_old_connections(key)
     out("ИТОГ: разбор принят · тест " + field(tc, "Метод теста") + " · шагов " + str(len(data["Шаги"]))
-        + " · строк «не шаг» " + str(len(data["Не шаги"])), "ФАЙЛ: " + show(tc_path))
+        + " · строк «не шаг» " + str(len(data["Не шаги"])), "ФАЙЛ: " + show(tc_path),
+        "ПОДКЛЮЧЕНИЯ СТАРОГО ПРОЕКТА: " + show(folder(key) / "OLD-CONNECTIONS.md") + " · используются тестом " + str(used)
+        + " - их значения перенесёт агент окружения, человека про адреса и учётки не спрашивай")
     return 0
 
 

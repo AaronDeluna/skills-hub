@@ -14,6 +14,11 @@
         (до 200 знаков), «Как подключить» (до 150) и, если запись не «найден», «Чего не
         хватило» (до 150 знаков).
         <где записано> - для миграции: этап карты или юнит M-nnn (строка «- Записано:»).
+        Принимает и ответ pvatf-examples (статус «НЕТ В ПРИМЕРЕ», поле «Какие слова искал», «Источник»).
+        Есть записи «найден частично» / «НЕТ В ДОКЕ» и сохранён путь к проекту-примеру - печатает
+        готовое задание агенту pvatf-examples (строка ДАЛЬШЕ).
+  python3 <каталог скилла>/scripts/notes.py example [<путь>]  - сохранить путь к проекту-примеру в
+      .gigacode/data/PROJECT.md (один раз на проект) или показать сохранённый
 
 Конспект лежит в двух местах, оба читаются: .gigacode/data/doc-notes/ (общий для окружения
 и генерации автотестов) и .gigacode/data/migration/doc-notes/ (миграция). find и list смотрят
@@ -31,8 +36,10 @@ DATA = Path(".gigacode") / "data"
 NOTE_DIRS = [DATA / "doc-notes", DATA / "migration" / "doc-notes"]
 HEAD = re.compile(r"^#{2,3} D-[A-Za-z0-9-]+-[0-9]+\b")
 DIRS = {"doc-notes": DATA / "doc-notes", "migration/doc-notes": DATA / "migration" / "doc-notes"}
-STATUSES = ("найден", "найден частично", "НЕТ В ДОКЕ")
-FIELDS = ("Статус", "Что использовать", "Формулировки запросов")
+STATUSES = ("найден", "найден частично", "НЕТ В ДОКЕ", "НЕТ В ПРИМЕРЕ")
+FIELDS = ("Статус", "Что использовать")
+QUERIES = ("Формулировки запросов", "Какие слова искал")  # pvatf-docs пишет первое, pvatf-examples - второе
+PROJECT = DATA / "PROJECT.md"  # общие решения проекта: стиль шагов, путь к проекту-примеру
 DICT_HEAD = "### Ключевые слова документации"
 
 
@@ -174,13 +181,16 @@ def check_records(tech, records, words, first):
         for field in FIELDS:
             if not re.search(r"(?m)^- " + field + ":", body):
                 errors.append(rid + ": нет поля «- " + field + ":»")
+        if not any(re.search(r"(?m)^- " + q + ":", body) for q in QUERIES):
+            errors.append(rid + ": нет поля «- Формулировки запросов:» (pvatf-docs) или «- Какие слова искал:» (pvatf-examples)")
         status = re.search(r"(?m)^- Статус:\s*(.+?)\s*$", body)
         if status and status.group(1) not in STATUSES:
             errors.append(rid + ": статус «" + status.group(1) + "», можно только: " + " | ".join(STATUSES))
         use = re.search(r"(?m)^- Что использовать:\s*(.*?)\s*$", body)
         if status and status.group(1) == "найден" and use and use.group(1) in ("", "-"):
             errors.append(rid + ": статус «найден», а «Что использовать» пусто")
-    found_any = any(re.search(r"(?m)^- Статус:\s*найден", "\n".join(r[2])) for r in records)
+    found_any = any(re.search(r"(?m)^- Статус:\s*найден", "\n".join(r[2])) and re.search(r"(?m)^- Формулировки запросов:", "\n".join(r[2]))
+                    for r in records)  # словарь пишет pvatf-docs; у ответа проекта-примера его нет
     if found_any and not words:
         errors.append("нет раздела «" + DICT_HEAD + "» со списком «- <слово> - <что это>»")
     return errors
@@ -229,7 +239,8 @@ def cmd_merge(tech, folder, where):
         print("ОШИБКА: файл " + inbox.as_posix() + " не прошёл проверку, конспект не менялся:")
         for e in errors:
             print("- " + e)
-        print("Запусти агента pvatf-docs ещё раз с тем же заданием и строкой: «Прошлый файл не прошёл проверку: <строки выше>».")
+        agent = "pvatf-examples" if "- Какие слова искал:" in inbox.read_text(encoding="utf-8") else "pvatf-docs"
+        print("Запусти агента " + agent + " ещё раз с тем же заданием и строкой: «Прошлый файл не прошёл проверку: <строки выше>».")
         return 1
     target = folder / (tech + ".md")
     if folder.name == "doc-notes" and folder.parent.name == "migration":
@@ -243,9 +254,52 @@ def cmd_merge(tech, folder, where):
         count[m.group(1)].append(rid)
     print("ОК: " + target.as_posix() + " + " + records[0][0] + ".." + records[-1][0]
           + " · найден " + str(len(count["найден"])) + " · найден частично: " + (", ".join(count["найден частично"]) or "-")
-          + " · НЕТ В ДОКЕ: " + (", ".join(count["НЕТ В ДОКЕ"]) or "-"))
+          + " · НЕТ В ДОКЕ: " + (", ".join(count["НЕТ В ДОКЕ"]) or "-")
+          + (" · НЕТ В ПРИМЕРЕ: " + ", ".join(count["НЕТ В ПРИМЕРЕ"]) if count["НЕТ В ПРИМЕРЕ"] else ""))
     for rid, question, body in records:
         print(short_line(rid, question, body))
+    # только ответы документации (pvatf-docs): ответ проекта-примера второй раз в пример не отправляется
+    missed = [(rid, question) for rid, question, body in records
+              if re.search(r"(?m)^- Статус:\s*(найден частично|НЕТ В ДОКЕ)\s*$", "\n".join(body))
+              and re.search(r"(?m)^- Формулировки запросов:", "\n".join(body))]
+    example = example_path()
+    if missed and example and folder == DIRS["doc-notes"]:
+        print("ДАЛЬШЕ: вопросы " + ", ".join(r for r, _ in missed) + " - документация не ответила полностью, а проект-пример есть."
+              " Задание агенту pvatf-examples (передай дословно), потом снова notes.py merge " + tech + " doc-notes:")
+        print("- Путь: " + example)
+        print("- Что это: проект-пример (драфт)")
+        print("- Технология: " + tech)
+        print("- Вопросы:")
+        for n, (_, question) in enumerate(missed, 1):
+            print("  " + str(n) + ". " + question)
+        cmd_task(tech, folder)
+    elif missed:
+        print("ПРИМЕРА НЕТ: путь к проекту-примеру не сохранён (notes.py example <путь>) - вопросы " + ", ".join(r for r, _ in missed)
+              + " остаются без ответа: место не делается и пишется в итог")
+    return 0
+
+
+def example_path():
+    """Путь к проекту-примеру из .gigacode/data/PROJECT.md (строка «- Проект-пример: <путь>»); нет - ""."""
+    text = PROJECT.read_text(encoding="utf-8") if PROJECT.is_file() else ""
+    m = re.search(r"(?m)^- Проект-пример:\s*(.+?)\s*$", text)
+    return m.group(1) if m and m.group(1) not in ("-", "нет") else ""
+
+
+def cmd_example(path):
+    """Сохранить путь к проекту-примеру один раз на проект: его читают все следующие тесты и скиллы."""
+    if not path:
+        print("ПРОЕКТ-ПРИМЕР: " + (example_path() or "не сохранён"))
+        return 0
+    if not Path(path).is_dir():
+        print("НЕТ КАТАЛОГА: " + path + " - путь к проекту-примеру не сохранён")
+        return 1
+    text = PROJECT.read_text(encoding="utf-8") if PROJECT.is_file() else "# Решения проекта\n"
+    line = "- Проект-пример: " + Path(path).resolve().as_posix()
+    text = re.sub(r"(?m)^- Проект-пример:.*$", lambda m: line, text) if "- Проект-пример:" in text else text.rstrip("\n") + "\n" + line + "\n"
+    PROJECT.parent.mkdir(parents=True, exist_ok=True)
+    PROJECT.write_text(text, encoding="utf-8")
+    print("ПРОЕКТ-ПРИМЕР СОХРАНЁН: " + line[len("- Проект-пример: "):] + " · файл " + PROJECT.as_posix())
     return 0
 
 
@@ -260,18 +314,20 @@ def short_line(rid, question, body):
     rec.text = "\n".join(body)
     status = rec.field("Статус")
     line = "- " + rid + " · " + status + " · " + cut(question, 80)
-    if status != "НЕТ В ДОКЕ":
+    if status not in ("НЕТ В ДОКЕ", "НЕТ В ПРИМЕРЕ"):
         line += " · Что использовать: " + cut(rec.field("Что использовать"), 200)
         line += " · Как подключить: " + cut(rec.field("Как подключить") or "-", 150)
-    if status != "найден":
+    if status not in ("найден",):
         line += " · Чего не хватило: " + cut(rec.field("Чего не хватило") or "-", 150)
     return line
 
 
 def main(args):
+    if args[:1] == ["example"]:
+        return cmd_example(" ".join(args[1:]).strip())
     if len(args) < 2:
         print("Использование: notes.py list <tech> | find <tech> <слова...> | show <D-id...> | next <tech>"
-              " | task <tech> <каталог> | merge <tech> <каталог> [<где записано>]")
+              " | task <tech> <каталог> | merge <tech> <каталог> [<где записано>] | example [<путь к проекту-примеру>]")
         return 2
     command = args[0]
     if command in ("task", "merge"):

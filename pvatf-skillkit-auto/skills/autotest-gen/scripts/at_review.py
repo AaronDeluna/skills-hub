@@ -316,6 +316,11 @@ def owner(key, text, head, finding):
     return gs[0] if gs else ""
 
 
+def place_file(place):
+    """Место находки без номера строки: «Flow1.java:120» -> «Flow1.java»."""
+    return re.sub(r":\[?\d+.*$", "", place.strip().strip("`").replace("\\", "/"))
+
+
 def finding_line(n):
     return n[1] + " " + n[2] + ": " + n[3] + ". Нужно: " + n[4] + " [" + n[5] + "]"
 
@@ -363,6 +368,11 @@ def cmd_merge(key):
         return 1
     number += 1
     finds = table_rows(answer, "Находки", FINDS)
+    taken = {(r[2], place_file(r[3])) for r in log_rows(key) if len(r) >= 8 and r[7] in ("принята человеком", "решить человеку")}
+    again = [n for n in finds if (n[1], place_file(n[2])) in taken]
+    for n in again:  # человек уже принял это правило в этом файле - второй раз не спрашиваем
+        print("ПРИНЯТО РАНЕЕ (не находка): " + finding_line(n))
+    finds = [n for n in finds if n not in again]
     if not finds:
         save_state(key, fp, "ok", 0)
         close_found(key, "исправлена")

@@ -433,9 +433,14 @@ def autotest(args):
         say("очередь " + want, "каталог тест-кейсов - добавить в очередь (autotest_queue.py add " + want
             + "), потом снова next_action.py autotest queue")
         return
-    if want and ("/" in want or "\\" in want or re.search(r"\.(md|xml|json|log|txt|java|kt)$", want) or Path(want).is_dir()):
-        say("autotest-plan", "новый тест-кейс из артефакта " + want + " - разбор, проверка, план")
-        return
+    if want and ("/" in want or "\\" in want or re.search(r"\.(md|xml|json|log|txt|java|kt)(#\w+)?$", want) or Path(want).is_dir()):
+        known = keys_of_origin(want)
+        if known:  # этот артефакт уже разобран: дальше - по ключу, а не новый разбор (иначе круг autotest-plan)
+            want = known[0]
+            print("ЗАМЕТКА: " + args[0] + " уже разобран под ключом " + want + " - дальше Шаг 2 с аргументом «autotest " + want + "»")
+        else:
+            say("autotest-plan", "новый тест-кейс из артефакта " + want + " - разбор, проверка, план")
+            return
     rows = []
     for plan in sorted(AUTOTEST.glob("*/PLAN.md")) if AUTOTEST.is_dir() else []:
         head = front_matter(read(plan) or "")
@@ -461,6 +466,25 @@ def autotest(args):
     failed = [tc for tc, _, tc_status in rows if tc_status == "FAIL"]
     note = "; тест-кейсы с FAIL ждут исправления: " + ", ".join(failed) if failed else ""
     say("autotest-plan", "незаконченных тест-кейсов нет - нужен новый: попроси путь к файлу ТК (md, xml или json) или ключ ТК в Zephyr" + note)
+
+
+def keys_of_origin(want):
+    """Ключи, под которыми этот артефакт уже разобран (строка «Файл источника» в TC.md, её пишет tc_convert.py).
+    Файл без метода находит и «<файл>#<метод>». Незаконченные ключи - первыми."""
+    want = want.replace("\\", "/").rstrip("/")
+    found = []
+    for tc in sorted(AUTOTEST.glob("*/TC.md")) if AUTOTEST.is_dir() else []:
+        origin = re.search(r"(?m)^- Файл источника: (.+?)\s*$", read(tc) or "")
+        if not origin:
+            continue
+        value = origin.group(1).replace("\\", "/")
+        if value == want or value.startswith(want + "#") or value.endswith("/" + want) or ("/" + want + "#") in value:
+            head = front_matter(read(tc.parent / "PLAN.md") or "")
+            done = head.get("plan_status") == "reviewed" and head.get("run_status") == "passed"
+            found.append((done, tc.parent.name))
+    if "#" not in want:  # файл без метода: готовые тесты этого класса не мешают взять следующий
+        found = [f for f in found if not f[0]]
+    return [k for _, k in sorted(found)]
 
 
 def queue_next(explicit):
@@ -649,6 +673,12 @@ def main(args):
     elif args and args[0].startswith("-"):
         print("Использование: next_action.py [M-<n> | M-<a>..M-<b> | autotest [ключ ТК | queue | run <ключ ТК>] | env [check|setup|update|init] | review [файл теста] | deps | check-migration | update-map]")
         return 2
+    elif not args and not (MIGRATION / "MIGRATION-MAP.md").is_file() and AUTOTEST.is_dir() and any(AUTOTEST.glob("*/PLAN.md")):
+        # Шаг 2 без аргумента после автотеста: карты миграции нет - ведём по последнему тесту, а не в migration-map
+        last = max(AUTOTEST.glob("*/PLAN.md"), key=lambda p: p.stat().st_mtime)
+        print("ЗАМЕТКА: аргумента нет, карты миграции нет - последний тест " + last.parent.name + "; дальше Шаг 2 с аргументом «autotest "
+              + last.parent.name + "»")
+        autotest([last.parent.name])
     else:
         migration(args)
     return 0

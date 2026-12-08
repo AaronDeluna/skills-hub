@@ -30,6 +30,8 @@
 4. Ответ агент пишет в файл сам, в конспект `.gigacode/data/doc-notes/<метка>.md` его
    переносит `notes.py merge <метка> doc-notes` (порядок - `references/autotest-rules.md`,
    правило 2). Сам конспект не правишь.
+4а. В выводе `merge` строка `ДАЛЬШЕ` с заданием `pvatf-examples` -> агент `pvatf-examples` с этим
+   заданием дословно, потом снова `notes.py merge <метка> doc-notes`. Строка `ПРИМЕРА НЕТ` -> п.5.
 5. `at_tools.py rules <ключ>` - обновляет `docs-now.md` для агента.
 
 ## Исправление находок check

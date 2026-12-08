@@ -51,6 +51,22 @@ def watched():
     return sorted(found)
 
 
+def tc_needs(key):
+    """Строки таблицы ENV-TC.md (пишет env_tc.py): | Что нужно | Чего | Подробно | -> «НУЖНО: что · чего · подробно»."""
+    out = []
+    for line in read(DATA / key / "ENV-TC.md").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else []
+        if len(cells) == 3 and cells[0] not in ("Что нужно", "-") and not set(cells[0]) <= set("-: "):
+            out.append("НУЖНО: " + " · ".join(cells))
+    return out
+
+
+def run_needs(key):
+    """Падения запуска вида ОКРУЖЕНИЕ из RUN.md (пишет at_tools.py run): сервис, настройки, драйвер."""
+    return ["НУЖНО: окружение · падение запуска " + m + " · " + msg
+            for m, msg in re.findall(r"(?m)^\| (\S+) \| ОКРУЖЕНИЕ \| (.*) \| \S+ \|$", read(DATA / key / "RUN.md"))]
+
+
 def cmd_task(key):
     try:
         env = json.loads(read(DATA / "ENV.json") or "{}")
@@ -61,14 +77,18 @@ def cmd_task(key):
                 and not str(p.get("code", "")).startswith("COMPILE_")]
     needs = []
     if key:
-        needs = [l for l in read(DATA / key / "ENV-TC.md").splitlines() if l.startswith("НУЖНО: ")]
+        needs = tc_needs(key) + run_needs(key)
     if not problems and not needs:
-        print("ПРАВИТЬ НЕЧЕГО: в ENV.json нет проблем critical / warning" + (", в ENV-TC.md нет строк НУЖНО" if key else ""))
+        print("ПРАВИТЬ НЕЧЕГО: в ENV.json нет проблем critical / warning" + (
+            ", в ENV-TC.md нет строк «Что нужно», в RUN.md нет падений ОКРУЖЕНИЕ" if key else ""))
         return 1
     root = str(Path(".").resolve()).replace("\\", "/")
     read_first = [str(SKILL / "references" / "setup.md").replace("\\", "/") + " - разделы 3 «Правки» и 5.2 «Правки» целиком",
                   str(SKILL / "references" / "autotest-rules.md").replace("\\", "/") + " - правило 13 «Пакеты проекта»",
                   root + "/.gigacode/data/doc-notes/env.md - конспект документации: имена фрейма только отсюда"]
+    if key and (DATA / key / "OLD-CONNECTIONS.md").is_file():
+        read_first.append(root + "/" + str(DATA / key / "OLD-CONNECTIONS.md").replace("\\", "/")
+                          + " - подключения старого проекта: значения берёшь из этих файлов и ключей, человека не спрашиваешь")
     if (DATA / "ENV-INIT.md").is_file():
         read_first.append(root + "/" + str(DATA / "ENV-INIT.md").replace("\\", "/") + " - корень пакетов и стиль шагов")
     files = watched()
@@ -79,7 +99,7 @@ def cmd_task(key):
     lines += ["", "## Файлы окружения до правок (путь - отпечаток)", ""] + ["- " + f + " - " + sha(f) for f in files] + (["- нет"] if not files else [])
     lines += ["", "## Шаблон ответа (дословно)", "", "```markdown", "# Ответ pvatf-env-fixer", "",
               "| " + " | ".join(HEAD) + " |", "|" + "|".join("---" for _ in HEAD) + "|",
-              "| <код проблемы или НУЖНО> | <путь от корня проекта> | <что добавлено; не сделал - «" + NOT_FIXED + ": <причина>»> | <D-env-n из конспекта или «setup.md, раздел 3»> |",
+              "| <код проблемы или НУЖНО> | <путь от корня проекта> | <что добавлено, без значений секретов; не сделал - «" + NOT_FIXED + ": <причина>»> | <D-<тех>-n из конспекта, «setup.md, раздел 3» или «старый проект: <файл>:<ключ>»> |",
               "", "Вопрос человеку: <одна строка - чего нет в документации (например версия драйвера); нет - «нет»>", "```"]
     FIX.mkdir(parents=True, exist_ok=True)
     if ANSWER.is_file():
@@ -123,8 +143,9 @@ def cmd_merge():
             errors.append(problem + ": файла " + clean + " нет")
         elif Path(clean).is_file() and before.get(clean) == sha(clean):
             errors.append(problem + ": файл " + clean + " не изменён, а в ответе «" + what + "»")
-        if not re.search(r"D-env-\d+|setup\.md|проект-пример", why):
-            errors.append(problem + ": основание «" + why + "» - нужен D-env-n из конспекта, «setup.md, раздел 3» или путь в проекте-примере")
+        if not re.search(r"D-[a-z]+-\d+|setup\.md|проект-пример|старый проект", why):
+            errors.append(problem + ": основание «" + why + "» - нужен D-<тех>-n из конспекта, «setup.md, раздел 3», путь в проекте-примере"
+                          " или «старый проект: <файл>:<ключ>»")
     if errors:
         for e in errors:
             print("  - " + e)
