@@ -5,7 +5,8 @@
   python3 <каталог скилла>/scripts/env_init.py defaults
       - значения по умолчанию: groupId, artifactId, пакет (из имени каталога)
   python3 <каталог скилла>/scripts/env_init.py create --group <groupId> --artifact <artifactId> --package <пакет>
-      - pom.xml (координаты, Java 17, UTF-8), src/test/java/<пакет>, src/test/resources,
+      - pom.xml (координаты, Java 17, UTF-8), пакеты src/test/java/<пакет>/{config,data,tests,utils} + flow и steps
+        (стиль flow) или steps и steps/base (стиль steps) - scaffold.make_packages, src/test/resources,
         .gigacode/data/autotest/ENV-INIT.md - список созданного
 
 Зависимости фрейма, плагины, класс конфигурации окружения, perfeccionista.properties и базовый
@@ -17,6 +18,9 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scaffold  # noqa: E402 - копия shared/scripts: стандартные пакеты проекта
 
 OUT = Path(".gigacode") / "data" / "autotest" / "ENV-INIT.md"
 BUILD = ["pom.xml", "build.gradle", "build.gradle.kts"]
@@ -57,7 +61,7 @@ def defaults():
     if not name[0].isalpha():
         name = "at-" + name
     group = "ru.sber." + (re.sub(r"[^a-z0-9]", "", name) or "autotests")
-    package = group  # корень пакетов: <корень>.config, .steps, .steps.base, .data, .tests (autotest-rules.md, правило 13)
+    package = group  # корень пакетов: пакеты под ним создаёт scaffold.make_packages (autotest-rules.md, правило 13)
     return group, name, package
 
 
@@ -91,11 +95,9 @@ def main(args):
     created = []
     Path("pom.xml").write_text(POM.format(group=group, artifact=artifact), encoding="utf-8")
     created.append("pom.xml")
-    base = "src/test/java/" + package.replace(".", "/")
-    for folder in (base, base + "/config", base + "/steps", base + "/tests", "src/test/resources"):
-        if not Path(folder).is_dir():
-            Path(folder).mkdir(parents=True)
-            created.append(folder + "/")
+    if not Path("src/test/resources").is_dir():
+        Path("src/test/resources").mkdir(parents=True)
+        created.append("src/test/resources/")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("# Каркас проекта\n\n- Дата: " + datetime.now().strftime("%Y-%m-%d %H:%M")
                    + "\n- groupId: " + group + "\n- artifactId: " + artifact + "\n- Корень пакетов: " + package
@@ -106,6 +108,7 @@ def main(args):
         project.write_text("# Проект автотестов\n\nОбщие решения для всех тестов этого проекта. Их читают скрипты набора при каждом тесте.\n"
                            "Файл не удалять. Каталоги .gigacode/data/autotest/<ключ>/ - рабочие файлы одного теста, их можно удалить.\n\n"
                            "- Стиль шагов: " + style + "\n", encoding="utf-8")
+    created += scaffold.make_packages(package, style)  # config, data, tests, utils + flow/steps по стилю (правило 13)
     for item in created:
         print("СОЗДАНО: " + item)
     print("КОРЕНЬ ПАКЕТОВ: " + package + " · тесты " + package + ".tests · стиль шагов " + style)

@@ -235,6 +235,12 @@ def cmd_docs(key, args):
 
 # ---------- next / mark ----------
 
+def package_root():
+    import scaffold
+    root, _ = scaffold.project_root()
+    return root
+
+
 def cmd_next(key):
     path, text, head = plan(key)
     if text is None:
@@ -268,6 +274,7 @@ def cmd_next(key):
              "- Как писать проверки: " + str(SKILL / "references" / "matchers.md"),
              "- Стиль шагов проекта: " + head.get("step_style", "-") + " · библиотека UI: " + head.get("ui_lib", "-"),
              "- Тест-класс (собирает скрипт, ты его не пишешь): " + head.get("test_file", "-") + " · пакет " + head.get("package", "-"),
+             "- Корень пакетов: " + package_root() + " (куда класть классы - правило 13 autotest-rules.md; пакеты уже созданы скриптом)",
              "- Фрагмент записать в: " + root + "/" + str(folder(key) / "fragments" / (g[0] + ".md")),
              "- Шаги тест-кейса этого G:"]
     for sid in [s.strip() for s in g[1].split(",")]:

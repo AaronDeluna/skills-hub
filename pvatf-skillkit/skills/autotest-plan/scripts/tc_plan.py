@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tc_common as tcc  # noqa: E402
 import frame_versions  # noqa: E402 - копия shared/scripts
+import scaffold  # noqa: E402 - копия shared/scripts: стандартные пакеты проекта
 
 SKILLS = Path(__file__).resolve().parent.parent.parent
 GROUP_REF = {"integration": "tech-integration.md", "db": "tech-db.md", "kafka": "tech-kafka.md", "ui": "tech-ui.md",
@@ -75,12 +76,22 @@ def save_style(style):
     PROJECT.write_text(text, encoding="utf-8")
 
 
+def packages(style):
+    """Стандартные пакеты проекта по стилю шагов (autotest-rules.md, правило 13): создаёт скрипт, не модель."""
+    root, where = scaffold.project_root()
+    if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+", root) or style not in scaffold.STYLE_PACKAGES:
+        return
+    created = scaffold.make_packages(root, style)
+    print("ПАКЕТЫ: " + root + " (" + where + ") · стиль " + style + (" · создано: " + ", ".join(created) if created else " · все есть"))
+
+
 def cmd_style(style):
     if style not in ("steps", "flow"):
         print("Использование: tc_plan.py style <steps | flow>")
         return 2
     save_style(style)
     print("СТИЛЬ ШАГОВ: " + style + " - записан в " + str(PROJECT).replace("\\", "/") + ", все тесты проекта идут в этом стиле")
+    packages(style)
     for plan in sorted((Path(".gigacode") / "data" / "autotest").glob("*/PLAN.md")):
         text = plan.read_text(encoding="utf-8")
         if re.search(r"(?m)^plan_status: (draft|planned)\s*$", text):
@@ -466,6 +477,7 @@ def build(key, force):
               " Спроси человека одной строкой «" + STYLE_QUESTION + "». Пустой ответ - steps. Ответ -> python3"
               " .gigacode/skills/autotest-plan/scripts/tc_plan.py style <steps | flow>, потом build снова")
         return 1
+    packages(project_style())
     env = load_env()
     rows = []
     for s in tc["steps"]:

@@ -17,6 +17,13 @@
         сервисов и источников данных, attachment.dir, session.*): недостающие ключи эталона дописываются. --from-old - ключи из OLD-CONNECTIONS.md (колонка «Используется тестом» = да).
   scaffold.py check <файл> [<файл> ...]
       - осталась ли метка ЗАПОЛНИ; код 1 - осталась (строки печатает).
+  scaffold.py packages [--root <корень пакетов>] [--style <steps | flow>]
+      - стандартные пакеты проекта под корнем (autotest-rules.md, правило 13), в каждом package-info.java
+        с назначением пакета. Оба стиля: config, data, tests, utils. flow: + flow (классы-флоу), steps
+        (базовый слой технологий). steps: + steps (классы шагов), steps.base (базовый слой технологий).
+        Корень: --root -> «Корень пакетов» ENV-INIT.md -> «Корень пакетов» PROJECT.md -> пакет BaseTest проекта ->
+        ru.sber.<имя каталога проекта>. Стиль: --style -> «Стиль шагов» PROJECT.md; нет - код 1 (НУЖЕН СТИЛЬ).
+        Есть пакет - не трогает. Корень записывает в PROJECT.md («- Корень пакетов: ...»).
 
 Шаблоны: встроены в скрипт; файл .gigacode/data/templates/<test|flow|properties|perfeccionista>.tmpl главнее
 встроенного (свой шаблон проекта). Подстановки: {{имя}}; повтор: {{#steps}}...{{/steps}}.
@@ -113,6 +120,102 @@ def key_blocks(text):
             comment = []
         i += 1
     return blocks
+
+
+PACKAGES = {
+    "config": "Классы конфигурации фрейма: *EnvironmentConfiguration, *ServiceConfiguration.",
+    "data": "Данные тестов: эндпоинты, тела запросов, SQL, объекты входных данных с билдером.",
+    "tests": "Тест-классы. Тест - только шаги сценария, логика - в классах флоу или шагов.",
+    "utils": "Утилиты без логики сценария: форматы дат, генераторы значений. Классы фрейма не оборачивать.",
+}
+STYLE_PACKAGES = {
+    "flow": {"flow": "Классы-флоу FlowRunner: состояние между шагами, действия и проверки шагов теста.",
+             "steps": "Базовый слой технологий (RestSteps, DbSteps): вызовы клиентов фрейма, которые используют классы-флоу."},
+    "steps": {"steps": "Классы шагов предметной области: действия и проверки шагов теста.",
+              "steps.base": "Базовый слой технологий (RestSteps, DbSteps): вызовы клиентов фрейма."},
+}
+PROJECT = DATA / "PROJECT.md"
+
+
+def project_root():
+    """Корень пакетов: ENV-INIT.md -> PROJECT.md -> пакет BaseTest -> ru.sber.<имя каталога>. (корень, откуда)."""
+    for path, where in ((DATA / "autotest" / "ENV-INIT.md", "ENV-INIT.md"), (PROJECT, "PROJECT.md")):
+        m = re.search(r"(?m)^- Корень пакетов:\s*([a-z][\w.]*)\s*$", read(path))
+        if m:
+            return m.group(1), where
+    bases = sorted(p for p in java_files() if re.fullmatch(r"(Base|Abstract)\w*Test|\w*BaseTest", p.stem) and package_of(p))
+    if bases:
+        return package_of(bases[0]), "пакет " + bases[0].stem
+    name = re.sub(r"[^a-z0-9]", "", Path(".").resolve().name.lower()) or "autotests"
+    return "ru.sber." + (name if name[0].isalpha() else "at" + name), "имя каталога проекта"
+
+
+def project_style():
+    m = re.search(r"(?m)^- Стиль шагов:\s*(steps|flow)\s*$", read(PROJECT))
+    return m.group(1) if m else ""
+
+
+def java_root():
+    """Каталог src/test/java: в корне проекта; нет - каталог BaseTest; нет - src/test/java в корне."""
+    if Path(*JAVA_ROOT).is_dir():
+        return Path(*JAVA_ROOT)
+    for p in java_files():
+        parts = p.parts
+        for i in range(len(parts) - 2):
+            if parts[i:i + 3] == JAVA_ROOT and re.search(r"BaseTest|Test$", p.stem):
+                return Path(*parts[:i + 3])
+    return Path(*JAVA_ROOT)
+
+
+def package_dir(package):
+    return java_root() / Path(*package.split("."))
+
+
+def make_packages(root, style):
+    """Создаёт недостающие пакеты стиля. Возвращает список созданных каталогов."""
+    created = []
+    for sub, purpose in list(PACKAGES.items()) + list(STYLE_PACKAGES[style].items()):
+        folder = package_dir(root + "." + sub)
+        info = folder / "package-info.java"
+        if folder.is_dir():
+            continue
+        folder.mkdir(parents=True)
+        info.write_text("/** " + purpose + " */\npackage " + root + "." + sub + ";\n", encoding="utf-8")
+        created.append(folder.as_posix() + "/")
+    text = read(PROJECT)
+    if not re.search(r"(?m)^- Корень пакетов:", text):
+        PROJECT.parent.mkdir(parents=True, exist_ok=True)
+        PROJECT.write_text((text.rstrip("\n") + "\n" if text else "# Проект автотестов\n\n") + "- Корень пакетов: " + root + "\n",
+                           encoding="utf-8")
+    return created
+
+
+def cmd_packages(args):
+    root = option(args, "--root")
+    where = "--root"
+    if not root:
+        root, where = project_root()
+    style = option(args, "--style") or project_style()
+    if style not in STYLE_PACKAGES:
+        print("НУЖЕН СТИЛЬ: строки «- Стиль шагов» в .gigacode/data/PROJECT.md нет - сначала tc_plan.py style <steps | flow>"
+              " или --style <steps | flow>")
+        return say({"created": [], "error": "style"}, 1)
+    if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+", root):
+        print("НЕВЕРНЫЙ КОРЕНЬ: «" + root + "» - нужен пакет Java вида ru.sber.demo")
+        return say({"created": [], "error": "root"}, 1)
+    created = make_packages(root, style)
+    for item in created:
+        print("СОЗДАН: " + item)
+    subs = list(PACKAGES) + list(STYLE_PACKAGES[style])
+    print("ПАКЕТЫ: " + root + " (" + where + ") · стиль " + style + " · " + ", ".join(subs)
+          + (" · создано " + str(len(created)) if created else " · всё уже есть"))
+    return say({"root": root, "style": style, "created": created}, 0)
+
+
+def flow_package(test_pkg):
+    """Пакет нового класса-флоу: <корень>.flow, если такой пакет есть; иначе - пакет теста."""
+    root, _ = project_root()
+    return root + ".flow" if package_dir(root + ".flow").is_dir() else test_pkg
 
 
 def say(result, code):
@@ -264,15 +367,18 @@ def cmd_test(path, args):
                   + (" (" + ", ".join(configs) + ")" if configs else "") + " - передай --env <имя класса>")
             return say({"created": [], "error": "env"}, 1)
         env = configs[0]
-    flow_new = resolve(flow, pkg) == ""  # класса-флоу ещё нет - создаётся рядом с тестом, импорт не нужен
+    flow_new = resolve(flow, pkg) == ""  # класса-флоу ещё нет - создаётся в <корень>.flow (нет пакета - рядом с тестом)
+    flow_pkg = flow_package(pkg) if flow_new else pkg
     imports, missing = imports_for(["ExtendWith", "Test", "PerfeccionistaExtension", "SetEnvironmentConfiguration",
                                     "FlowRunner", env] + ([] if flow_new else [flow]), pkg)
+    if flow_new and flow_pkg != pkg:
+        imports = "\n".join(sorted(imports.split("\n") + ["import " + flow_pkg + "." + flow + ";"])).strip("\n")
     rows = [{"name": s.replace("\\", "\\\\").replace('"', '\\"'), "number": str(i)} for i, s in enumerate(steps, 1)]
     write(target, render(template("test"), {"package": pkg, "imports": imports, "class": name, "method": method,
                                             "env": env, "flow": flow, "steps": rows}))
     print("СОЗДАН: " + target.as_posix() + " · шагов " + str(len(rows)) + " · флоу " + flow + " · окружение " + env)
     if flow_new:
-        print("ДАЛЬШЕ: класса " + flow + " в проекте нет - scaffold.py flow " + (target.parent / (flow + ".java")).as_posix())
+        print("ДАЛЬШЕ: класса " + flow + " в проекте нет - scaffold.py flow " + (package_dir(flow_pkg) / (flow + ".java")).as_posix())
     if missing:
         print("ИМПОРТ НЕ НАЙДЕН: " + ", ".join(missing) + " - строки ЗАПОЛНИ в начале файла")
     print("ЗАПОЛНИ: в каждом .step(...) - вызов метода флоу; остальное в файле не меняй. Проверка: scaffold.py check " + target.as_posix())
@@ -363,8 +469,11 @@ def main(args):
         return cmd_properties(args[1], args[2:])
     if len(args) >= 2 and args[0] == "check":
         return cmd_check(args[1:])
+    if args and args[0] == "packages":
+        return cmd_packages(args[1:])
     print("Использование: scaffold.py test <путь .java> [--flow X] [--method m] [--env E] [--steps ... | --plan <ключ>]"
-          " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>")
+          " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>"
+          " | packages [--root <пакет>] [--style steps|flow]")
     return 2
 
 
