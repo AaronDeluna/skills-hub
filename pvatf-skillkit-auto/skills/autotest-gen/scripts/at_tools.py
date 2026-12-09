@@ -8,6 +8,7 @@
                                                                     (метка без конспекта - СНАЧАЛА ДОКУМЕНТАЦИЯ, код 1)
   python3 <скилл>/scripts/at_tools.py mark <ключ ТК> <G-n> <статус> - статус G в плане: ok / stub / blocked / todo
   python3 <скилл>/scripts/at_tools.py assemble <ключ ТК>           - собрать тест-класс из фрагментов
+                                                                    (стиль flow - одна цепочка FlowRunner на тест)
   python3 <скилл>/scripts/at_tools.py check <ключ ТК> [--no-compile] - самопроверка кода, покрытие шагов, компиляция
   python3 <скилл>/scripts/at_tools.py review <ключ ТК>             - задание агенту pvatf-reviewer: ревью всего теста после check
   python3 <скилл>/scripts/at_tools.py review-merge <ключ ТК>       - принять ответ ревью: находки -> G в todo с ИСПРАВЬ
@@ -332,6 +333,12 @@ def cmd_mark(key, gid, status):
         return fail("ФРАГМЕНТ НЕ ИЗМЕНЁН: у " + gid + " есть задание ИСПРАВЬ (fix/" + gid + ".md), а fragments/" + gid + ".md"
                     " тот же, что до него. Передай задание из next " + key + " агенту pvatf-generator дословно - исправляет он."
                     " Сам код и фрагмент не правь", 1)
+    if status == "ok" and head.get("step_style") == "flow":
+        problems = flow_fragment_problems(read(frag))
+        if problems:
+            return fail("ФРАГМЕНТ НЕ ПО СТИЛЮ flow: " + "; ".join(problems) + ". Цепочку FlowRunner собирает скрипт:"
+                        " во фрагменте только строки .step(...) и комментарии «// Шаг». Верни " + gid + " агенту"
+                        " pvatf-generator: mark " + key + " " + gid + " todo, потом next " + key + ". Сам фрагмент не правь", 1)
     if status in ("stub", "blocked") and not frag.is_file():
         # заглушка с комментарием «// Шаг <n>» на каждый шаг G: проверка покрытия видит шаг,
         # а строка STUB уходит в итог человеку
@@ -366,7 +373,64 @@ def fragment(path):
         blocks[name] = m.group(1).rstrip() if m else ""
     status = re.search(r"(?m)^- Статус:\s*(\w+)", text)
     files = re.search(r"(?m)^- Файлы шагов:\s*(.*)$", text)
-    return {"status": status.group(1) if status else "-", "files": files.group(1) if files else "-", **blocks}
+    flow = re.search(r"(?m)^- Класс-флоу:\s*(\S+)", text)
+    return {"status": status.group(1) if status else "-", "files": files.group(1) if files else "-",
+            "flow": flow.group(1) if flow else "-", **blocks}
+
+
+def brace_depths(lines):
+    """Глубина фигурных скобок в начале и в конце каждой строки; скобки в строках "..." не считаются."""
+    depth, out = 0, []
+    for line in lines:
+        start = depth
+        code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', line.split("//", 1)[0])
+        depth += code.count("{") - code.count("}")
+        out.append((start, depth))
+    return out
+
+
+def flow_fragment_problems(text):
+    """Стиль flow: тело фрагмента - звенья одной цепочки. Список нарушений; пусто - фрагмент годен."""
+    body = fragment_text_block(text, "body")
+    problems = []
+    if re.search(r"\bflowRunnerFor\s*\(", body):
+        problems.append("в body есть flowRunnerFor")
+    if re.search(r"\.run\s*\(\s*\)", body):
+        problems.append("в body есть .run()")
+    lines = body.split("\n")
+    if not re.search(r"(?m)^\s*\.step\s*\(", body) and not re.search(r"//\s*STUB\b", body):
+        problems.append("в body нет ни одного .step(...)")
+    for line, (start, _) in zip(lines, brace_depths(lines)):
+        code = line.split("//", 1)[0].strip()
+        if code and start == 0 and code.endswith(";"):
+            problems.append("строка с «;» вне .step: " + code[:60])
+            break
+    if not re.search(r"(?m)^- Класс-флоу:\s*[A-Z]\w*\s*$", text):
+        problems.append("нет строки «- Класс-флоу: <Имя>»")
+    return problems
+
+
+def fragment_text_block(text, name):
+    m = re.search(r"(?ms)^## " + name + r"\s*\n```(?:java|kotlin)?\n(.*?)```", text)
+    return m.group(1).rstrip() if m else ""
+
+
+def flow_class(head, parts):
+    """Класс-флоу теста: строка «- Класс-флоу:» первого фрагмента, где она есть; нет - <тест без Test(s)>Flow."""
+    for p in parts:
+        if re.fullmatch(r"[A-Z]\w*", p.get("flow", "-")):
+            return p["flow"]
+    return re.sub(r"Tests?$", "", head["class"]) + "Flow"
+
+
+def flow_chain(lines, flow):
+    """Строки фазы (комментарии «// Шаг» и звенья .step) -> одна цепочка FlowRunner с .run() в конце."""
+    if not [l for l in lines if l.strip()]:
+        return []
+    links = []
+    for line in (l.strip() for l in lines if l.strip()):  # звено и комментарий - на отступе цепочки, продолжение - глубже
+        links.append(("        " if line.startswith((".", "//")) else "                ") + line)
+    return ["FlowRunner.flowRunnerFor(" + flow + ".class)"] + links + ["        .run();"]
 
 
 STEP_MARK = re.compile(r"^\s*//\s*Шаг\s+([0-9]+(?:\.[0-9]+)?)\s*:")
@@ -482,6 +546,24 @@ def cmd_assemble(key):
     for extra, phase in (("import org.junit.jupiter.api.BeforeEach;", "before"), ("import org.junit.jupiter.api.AfterEach;", "after")):
         if phases[phase] and extra not in imports:
             imports.append(extra)
+    target = Path(head["test_file"])
+    appending = target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()] and head.get("method", "-") != "-"
+    if head.get("step_style") == "flow":
+        # MR-44: одна цепочка FlowRunner на метод - один экземпляр флоу, его поля доступны всем шагам
+        # подготовка и очистка - звенья той же цепочки в порядке ТК: отдельная цепочка в @BeforeEach или @AfterEach
+        # получила бы новый экземпляр флоу без значений прошлых шагов
+        flow = flow_class(head, parts)
+        phases["test"] = flow_chain(phases["before"] + phases["test"] + phases["after"], flow)
+        phases["before"], phases["after"] = [], []
+        import scaffold
+        for name in ("FlowRunner", flow):
+            if any(re.search(r"\." + name + r";$", i) for i in imports):
+                continue
+            full = scaffold.resolve(name, head["package"])
+            if full:
+                imports.append("import " + full + ";")
+            elif full == "":
+                imports.append("// ЗАПОЛНИ: import <пакет>." + name + "; - пакета нет в проекте и в конспекте")
     for extra in ("import io.qameta.allure.TmsLink;", "import org.junit.jupiter.api.DisplayName;", "import org.junit.jupiter.api.Test;"):
         if extra not in imports:
             imports.append(extra)
@@ -494,8 +576,7 @@ def cmd_assemble(key):
         method = head["method"]  # имя метода старого теста - один в один
     tms = [] if key.startswith("NOTC-") else ["    @TmsLink(\"" + key + "\")"]  # ТК нет: служебный ключ в тест не ставится
     shown = (title if key.startswith("NOTC-") else "[" + key + "] " + title).replace("\\", "\\\\").replace("\"", "\\\"")
-    target = Path(head["test_file"])
-    if target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()] and head.get("method", "-") != "-":
+    if appending:
         return append_test(path, text, key, target, imports, fields, phases, method, tms, shown, gens, parts)
     base = head.get("base_class", "-")
     out = ["package " + head["package"] + ";", ""] + sorted(imports) + ["", MARK + key,

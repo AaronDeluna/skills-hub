@@ -85,6 +85,36 @@ def scan_items(lines, checks):
                 if rule == "MR-53" and not re.search(r"(?i)contains\(", line + (lines[number - 2] if number > 1 else "")):
                     continue  # формат до минуты без сравнения «содержит» - не находка
                 found.append((rule, number, message, line.strip()[:140]))
+    if any(rule == "MR-42" for rule, _, _ in checks):  # тест-класс
+        found += flow_chains(lines, comments)
+    return found
+
+
+def flow_chains(lines, comments):
+    """MR-44: в одном методе @Test больше одной цепочки flowRunnerFor - у каждой свой экземпляр флоу,
+    значения прошлых шагов теряются. Находка - на второй и следующих цепочках."""
+    found, number = [], 0
+    while number < len(lines):
+        if not re.match(r"\s*@Test\b", lines[number]):
+            number += 1
+            continue
+        # начало тела метода: «) {» в конце строки; скобки в @DisplayName("... {x}") не считаются
+        start = next((i for i in range(number, len(lines)) if re.search(r"\)\s*(throws [\w., ]+)?\{\s*(//.*)?$", lines[i])), None)
+        if start is None:
+            break
+        depth, chains, i = 0, 0, start
+        while i < len(lines):
+            code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', lines[i].split("//", 1)[0])
+            if i + 1 not in comments and re.search(r"\bflowRunnerFor\s*\(", code):
+                chains += 1
+                if chains > 1:
+                    found.append(("MR-44", i + 1, "вторая цепочка FlowRunner в одном тесте: у неё новый экземпляр флоу,"
+                                  " значения прошлых шагов теряются - все шаги теста в одну цепочку", lines[i].strip()[:140]))
+            depth += code.count("{") - code.count("}")
+            if depth <= 0 and (i > start or "}" in code):
+                break
+            i += 1
+        number = i + 1
     return found
 
 

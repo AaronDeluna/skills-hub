@@ -239,6 +239,15 @@ def gen_steps(rows):
 
 # ---------- константы ----------
 
+def query_name(verb, sql):
+    """Имя константы SQL: QUERY_<ДЕЙСТВИЕ>_<ТАБЛИЦА> (QUERY_SELECT_IDOC_DEBTOR). Таблицы нет - QUERY_<ДЕЙСТВИЕ>."""
+    where = {"SELECT": r"\bFROM\s+([\w.\"]+)", "DELETE": r"\bFROM\s+([\w.\"]+)", "INSERT": r"\bINTO\s+([\w.\"]+)",
+             "UPDATE": r"\bUPDATE\s+([\w.\"]+)"}[verb.upper()]
+    table = re.search(where, sql, re.I)
+    tail = re.sub(r"[^A-Za-z0-9]+", "_", table.group(1).replace('"', "").split(".")[-1]).strip("_").upper() if table else ""
+    return "QUERY_" + verb.upper() + ("_" + tail if tail else "")
+
+
 def constants(rows):
     found, names = [], set()
 
@@ -268,7 +277,7 @@ def constants(rows):
         for m in re.finditer(r"(?i)\b(код\w*(?:\s+ответа)?|статус\w*|status\s*code)\D{0,12}\b([1-5]\d\d)\b", both):
             add("EXPECTED_STATUS_CODE", m.group(2), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
         for m in re.finditer(r"(?is)\b(SELECT|INSERT|UPDATE|DELETE)\b.+?(?:;|$)", data + "\n" + r["action"]):
-            add("QUERY_" + m.group(1).upper(), m.group().strip().rstrip(";"), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
+            add(query_name(m.group(1), m.group()), m.group().strip().rstrip(";"), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
         for m in re.finditer(r"(?i)(?:топик\w*|topic)\s*[:=]?\s*[«\"`']?([A-Za-z0-9_.\-]{3,})", both):
             add("TOPIC_" + re.sub(r"[^A-Za-z0-9]+", "_", m.group(1)).upper(), m.group(1), "PROPERTIES_FILE", "PROPERTIES_REF", r)
         for m in re.finditer(r"(?i)pattern\s*:\s*(\^\S+\$)", both):
