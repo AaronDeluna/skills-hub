@@ -366,16 +366,20 @@ def existing_class(roots, name):
     return hits[0].as_posix(), (pkg.group(1) if pkg else "-")
 
 
-def init_tests_package():
-    """Новый проект (ENV-INIT.md): тест-классы - в «<Корень пакетов>.tests» (autotest-rules.md, правило 13)."""
-    init = Path(".gigacode") / "data" / "autotest" / "ENV-INIT.md"
-    root = re.search(r"(?m)^- Корень пакетов:\s*([\w.]+)\s*$", init.read_text(encoding="utf-8") if init.is_file() else "")
-    return root.group(1) + ".tests" if root else ""
+def tests_package(project):
+    """Пакет тест-класса (autotest-rules.md, правило 13). Тест-классы в проекте есть - их пакет; нет -
+    <корень>.tests, корень - scaffold.project_root (ru.sber.<artifactId>). Человека не спрашивает."""
+    init = (Path(".gigacode") / "data" / "autotest" / "ENV-INIT.md").is_file()
+    if not init and str(project.get("test_classes", "0")).isdigit() and int(project.get("test_classes")) > 0:
+        found = project.get("test_package") or project.get("base_package") or ""
+        if JAVA_PACKAGE.fullmatch(found):
+            return found
+    return scaffold.project_root()[0] + ".tests"
 
 
 def render(tc, check, env, rows, groups, consts, vars_, index, needs):
     project = env.get("project", {})
-    package = project.get("test_package") or project.get("base_package") or init_tests_package() or "-"
+    package = tests_package(project)
     roots = project.get("test_roots") or ["src/test/java"]
     name = class_name(tc)
     test_file = roots[0].rstrip("/") + "/" + (package.replace(".", "/") + "/" if package != "-" else "") + name + ".java"

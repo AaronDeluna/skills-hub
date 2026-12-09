@@ -61,7 +61,7 @@ def defaults():
     if not name[0].isalpha():
         name = "at-" + name
     group = "ru.sber." + (re.sub(r"[^a-z0-9]", "", name) or "autotests")
-    package = group  # корень пакетов: пакеты под ним создаёт scaffold.make_packages (autotest-rules.md, правило 13)
+    package = scaffold.root_from(name)  # корень пакетов = ru.sber.<artifactId>; пакеты создаёт scaffold.make_packages (правило 13)
     return group, name, package
 
 
@@ -71,7 +71,7 @@ def option(args, name):
 
 def main(args):
     if not args or args[0] not in ("defaults", "create"):
-        print("Использование: env_init.py defaults | create --group <groupId> --artifact <artifactId> --package <корень пакетов> --style <steps | flow>")
+        print("Использование: env_init.py defaults | create --group <groupId> --artifact <artifactId> --style <steps | flow>")
         return 2
     existing = [b for b in BUILD if Path(b).is_file()]
     if existing:
@@ -83,10 +83,12 @@ def main(args):
         return 0
     group = option(args, "--group") or group
     artifact = option(args, "--artifact") or artifact
-    package = option(args, "--package") or package
+    package = scaffold.root_from(artifact)  # корень пакетов всегда ru.sber.<artifactId> (правило 13), не спрашивается
     style = option(args, "--style") or "steps"
     bad = [n + " «" + v + "»" for n, v, rx in (("groupId", group, GROUP), ("artifactId", artifact, ARTIFACT),
                                                 ("пакет", package, PACKAGE)) if not rx.fullmatch(v)]
+    if option(args, "--package") and option(args, "--package") != package:
+        bad.append("--package «" + option(args, "--package") + "» (корень пакетов - всегда " + package + " из artifactId, флаг не нужен)")
     if style not in ("steps", "flow"):
         bad.append("стиль шагов «" + style + "» (steps или flow)")
     if bad:

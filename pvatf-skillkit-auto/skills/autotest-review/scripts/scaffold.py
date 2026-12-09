@@ -18,12 +18,12 @@
   scaffold.py check <файл> [<файл> ...]
       - осталась ли метка ЗАПОЛНИ; код 1 - осталась (строки печатает).
   scaffold.py packages [--root <корень пакетов>] [--style <steps | flow>]
-      - стандартные пакеты проекта под корнем (autotest-rules.md, правило 13), в каждом package-info.java
-        с назначением пакета. Оба стиля: config, data, tests, utils. flow: + flow (классы-флоу), steps
+      - стандартные пакеты проекта под корнем (autotest-rules.md, правило 13): только каталоги, без файлов.
+        Оба стиля: config, data, tests, utils. flow: + flow (классы-флоу), steps
         (базовый слой технологий). steps: + steps (классы шагов), steps.base (базовый слой технологий).
-        Корень: --root -> «Корень пакетов» ENV-INIT.md -> «Корень пакетов» PROJECT.md -> пакет BaseTest проекта ->
+        Корень: --root -> ru.sber.<artifactId из pom.xml / settings.gradle> -> «Корень пакетов» ENV-INIT.md ->
         ru.sber.<имя каталога проекта>. Стиль: --style -> «Стиль шагов» PROJECT.md; нет - код 1 (НУЖЕН СТИЛЬ).
-        Есть пакет - не трогает. Корень записывает в PROJECT.md («- Корень пакетов: ...»).
+        Есть пакет - не трогает. Убирает следы прошлых версий: package-info.java скрипта, пустые пакеты под другим корнем.
 
 Шаблоны: встроены в скрипт; файл .gigacode/data/templates/<test|flow|properties|perfeccionista>.tmpl главнее
 встроенного (свой шаблон проекта). Подстановки: {{имя}}; повтор: {{#steps}}...{{/steps}}.
@@ -137,17 +137,35 @@ STYLE_PACKAGES = {
 PROJECT = DATA / "PROJECT.md"
 
 
-def project_root():
-    """Корень пакетов: ENV-INIT.md -> PROJECT.md -> пакет BaseTest -> ru.sber.<имя каталога>. (корень, откуда)."""
-    for path, where in ((DATA / "autotest" / "ENV-INIT.md", "ENV-INIT.md"), (PROJECT, "PROJECT.md")):
-        m = re.search(r"(?m)^- Корень пакетов:\s*([a-z][\w.]*)\s*$", read(path))
+def artifact_id():
+    """artifactId проекта: pom.xml (не из <parent>) -> rootProject.name в settings.gradle(.kts). Нет - ""."""
+    pom = re.sub(r"(?s)<parent>.*?</parent>|<!--.*?-->", "", read("pom.xml"))
+    m = re.search(r"<artifactId>\s*([^<\s]+)\s*</artifactId>", pom)
+    if m:
+        return m.group(1)
+    for name in ("settings.gradle", "settings.gradle.kts"):
+        m = re.search(r"rootProject\.name\s*=\s*[\"']([^\"']+)[\"']", read(name))
         if m:
-            return m.group(1), where
-    bases = sorted(p for p in java_files() if re.fullmatch(r"(Base|Abstract)\w*Test|\w*BaseTest", p.stem) and package_of(p))
-    if bases:
-        return package_of(bases[0]), "пакет " + bases[0].stem
-    name = re.sub(r"[^a-z0-9]", "", Path(".").resolve().name.lower()) or "autotests"
-    return "ru.sber." + (name if name[0].isalpha() else "at" + name), "имя каталога проекта"
+            return m.group(1)
+    return ""
+
+
+def root_from(name):
+    """ru.sber.<имя без дефисов, точек и пробелов, маленькими буквами>."""
+    name = re.sub(r"[^a-z0-9]", "", name.lower()) or "autotests"
+    return "ru.sber." + (name if name[0].isalpha() else "at" + name)
+
+
+def project_root():
+    """Корень пакетов: ru.sber.<artifactId> -> «Корень пакетов» ENV-INIT.md (файла сборки нет) -> ru.sber.<имя каталога>.
+    Возвращает (корень, откуда). Человека не спрашивает."""
+    artifact = artifact_id()
+    if artifact:
+        return root_from(artifact), "artifactId"
+    m = re.search(r"(?m)^- Корень пакетов:\s*([a-z][\w.]*)\s*$", read(DATA / "autotest" / "ENV-INIT.md"))
+    if m:
+        return m.group(1), "ENV-INIT.md"
+    return root_from(Path(".").resolve().name), "имя каталога проекта"
 
 
 def project_style():
@@ -171,22 +189,48 @@ def package_dir(package):
     return java_root() / Path(*package.split("."))
 
 
+ALL_SUBS = list(PACKAGES) + [sub for d in STYLE_PACKAGES.values() for sub in d]
+PURPOSES = set(PACKAGES.values()) | {v for d in STYLE_PACKAGES.values() for v in d.values()}
+
+
+def tidy_old(root):
+    """Следы прошлых версий скрипта: package-info.java с текстом скрипта, строка «Корень пакетов» в PROJECT.md,
+    пустые стандартные пакеты под другим корнем. Свои файлы и непустые каталоги человека не трогает."""
+    removed = []
+    for info in java_root().rglob("package-info.java") if java_root().is_dir() else []:
+        text = read(info)
+        if any(text.startswith("/** " + p + " */\npackage ") for p in PURPOSES) and text.count("\n") == 2:
+            info.unlink()
+            removed.append(info.as_posix())
+    text = read(PROJECT)
+    old = re.search(r"(?m)^- Корень пакетов:\s*([a-z][\w.]*)\s*\n?", text)
+    if old:
+        PROJECT.write_text(text[:old.start()] + text[old.end():], encoding="utf-8")
+    # прошлые версии брали корень из PROJECT.md или из имени каталога проекта
+    for other in {old.group(1) if old else root, root_from(Path(".").resolve().name)} - {root}:
+        base = package_dir(other)
+        for sub in sorted(ALL_SUBS, key=len, reverse=True):  # steps.base раньше steps
+            folder = package_dir(other + "." + sub)
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+                removed.append(folder.as_posix() + "/")
+        if base.is_dir() and not any(base.iterdir()):
+            base.rmdir()
+            removed.append(base.as_posix() + "/")
+    return removed
+
+
 def make_packages(root, style):
-    """Создаёт недостающие пакеты стиля. Возвращает список созданных каталогов."""
+    """Создаёт недостающие пакеты стиля - только каталоги. Возвращает список созданных каталогов."""
+    for item in tidy_old(root):
+        print("УБРАН: " + item)
     created = []
-    for sub, purpose in list(PACKAGES.items()) + list(STYLE_PACKAGES[style].items()):
+    for sub in list(PACKAGES) + list(STYLE_PACKAGES[style]):
         folder = package_dir(root + "." + sub)
-        info = folder / "package-info.java"
         if folder.is_dir():
             continue
         folder.mkdir(parents=True)
-        info.write_text("/** " + purpose + " */\npackage " + root + "." + sub + ";\n", encoding="utf-8")
         created.append(folder.as_posix() + "/")
-    text = read(PROJECT)
-    if not re.search(r"(?m)^- Корень пакетов:", text):
-        PROJECT.parent.mkdir(parents=True, exist_ok=True)
-        PROJECT.write_text((text.rstrip("\n") + "\n" if text else "# Проект автотестов\n\n") + "- Корень пакетов: " + root + "\n",
-                           encoding="utf-8")
     return created
 
 

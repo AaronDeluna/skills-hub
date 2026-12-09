@@ -72,18 +72,20 @@ description: 'Проверка, настройка и создание с нул
    python3 .gigacode/skills/env-check/scripts/env_init.py defaults
    ```
    `ПРОЕКТ УЖЕ ЕСТЬ` -> каркас не нужен: выполни режим setup, закончи.
-   groupId, artifactId, корень пакетов и стиль шагов названы в просьбе -> бери их. Иначе спроси
-   одним сообщением (это разрешённый вопрос, ответа жди):
-   «1) groupId, artifactId и корень пакетов через запятую? Пустой ответ - <значения из строки ПО УМОЛЧАНИЮ>.
+   groupId, artifactId и стиль шагов названы в просьбе -> бери их. Иначе спроси
+   одним сообщением (это разрешённый вопрос, ответа жди). Корень пакетов не спрашивай: скрипт
+   берёт `ru.sber.<artifactId>` (правило 13):
+   «1) groupId и artifactId через запятую? Пустой ответ - <значения из строки ПО УМОЛЧАНИЮ>.
    2) Как писать шаги тестов: `steps` - классы шагов предметной области, или `flow` - классы-флоу
    и FlowRunner? Выбор сохранится, все следующие тесты пойдут в том же стиле. Пустой ответ - `steps`».
 2. Каркас (только Maven: проект-пример фрейма - Maven; Gradle просят -> скажи, что каркас
    создаётся только на Maven, и закончи):
    ```
-   python3 .gigacode/skills/env-check/scripts/env_init.py create --group <groupId> --artifact <artifactId> --package <корень пакетов> --style <steps | flow>
+   python3 .gigacode/skills/env-check/scripts/env_init.py create --group <groupId> --artifact <artifactId> --style <steps | flow>
    ```
-   Скрипт пишет `pom.xml` без зависимостей фрейма, каталоги `<корень>`, `<корень>/config`,
-   `<корень>/steps`, `<корень>/tests` и `ENV-INIT.md` (корень, пакет тестов, стиль шагов).
+   Скрипт пишет `pom.xml` без зависимостей фрейма, пакеты под корнем `ru.sber.<artifactId>`
+   (`config`, `data`, `tests`, `utils` и `flow` + `steps` или `steps` + `steps/base` по стилю) и
+   `ENV-INIT.md` (корень, пакет тестов, стиль шагов).
    Раскладка пакетов - `references/autotest-rules.md`, правило 13. Имена
    фрейма он не пишет: их берёт режим setup из документации.
 3. Выполни режим setup целиком, затем `references/setup.md`, раздел «Новый проект».
