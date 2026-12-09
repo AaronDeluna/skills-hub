@@ -26,7 +26,7 @@
 | `ENVIRONMENT_CONFIGURATION_MISSING` | Как объявить класс конфигурации окружения (EnvironmentConfiguration) и подключить его к тестам |
 | `STASH_CONFIGURATION_MISSING` | Как объявить AllureDataSourceServiceConfiguration для передачи данных между шагами (Stash) |
 | `REST_ALLURE_MISSING` | вопрос не нужен: класс дословно по разделу 3, «Allure для REST»; импорты - вопрос «Из каких пакетов импортировать DefaultRestServiceConfiguration, RequestResponseConsoleLoggingFilter и Level» |
-| `PERFECCIONISTA_PROPERTIES_MISSING` / `PERFECCIONISTA_REQUIRED_KEY_MISSING` | Какие ключи нужны в perfeccionista.properties, в том числе perfeccionista.attachment.dir |
+| `PERFECCIONISTA_PROPERTIES_MISSING` / `PERFECCIONISTA_REQUIRED_KEY_MISSING` / `PERFECCIONISTA_NOT_REFERENCE` (`<файл>`) | вопрос не нужен: `python3 .gigacode/skills/env-check/scripts/scaffold.py properties <файл; нет файла - src/test/resources/perfeccionista.properties>` - скрипт пишет файл ровно по эталону, свои ключи со значениями переносит в `<первая часть ключа>.properties` рядом |
 | `MAVEN_PLUGINS_MISSING` (`<плагины>`) | Как настроить плагины `<плагины>` для запуска тестов фрейма и отчёта Allure |
 | `TEST_ROOT_MISSING` | Какая структура каталогов нужна проекту автотестов на фрейме |
 | `FRAME_VERSION_NOT_FOUND` | вопрос не нужен: MCP, исходники фрейма и проект-пример версию не дали - правило раздела 3, строка «Строки `САМАЯ НОВАЯ` нет» |
@@ -205,7 +205,7 @@ public class Allure2RestServiceConfiguration extends DefaultRestServiceConfigura
 | модуль, драйвер, allure-junit5 | файл сборки, где стоят зависимости фрейма | модуль фрейма - версия ссылкой на свойство версии фрейма (или без версии, если стоит BOM фрейма), правило версии - раздел 3; драйвер и allure-junit5 - версия из ответа. Версии нет в ответе -> агент пишет «не исправлено: нет версии» и в строку «Вопрос человеку»: «версия драйвера <артефакт>» |
 | класс настройки сервиса | берёшь класс настройки из ответа как есть; свой класс создаёшь, только если ответ показывает свой класс-наследник, - в пакет, где лежит существующий `*EnvironmentConfiguration` (новый проект - `<корень пакетов>.config`) | имя и родитель - из ответа |
 | регистрация | метод `getServiceConfigurations()` существующего `*EnvironmentConfiguration` - там, где он лежит, класс не переносишь (правило 13 `autotest-rules.md`); класса нет - создаёшь в `<корень пакетов>.config` | одна строка `.put(ConfiguredServiceHolder.of(<Сервис>.class, new <класс настройки>()))` на сервис, как в ответе; уже зарегистрированные сервисы не трогаешь |
-| значения | `src/test/resources/perfeccionista.properties` | ключ из ответа, значение из строки `НУЖНО` дословно |
+| значения | только командой `python3 .gigacode/skills/env-check/scripts/scaffold.py properties src/test/resources/perfeccionista.properties --keys <ключи из ответа>` | `perfeccionista.properties` - всегда ровно эталон скрипта, ключей в него не добавляет никто; ключ (`openshift.login`) скрипт кладёт в `<первая часть ключа>.properties` рядом (`openshift.properties`); ты заменяешь `ЗАПОЛНИ` на значение из строки `НУЖНО` дословно. `perfeccionista.properties` не открываешь и не меняешь |
 
 Нельзя: придумать регистрацию по памяти (`services()`, `.register(...)`, `ServicesConfiguration.builder()` -
 такого API во фрейме нет) или оставить класс конфигурации без нового сервиса - строка `сервис` останется.
@@ -221,8 +221,10 @@ public @NotNull ServiceConfigurationManager getServiceConfigurations() {
 }
 ```
 Имена в угловых скобках - из ответа `pvatf-docs`, по памяти не пишешь. Ответ показывает другую форму
-регистрации -> делаешь по ответу, пример выше не повторяешь. Значения - в `perfeccionista.properties`:
-ключи из ответа `pvatf-docs`, значения из строк `НУЖНО`.
+регистрации -> делаешь по ответу, пример выше не повторяешь. Значения - строка «значения» таблицы выше:
+ключи из ответа `pvatf-docs` через `scaffold.py properties`, значения из строк `НУЖНО`.
+Нельзя: дописать `openshift.login=` в `perfeccionista.properties`. Нужно: `scaffold.py properties
+src/test/resources/perfeccionista.properties --keys openshift.login` - ключ уйдёт в `openshift.properties`.
 
 Каждая правка - строка в `ENV-SETUP.md` (шаблон раздела 4), в колонке «Проблема» - `НУЖНО <что> · <чего>`.
 

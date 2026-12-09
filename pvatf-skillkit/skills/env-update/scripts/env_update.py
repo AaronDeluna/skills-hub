@@ -21,6 +21,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 import frame_versions as fv  # noqa: E402
 
 DATA = Path(".gigacode") / "data" / "autotest"

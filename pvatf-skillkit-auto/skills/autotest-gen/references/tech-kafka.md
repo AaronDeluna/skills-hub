@@ -14,8 +14,11 @@
 
 ## Как писать
 
-1. Топик - константа `TOPIC_*` (источник `PROPERTIES_FILE`): имя топика читается из
-   настроек ключом из конспекта, строкой в коде не пишется.
+1. Топик - константа `TOPIC_*` (источник `FRAME_SETTINGS`): имя топика лежит в файле настроек
+   Kafka фрейма (`kafka-producers.properties`, `kafka-consumers.properties` - как в записи
+   `kafka.topic`). `KafkaService` читает этот файл сам при создании клиента. Свой класс
+   настроек, интерфейс Owner, `loadConfig`, `ConfigFactory.create` для топика не пиши - даже если
+   конспект показывает Owner для других параметров проекта.
 2. Имя продюсера и консьюмера - имя клиента из настроек фрейма проекта (`*.properties`
    рядом с конфигурацией окружения). Нет в проекте - `blocked`, вопрос «как объявить
    продюсер и консьюмер Kafka в настройках».
@@ -28,6 +31,8 @@
 ## Нельзя -> нужно
 
 - Нельзя: `/* TODO: bind consumerName */`. Нужно: имя из настроек или `blocked`.
+- Нельзя: `bankinform.properties` + `BankInformProperties` + `loadConfig(...)` ради имени топика.
+  Нужно: топик в `kafka-producers.properties`, в коде - продюсер по имени из настроек.
 - Нельзя: `ConsumerRecords<String,String> r = consumer.poll(...); assertTrue(r.count() > 0)`.
   Нужно: `.subscribe(TOPIC_ORDERS).should(KafkaMatchers.haveRecordsCount(NumberConditions.greaterThan(0)))`.
 

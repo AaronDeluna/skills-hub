@@ -21,7 +21,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 from java_checks import CHECKS, TEST_ONLY, compile_project, read, scan_items  # noqa: E402 - общий модуль набора
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+
+
+def template_text(name):
+    """Текст шаблона из scripts/templates/. Нет файла - набор поставлен не целиком: код 2."""
+    path = TEMPLATES_DIR / name
+    if not path.is_file():
+        print("НЕТ ШАБЛОНА: " + str(path) + " - набор поставлен не целиком, скопируй папку набора в .gigacode/ заново")
+        sys.exit(2)
+    return path.read_text(encoding="utf-8")
+
 
 DATA = Path(".gigacode") / "data" / "autotest-review"
 SKILL = Path(__file__).resolve().parent.parent
@@ -45,41 +58,8 @@ EXTRA = [
     ("DISABLED", r"@(Disabled|Ignore)\s*(\(\s*\))?\s*$", "тест отключён без причины"),
     ("STATIC-STATE", r"^\s*(private |protected |public )?static (?!final)[A-Za-z<>\[\], .]+ [a-z][A-Za-z0-9]* *(=|;)", "изменяемое static-поле - состояние между тестами"),
 ]
-GLOSSARY = """Правила общие с миграцией. При проверке существующего автотеста слова в них значат:
-- «карточка», «юнит», «подшаг» - одна правка R-n из задания;
-- «Файлы юнита» - тест-класс из задания и файлы, которые называет правка; другие файлы не меняешь;
-- «Таблица подтверждений», «конспект» - docs-now.md (записи D-<tech>-<n>);
-- «Входящие», «решить человеку» - строка «Причина» ответа со статусом blocked;
-- «старый код», «legacy», «удаляется» - к проверке не относится: ничего не удаляешь, кроме кода,
-  который правка переносит в другое место.
-
-"""
-TEMPLATE_REPORT = """# Проверка автотеста {cls}
-
-- Файл: {file}
-- Статус: {status}
-- Компиляция до правок: {before}
-- Компиляция после правок: {after}
-- Правки: сделано {done} · не сделано {failed} · пропущено {skipped} · человеку {human}
-
-## Правки
-
-| R | Тип | Где | Что сделано | Статус |
-|---|-----|-----|-------------|--------|
-{rows}
-
-## Изменённые файлы
-
-{changed}
-
-## Зависимые тесты
-
-{dependents}
-
-## Осталось человеку
-
-{left}
-"""
+GLOSSARY = template_text("glossary.md")  # scripts/templates/glossary.md
+TEMPLATE_REPORT = template_text("review-report.md.tmpl")  # scripts/templates/review-report.md.tmpl
 
 
 def fail(message, code=2):

@@ -22,22 +22,28 @@
 - каждое значение подключения из ТК (адрес REST-клиента, адрес, пользователь и пароль БД,
   логин и пароль пользователя) записано в файл настроек (src/test/resources) или в класс *Configuration;
 - перенос старого теста: каждое подключение старого проекта, которое использует тест (OLD-CONNECTIONS.md,
-  «Используется тестом: да»), есть ключом в настройках нового проекта; нет - строка «подключение» (значения
+  «Используется тестом: да», и каждый ключ вида «сертификат» - mTLS действует на все запросы), есть ключом
+  в настройках нового проекта;
+- перенос старого теста: файлы сертификатов старого проекта (.jks, .p12, .pfx, .pem, .crt, .cer, .key)
+  скрипт сам копирует в новый проект по тому же пути (СКОПИРОВАН). Файл с тем же путём уже есть - не трогает.
+  Человека про сертификат не спрашивают; нет - строка «подключение» (значения
   переносит агент pvatf-env-fixer из файла старого проекта, человека не спрашивают);
 - тесты компилируются (команда из env_check.py).
 Имена ключей настроек и классов скрипт не знает и не проверяет - их даёт документация фрейма.
 
 Печатает строки НУЖНО и итог, пишет .gigacode/data/autotest/<ключ>/ENV-TC.md.
 Код выхода: 0 - окружение готово, 1 - не готово, 2 - неверный запуск или нет плана.
-Код проекта не меняет. Python 3.8+, только стандартная библиотека.
+Код проекта не меняет; копирует только файлы сертификатов старого проекта. Python 3.8+, только стандартная библиотека.
 """
 import re
 import subprocess
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 import env_check  # noqa: E402 - тот же каталог
 import frame_versions  # noqa: E402 - тот же каталог (копия shared/scripts)
 
@@ -112,6 +118,8 @@ def main(args):
     for name, value in values(data):
         if value not in stored:
             need.append(("значение", name, value))
+    for line in copy_certs(OUT_DIR / key / "OLD-CONNECTIONS.md", root):
+        print(line)
     for conf_key, place, kind in old_connections(OUT_DIR / key / "OLD-CONNECTIONS.md"):
         leaf = conf_key.split(".")[-1]
         if not re.search(r"(?m)^\s*[\w.\-]*\b" + re.escape(leaf) + r"\s*[=:]", stored):
@@ -245,13 +253,42 @@ def method_body(text, start):
 
 
 def old_connections(path):
-    """Строки OLD-CONNECTIONS.md (пишет code_read.py merge) с «Используется тестом: да»: (ключ, файл:строка, вид)."""
+    """Строки OLD-CONNECTIONS.md (пишет code_read.py merge) с «Используется тестом: да» и все строки вида
+    «сертификат» (mTLS действует на все запросы, имени ключа в коде теста нет): (ключ, файл:строка, вид)."""
     out = []
     for line in env_check.read(path).splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []
-        if len(cells) == 4 and cells[3] == "да":
+        if len(cells) == 4 and (cells[3] == "да" or cells[2] == "сертификат"):
             out.append((cells[0], cells[1], cells[2]))
     return out
+
+
+CERT_SUFFIXES = (".jks", ".p12", ".pfx", ".pem", ".crt", ".cer", ".key", ".keystore", ".truststore")
+
+
+def copy_certs(path, root):
+    """Перенос старого теста: файлы сертификатов старого проекта -> тот же относительный путь в новом проекте,
+    чтобы путь в ключе настроек остался верным. Есть файл - не трогает. Строки вывода СКОПИРОВАН / ЕСТЬ."""
+    m = re.search(r"(?m)^- Старый проект:\s*(.+?)\s*$", env_check.read(path))
+    if not m:
+        return []
+    old = Path(m.group(1))
+    old = old if old.is_absolute() else (root / old)
+    if not old.is_dir() or old.resolve() == root.resolve():
+        return []
+    lines = []
+    for f in sorted(env_check.walk(old)):
+        if f.suffix.lower() not in CERT_SUFFIXES or not f.is_file():
+            continue
+        rel = f.relative_to(old)
+        target = root / rel
+        if target.is_file():
+            lines.append("ЕСТЬ: " + rel.as_posix() + " (сертификат старого проекта уже в проекте)")
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(str(f), str(target))
+        lines.append("СКОПИРОВАН: " + rel.as_posix() + " (сертификат старого проекта, тот же путь; пароль ключа переносит pvatf-env-fixer)")
+    return lines
 
 
 def stored_text(root):

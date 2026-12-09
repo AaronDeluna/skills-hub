@@ -1,0 +1,17 @@
+package {{package}};
+
+{{imports}}
+
+@ExtendWith(PerfeccionistaExtension.class)
+@SetEnvironmentConfiguration({{env}}.class)
+public class {{class}} {
+
+    @Test
+    void {{method}}() {
+        FlowRunner.flowRunnerFor({{flow}}.class)
+{{#steps}}                .step("{{name}}", f -> {
+                    // ЗАПОЛНИ: вызов метода {{flow}} для шага {{number}}
+                })
+{{/steps}}                .run();
+    }
+}

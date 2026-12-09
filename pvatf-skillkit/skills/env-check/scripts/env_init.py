@@ -20,7 +20,20 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 import scaffold  # noqa: E402 - копия shared/scripts: стандартные пакеты проекта
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+
+
+def template_text(name):
+    """Текст шаблона из scripts/templates/. Нет файла - набор поставлен не целиком: код 2."""
+    path = TEMPLATES_DIR / name
+    if not path.is_file():
+        print("НЕТ ШАБЛОНА: " + str(path) + " - набор поставлен не целиком, скопируй папку набора в .gigacode/ заново")
+        sys.exit(2)
+    return path.read_text(encoding="utf-8")
+
 
 OUT = Path(".gigacode") / "data" / "autotest" / "ENV-INIT.md"
 BUILD = ["pom.xml", "build.gradle", "build.gradle.kts"]
@@ -28,32 +41,7 @@ GROUP = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
 ARTIFACT = re.compile(r"[a-z][a-z0-9\-]*")
 PACKAGE = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
 
-POM = """<?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
-
-    <groupId>{group}</groupId>
-    <artifactId>{artifact}</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
-
-    <properties>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
-        <java.version>17</java.version>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
-
-    <dependencies>
-    </dependencies>
-
-    <build>
-        <plugins>
-        </plugins>
-    </build>
-</project>
-"""
+POM = template_text("pom.xml.tmpl")  # scripts/templates/pom.xml.tmpl
 
 
 def defaults():

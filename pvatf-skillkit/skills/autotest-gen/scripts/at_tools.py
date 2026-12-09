@@ -2,10 +2,11 @@
 """Инструменты генерации автотеста по плану (скилл autotest-gen). Запуск из корня проекта:
 
   python3 <скилл>/scripts/at_tools.py rules <ключ ТК>              - правила кода и конспект в rules-now.md, docs-now.md
-  python3 <скилл>/scripts/at_tools.py docs <ключ ТК> [skip <метка> <причина>] - документация до кода: по каждой
-      метке G со статусом todo в конспекте есть запись; нет - готовое задание агенту pvatf-docs (код 1)
+  python3 <скилл>/scripts/at_tools.py docs <ключ ТК> [skip <метка> <причина>] - документация до кода: каждая
+      операция шагов G со статусом todo (db.select, rest.post, kafka.send - словарь helpers/doc_ops.py) есть в
+      конспекте; нет - задание агенту pvatf-docs только по недостающим операциям, с тем, что уже есть (код 1)
   python3 <скилл>/scripts/at_tools.py next <ключ ТК>               - задание агенту pvatf-generator на следующий G
-                                                                    (метка без конспекта - СНАЧАЛА ДОКУМЕНТАЦИЯ, код 1)
+                                                                    (операция без конспекта - СНАЧАЛА ДОКУМЕНТАЦИЯ, код 1)
   python3 <скилл>/scripts/at_tools.py mark <ключ ТК> <G-n> <статус> - статус G в плане: ok / stub / blocked / todo
   python3 <скилл>/scripts/at_tools.py assemble <ключ ТК>           - собрать тест-класс из фрагментов
                                                                     (стиль flow - одна цепочка FlowRunner на тест)
@@ -35,7 +36,21 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from java_checks import CHECKS, TEST_ONLY, compile_project, scan  # noqa: E402 - общий модуль набора
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
+from java_checks import CHECKS, TEST_ONLY, compile_project, duplicates, scan  # noqa: E402 - общий модуль набора
+import doc_ops  # noqa: E402 - словарь операций технологий для покрытия конспекта
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+
+
+def template_text(name):
+    """Текст шаблона из scripts/templates/. Нет файла - набор поставлен не целиком: код 2."""
+    path = TEMPLATES_DIR / name
+    if not path.is_file():
+        print("НЕТ ШАБЛОНА: " + str(path) + " - набор поставлен не целиком, скопируй папку набора в .gigacode/ заново")
+        sys.exit(2)
+    return path.read_text(encoding="utf-8")
+
 
 DATA = Path(".gigacode") / "data" / "autotest"
 SKILL = Path(__file__).resolve().parent.parent
@@ -43,19 +58,9 @@ NOTE_DIRS = [Path(".gigacode") / "data" / "doc-notes", Path(".gigacode") / "data
 MARK = "// Сгенерировано autotest-gen по тест-кейсу "
 GEN_RULES = ["MR-1", "MR-2", "MR-3", "MR-4", "MR-5", "MR-8", "MR-12", "MR-13", "MR-14", "MR-15", "MR-15а", "MR-19", "MR-20",
              "MR-21", "MR-22", "MR-29", "MR-48", "MR-41", "MR-43", "MR-42", "MR-30", "MR-49", "MR-50", "MR-33", "MR-34",
-             "MR-35", "MR-46", "MR-47", "MR-37", "MR-38", "MR-39", "MR-40", "MR-45", "MR-53", "MR-54"]
+             "MR-35", "MR-46", "MR-47", "MR-37", "MR-38", "MR-39", "MR-40", "MR-45", "MR-53", "MR-54", "MR-55"]
 STATUSES = ("todo", "ok", "stub", "blocked")
-GLOSSARY = """Правила общие с миграцией. При генерации автотеста слова в них значат:
-- «карточка», «юнит», «подшаг» - задание агенту на один G и план PLAN.md;
-- «Файлы юнита», «файлы подшага» - файлы, которые ты создаёшь или меняешь в этом G (классы шагов,
-  страниц, файлы данных); существующие методы проекта не меняешь, только добавляешь новые;
-- «Таблица подтверждений», «конспект» - docs-now.md (записи D-<tech>-<n>);
-- «Входящие», «решить человеку» - строка «Причина» фрагмента со статусом stub или blocked;
-- «старый код», «legacy», «удаляется» - к генерации не относится: ничего не удаляешь;
-- исключение MR-29 (оставить стандартный ассерт) при генерации не действует: matcher нет в
-  конспекте -> статус blocked с вопросом документации.
-
-"""
+GLOSSARY = template_text("glossary.md")  # scripts/templates/glossary.md
 def fail(message, code=2):
     print(message)
     return code
@@ -155,12 +160,62 @@ NO_DOCS = ("-", "", "common")
 
 def note_records(label):
     """Записи конспекта по метке в обоих каталогах: [(ID, статус)]."""
+    return [(rid, status) for rid, status, _ in note_texts(label)]
+
+
+def note_texts(label):
+    """Записи конспекта по метке в обоих каталогах: [(ID, статус, текст записи)]."""
     out = []
     for base in NOTE_DIRS:
         for rec in re.finditer(r"(?ms)^#{2,3} (D-[A-Za-z0-9-]+-\d+)\b(.*?)(?=^#{1,3} |\Z)", read(base / (label + ".md"))):
             status = re.search(r"(?m)^- Статус:\s*(.+?)\s*$", rec.group(2))
-            out.append((rec.group(1), status.group(1) if status else "-"))
+            out.append((rec.group(1), status.group(1) if status else "-", rec.group(0)))
     return out
+
+
+DOC_ASK = re.compile(r"(?m)^\| at_tools \| docs ask (\S+): (.+?) \|$")
+
+
+def docs_coverage(key, text):
+    """Покрытие конспекта по операциям шагов G со статусом todo.
+
+    -> {метка: [(операция, ID записи или "", [действия шагов])]} по порядку G. Метка с пропуском
+    в журнале не проверяется. Операцию, которую спрашивали 2 раза и ответа нет, второй раз не
+    спрашиваем: ID «спрошено 2 раза» (место без документации -> stub).
+    """
+    skipped = set(DOC_SKIP.findall(text))
+    asked = {}
+    for _, ops in DOC_ASK.findall(text):
+        for op in ops.split(","):
+            asked[op.strip()] = asked.get(op.strip(), 0) + 1
+    steps = {r[0]: r for r in section_rows(text, "2. Шаги")}
+    out = {}
+    for g in section_rows(text, "3. Порядок генерации"):
+        if len(g) < 8 or g[7] != "todo" or g[4] in NO_DOCS or g[4] in skipped:
+            continue
+        label = g[4]
+        need = out.setdefault(label, {})
+        for sid in [s.strip() for s in g[1].split(",")]:
+            if sid not in steps:
+                continue
+            step_text = steps[sid][1] + " " + steps[sid][2]
+            for op in doc_ops.ops_for(label, step_text):
+                need.setdefault(op, []).append(steps[sid][1])
+        if not need:
+            need[label + ".connect"] = []
+    result = {}
+    for label, need in out.items():
+        records = note_texts(label)
+        result[label] = []
+        for op, acts in need.items():
+            rid = doc_ops.covered(op, records) or ("спрошено 2 раза" if asked.get(op, 0) >= 2 else "")
+            result[label].append((op, rid, acts))
+    return result
+
+
+def docs_missing(key, text):
+    """Метки G со статусом todo, по которым в конспекте нет хотя бы одной нужной операции."""
+    return [label for label, ops in docs_coverage(key, text).items() if any(not rid for _, rid, _ in ops)]
 
 
 def doc_table():
@@ -176,16 +231,6 @@ def doc_table():
     return table
 
 
-def docs_missing(key, text):
-    """Метки G со статусом todo, по которым в конспекте нет ни одной записи и нет пропуска в журнале."""
-    skipped = set(DOC_SKIP.findall(text))
-    labels = []
-    for g in section_rows(text, "3. Порядок генерации"):
-        if len(g) >= 8 and g[7] == "todo" and g[4] not in NO_DOCS and g[4] not in labels:
-            labels.append(g[4])
-    return [l for l in labels if not note_records(l) and l not in skipped]
-
-
 def cmd_docs(key, args):
     path, text, head = plan(key)
     if text is None:
@@ -196,37 +241,53 @@ def cmd_docs(key, args):
         path.write_text(journal(text, "docs skip " + args[1] + ": " + " ".join(args[2:])), encoding="utf-8")
         print("ПРОПУСК ЗАПИСАН: метка " + args[1] + " - код по ней без конспекта, места без документации -> stub")
         return 0
-    gens = section_rows(text, "3. Порядок генерации")
-    steps = {r[0]: r for r in section_rows(text, "2. Шаги")}
-    missing = docs_missing(key, text)
+    coverage = docs_coverage(key, text)
     table = doc_table()
-    for label in sorted({g[4] for g in gens if len(g) >= 8 and g[4] not in NO_DOCS}):
-        recs = note_records(label)
-        mark = "пропуск в журнале" if label in DOC_SKIP.findall(text) else ("записей " + str(len(recs)) + " (" + ", ".join(
-            r + " " + st for r, st in recs[:6]) + ("..." if len(recs) > 6 else "") + ")" if recs else "НЕТ ЗАПИСЕЙ")
-        print("МЕТКА " + label + ": " + mark)
+    for label in DOC_SKIP.findall(text):
+        print("МЕТКА " + label + ": пропуск в журнале")
+    for label, ops in coverage.items():
+        print("МЕТКА " + label + ": записей " + str(len(note_texts(label))))
+        for op, rid, _ in ops:
+            if rid.startswith("спрошено"):
+                print("  НЕ НАЙДЕНО " + op + ": спрошено 2 раза, ответа нет - место без документации -> stub")
+            else:
+                print("  " + ("ЕСТЬ " + op + ": " + rid if rid else "НЕТ " + op))
+    missing = [label for label, ops in coverage.items() if any(not rid for _, rid, _ in ops)]
     if not missing:
-        print("ДОКУМЕНТАЦИЯ ГОТОВА: по всем меткам G есть конспект - дальше at_tools.py next " + key)
+        print("ДОКУМЕНТАЦИЯ ГОТОВА: все операции шагов G есть в конспекте - дальше at_tools.py next " + key)
         return 0
+    asked = []
     for label in missing:
         section, anchor = table.get(label, ("нет в списке", "нет"))
-        ids = [s.strip() for g in gens if len(g) >= 8 and g[4] == label for s in g[1].split(",")]
-        acts = [steps[i][1] for i in ids if i in steps][:4]
-        checks = [steps[i][2] for i in ids if i in steps and steps[i][2] not in ("-", "")][:3]
+        records = note_texts(label)
+        have = [(op, rid) for op, rid, _ in coverage[label] if rid]
+        todo = [(op, acts) for op, rid, acts in coverage[label] if not rid][:5]
+        ops_file = NOTE_DIRS[0] / "inbox" / (label + ".ops")
+        ops_file.parent.mkdir(parents=True, exist_ok=True)
+        if not ops_file.is_file():  # прошлое задание ещё не слито merge - тот же вопрос, второй раз не считаем
+            asked.append(label + ": " + ",".join(op for op, _ in todo))
+        ops_file.write_text("\n".join(op for op, _ in todo) + "\n", encoding="utf-8")
+        words = doc_ops.known_words(records)
+        tried = [re.sub(r"\s+", " ", m).strip() for _, st, txt in records if st != "найден"
+                 for m in re.findall(r"«([^»]{3,120})» - пусто", txt)][:8]
         print("")
         print("ЗАДАНИЕ для агента pvatf-docs по метке " + label + " (перед ним notes.py task " + label + " doc-notes, две строки вывода - в конец задания):")
         print("- Технология: " + label)
         print("- Раздел документации: " + section)
-        print("- Вопросы:")
-        print("  1. Как подключить и настроить " + (anchor if anchor != "нет" else "сервис раздела «" + section + "»")
-              + ": зависимость, регистрация в конфигурации окружения, ключи настроек")
-        print("  2. Каким классом и методами фрейма выполнить: " + "; ".join(acts or ["действия шагов этого раздела"]))
-        print("  3. Какими matcher проверить: " + "; ".join(checks or ["ожидаемый результат шагов"]))
+        print("- Вопросы (текст вопроса в заголовок записи - дословно, вместе с операцией до «·»):")
+        for n, (op, acts) in enumerate(todo, 1):
+            print("  " + str(n) + ". " + doc_ops.question(op, acts))
         print("- Якорь технологии: " + anchor)
-        print("- Ключевые слова из прошлых ответов документации: нет")
-        print("- Формулировки, которые уже пробовали и они НИЧЕГО не дали: нет")
-        print("- Уже есть в конспекте: нет")
-        print("- Артефакт: ТК: " + " | ".join("шаг " + i + " " + steps[i][1] + " -> " + steps[i][2] for i in ids if i in steps)[:1500])
+        print("- Ключевые слова из прошлых ответов документации: " + (", ".join(words) or "нет"))
+        print("- Формулировки, которые уже пробовали и они НИЧЕГО не дали: " + ("; ".join("«" + w + "»" for w in tried) or "нет"))
+        print("- Уже есть в конспекте: " + (", ".join(rid + " " + op for op, rid in have) or "нет")
+              + (" - это не ищи заново, расширяй от этих классов и методов" if have else ""))
+        acts = [a for _, a_list in todo for a in a_list]
+        print("- Артефакт: ТК: " + " | ".join(dict.fromkeys(acts))[:1500] if acts else "- Артефакт: нет")
+    journal_text = text
+    for line in asked:
+        journal_text = journal(journal_text, "docs ask " + line)
+    path.write_text(journal_text, encoding="utf-8")
     print("")
     print("ДАЛЬШЕ: по каждой метке - notes.py task, агент pvatf-docs, notes.py merge (ДАЛЬШЕ из merge - агент pvatf-examples), потом"
           " at_tools.py rules " + key + " и снова docs. Документация недоступна - at_tools.py docs " + key + " skip <метка> <причина>")
@@ -239,6 +300,22 @@ def package_root():
     import scaffold
     root, _ = scaffold.project_root()
     return root
+
+
+def utils_package(head):
+    """Пакет утилит: <корень>.utils; корень - пакет тест-класса без .tests, иначе корень проекта."""
+    pkg = head.get("package", "-")
+    return (pkg[:-len(".tests")] if pkg.endswith(".tests") else package_root()) + ".utils"
+
+
+def project_utils(head):
+    """Публичные статические методы классов <корень>.utils: «Класс.метод(параметры)»."""
+    base = Path("src") / "test" / "java" / Path(*utils_package(head).split("."))
+    out = []
+    for f in sorted(base.glob("*.java")) if base.is_dir() else []:
+        for m in re.finditer(r"(?m)^\s*public static [\w<>\[\],.? ]+\s(\w+)\s*\(([^)]*)\)", read(f)):
+            out.append(f.stem + "." + m.group(1) + "(" + " ".join(m.group(2).split()) + ")")
+    return out
 
 
 def cmd_next(key):
@@ -255,7 +332,7 @@ def cmd_next(key):
         return 1
     missing = docs_missing(key, text)
     if missing:
-        print("СНАЧАЛА ДОКУМЕНТАЦИЯ: по меткам " + ", ".join(missing) + " в конспекте нет записей. Код до документации не пишется."
+        print("СНАЧАЛА ДОКУМЕНТАЦИЯ: по меткам " + ", ".join(missing) + " в конспекте нет нужных операций. Код до документации не пишется."
               " Запусти at_tools.py docs " + key)
         return 1
     g = todo[0]
@@ -285,6 +362,10 @@ def cmd_next(key):
             lines.append("  - Шаг " + sid + " · " + r[3] + ": " + r[1] + " · данные: " + (data.group(1).strip() if data else "-")
                          + " · ожидается: " + r[2] + " · связь данных: " + r[9])
     lines.append("- Константы этого G (имя - значение - источник - форма):")
+    if head.get("step_style") == "flow":  # план, собранный до правила: константы шагов - в классе-флоу
+        consts = [c[:2] + ["FLOW_CLASS_STATIC_FINAL", "FLOW_FIELD_REF"] + c[4:] if c[2] == "TEST_CLASS_STATIC_FINAL" else c for c in consts]
+    consts = [c[:2] + ["FRAME_SETTINGS", "FRAME_REF"] + c[4:] if c[0].startswith("TOPIC_") and c[2] == "PROPERTIES_FILE" else c
+              for c in consts]  # план до правила: топик читает KafkaService сам, своего чтения настроек нет
     lines += ["  - " + c[0] + " - " + c[1] + " - " + c[2] + " - " + c[3] for c in consts] or ["  - нет"]
     lines.append("- Переменные теста (имя - шаг - откуда):")
     lines += ["  - " + v[0] + " - " + v[1] + " - " + v[2] for v in variables] or ["  - нет"]
@@ -292,6 +373,15 @@ def cmd_next(key):
         p.stem for p in sorted((folder(key) / "fragments").glob("G-*.md"))) or "нет"))
     lines.append("- Классы шагов проекта для этой технологии (переиспользуй, если подходят):")
     lines += ["  - " + c for c in classes] or ["  - нет"]
+    lines.append("- Утилиты проекта (" + utils_package(head) + "; метод уже есть - вызывай его, свою копию не пиши - MR-55):")
+    lines += ["  - " + u for u in project_utils(head)] or ["  - нет"]
+    if (folder(key) / "OLD-CONNECTIONS.md").is_file():
+        lines.append("- Подключения старого проекта, которые использует тест (ключ · вид · место в старом проекте · где в новом"
+                     " проекте). Адрес, учётку и БД бери отсюда; заглушка «нет адреса» при строке вида «адрес» запрещена:")
+        lines += ["  - " + " · ".join(c) for c in old_connections_used(key)] or ["  - нет"]
+        code_md = folder(key) / "CODE.md"
+        if code_md.is_file():
+            lines.append("- Разбор старого теста (как он получал адрес и данные): " + root + "/" + str(code_md))
     import at_review
     fixes = at_review.fixes(key, g[0])
     if fixes:
@@ -342,10 +432,21 @@ def cmd_mark(key, gid, status):
                     " Сам код и фрагмент не правь", 1)
     if status == "ok" and head.get("step_style") == "flow":
         problems = flow_fragment_problems(read(frag))
+        flow_consts = [c[0] for c in section_rows(text, "4. Константы") if len(c) > 2 and c[2] in ("FLOW_CLASS_STATIC_FINAL", "TEST_CLASS_STATIC_FINAL")]
+        used = [n for n in flow_consts if re.search(r"\b" + re.escape(n) + r"\b", fragment_text_block(read(frag), "body"))]
+        if used:
+            problems.append("в .step передана константа " + ", ".join(used) + " - она поле класса-флоу, метод флоу берёт её сам")
         if problems:
             return fail("ФРАГМЕНТ НЕ ПО СТИЛЮ flow: " + "; ".join(problems) + ". Цепочку FlowRunner собирает скрипт:"
                         " во фрагменте только строки .step(...) и комментарии «// Шаг». Верни " + gid + " агенту"
                         " pvatf-generator: mark " + key + " " + gid + " todo, потом next " + key + ". Сам фрагмент не правь", 1)
+    if status == "stub" and frag.is_file() and STUB_ADDRESS.search(read(frag)):
+        addresses = [c[0] for c in old_connections_used(key) if c[1] == "адрес"]
+        note = "mark " + gid + " stub отклонён: адрес есть в старом проекте"
+        if addresses and note not in text:  # 1 раз на G: второй stub принимается, причина уходит человеку
+            path.write_text(journal(text, note), encoding="utf-8")
+            return fail("ЗАГЛУШКА ИЗ-ЗА АДРЕСА: адрес есть в подключениях старого проекта (" + ", ".join(addresses) + ")."
+                        " Статус не меняю. Снова next " + key + " и задание агенту pvatf-generator дословно. Сам фрагмент не правь", 1)
     if status in ("stub", "blocked") and not frag.is_file():
         # заглушка с комментарием «// Шаг <n>» на каждый шаг G: проверка покрытия видит шаг,
         # а строка STUB уходит в итог человеку
@@ -368,6 +469,35 @@ def cmd_mark(key, gid, status):
     left = [g[0] for g in section_rows(text, "3. Порядок генерации") if len(g) >= 8 and g[7] == "todo"]
     print("ОТМЕЧЕНО: " + gid + " " + status + " · осталось todo: " + (", ".join(left) or "нет - дальше assemble"))
     return 0
+
+
+STUB_ADDRESS = re.compile(r"(?im)^\s*//\s*STUB\b.*(адрес|url|host|base)")
+
+
+def old_connections_used(key):
+    """Строки OLD-CONNECTIONS.md (пишет code_read.py merge) с «Используется тестом: да":
+    (ключ, вид, место в старом проекте, где ключ в настройках нового проекта)."""
+    rows = []
+    for line in read(folder(key) / "OLD-CONNECTIONS.md").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("| ") and len(cells) == 4 and cells[3] == "да":
+            rows.append((cells[0], cells[2], "старый проект " + cells[1], new_place(cells[0])))
+    return rows
+
+
+def new_place(conf_key):
+    """Где ключ старого проекта в настройках нового: сначала полный ключ, потом его последняя часть."""
+    files = [f for f in sorted(Path(".").rglob("*")) if f.suffix in (".properties", ".yml", ".yaml") and "resources" in f.parts
+             and not any(part in (".git", ".gigacode", "target", "build", "out", "node_modules") for part in f.parts)]
+    leaf = conf_key.split(".")[-1]
+    for pattern in (re.escape(conf_key), r"[\w.\-]*\b" + re.escape(leaf)):
+        rx = re.compile(r"^\s*(" + pattern + r")\s*[=:]")
+        for f in files:
+            for number, line in enumerate(read(f).splitlines(), 1):
+                m = rx.match(line)
+                if m:
+                    return "новый проект " + f.as_posix() + ":" + str(number) + " ключ " + m.group(1)
+    return "в настройках нового проекта нет"
 
 
 # ---------- assemble ----------
@@ -412,6 +542,8 @@ def flow_fragment_problems(text):
         if code and start == 0 and code.endswith(";"):
             problems.append("строка с «;» вне .step: " + code[:60])
             break
+    if re.search(r"\bstatic\s+final\b", fragment_text_block(text, "fields")):
+        problems.append("константа в fields - в стиле flow константы в классе-флоу (MR-15а), fields пустой")
     if not re.search(r"(?m)^- Класс-флоу:\s*[A-Z]\w*\s*$", text):
         problems.append("нет строки «- Класс-флоу: <Имя>»")
     return problems
@@ -550,9 +682,6 @@ def cmd_assemble(key):
     for line in lift_shared(phases):
         if line not in fields:
             fields.append(line)
-    for extra, phase in (("import org.junit.jupiter.api.BeforeEach;", "before"), ("import org.junit.jupiter.api.AfterEach;", "after")):
-        if phases[phase] and extra not in imports:
-            imports.append(extra)
     target = Path(head["test_file"])
     appending = target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()] and head.get("method", "-") != "-"
     if head.get("step_style") == "flow":
@@ -571,10 +700,23 @@ def cmd_assemble(key):
                 imports.append("import " + full + ";")
             elif full == "":
                 imports.append("// ЗАПОЛНИ: import <пакет>." + name + "; - пакета нет в проекте и в конспекте")
+    # после слияния фаз flow: @BeforeEach и @AfterEach остаются только в стиле steps
+    for extra, phase in (("import org.junit.jupiter.api.BeforeEach;", "before"), ("import org.junit.jupiter.api.AfterEach;", "after")):
+        if phases[phase] and extra not in imports:
+            imports.append(extra)
     for extra in ("import io.qameta.allure.TmsLink;", "import org.junit.jupiter.api.DisplayName;", "import org.junit.jupiter.api.Test;"):
         if extra not in imports:
             imports.append(extra)
     base_fqn = head.get("base_fqn", "-")
+    if head.get("base_class", "-") in ("", "-") and not appending:
+        # MR-46: аннотации фрейма - на базовом тест-классе; нет его - скрипт создаёт <корень>.BaseTest, вопроса нет
+        import scaffold
+        full, created, error = scaffold.base_class()
+        if error:
+            return fail(error, 1)
+        head["base_class"], base_fqn = full.rsplit(".", 1)[-1], full
+        text = set_head(set_head(text, "base_class", head["base_class"]), "base_fqn", full)
+        print(("СОЗДАН: " if created else "БАЗОВЫЙ КЛАСС: ") + full + " - тест наследуется от него (MR-46)")
     if "." in base_fqn and base_fqn.rsplit(".", 1)[0] != head["package"] and ("import " + base_fqn + ";") not in imports:
         imports.append("import " + base_fqn + ";")  # BaseTest в <корень>, тест - в <корень>.tests
     name = head["class"]
@@ -600,6 +742,7 @@ def cmd_assemble(key):
         out += ["", "    @AfterEach", "    void after" + suffix + "() {"]
         out += [("        " + l if l.strip() else "") for l in phases["after"]] + ["    }"]
     out += ["}", ""]
+    out = drop_unused_imports(out)
     if target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()]:
         return fail("ФАЙЛ ЕСТЬ: " + str(target) + " создан не autotest-gen - не перезаписываю; поменяй class в плане", 1)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -611,6 +754,20 @@ def cmd_assemble(key):
     print("ЗАГЛУШКИ: " + (", ".join(stubs) or "нет"))
     print("МЕТОДЫ: @BeforeEach %s · @Test · @AfterEach %s" % ("есть" if phases["before"] else "нет", "есть" if phases["after"] else "нет"))
     return 0
+
+
+def drop_unused_imports(lines):
+    """Импорт, имя которого в классе не встречается, скрипт не пишет: неиспользуемый импорт - находка ревью,
+    а исправить её агент не может - строку пишет сборщик. Импорт с * и строки ЗАПОЛНИ остаются."""
+    code = "\n".join(l for l in lines if not l.startswith("import "))
+    code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub(r"(?m)//.*$", "", code))
+    keep = []
+    for line in lines:
+        m = re.match(r"^import\s+(?:static\s+)?[\w.]*\.(\w+)\s*;", line)
+        if m and not re.search(r"\b" + m.group(1) + r"\b", code):
+            continue
+        keep.append(line)
+    return keep
 
 
 APPEND_END = "// Конец теста autotest-gen "
@@ -628,7 +785,8 @@ def append_test(path, text, key, target, imports, fields, phases, method, tms, s
         del lines[first:end + 1]
     if re.search(r"\bvoid\s+" + re.escape(method) + r"\s*\(", "\n".join(lines)):
         return fail("МЕТОД ЕСТЬ: в " + str(target) + " уже есть метод " + method + " - тест не дописан."
-                    " Покажи эту строку человеку и спроси одной строкой «Метод " + method + " уже есть в классе: заменить его?»", 1)
+                    " Человека не спрашивай: итог, в «Осталось человеку» - эта строка дословно (старый метод удаляет человек,"
+                    " потом /orchestrator запусти автотест)", 1)
     have = set(l.strip() for l in lines)
     last_import = max([i for i, l in enumerate(lines) if l.startswith("import ")] or
                       [next((i for i, l in enumerate(lines) if l.startswith("package ")), 0)])
@@ -679,6 +837,70 @@ def accept(key, items, why):
     return len(new)
 
 
+TECH_KEY = re.compile(r"(?i)topic|bootstrap|broker|kafka|jdbc|datasource|schema\.registry")
+TECH_FILE = "настройку технологии"  # метка находки: конспект её не снимает
+
+
+def tech_settings_reads(touched, project_java):
+    """MR-47: свой код читает настройки технологии фрейма (топик, брокеры, алиас БД).
+
+    Ищет в файлах теста loadConfig("<файл>"), @Config.Sources/@Sources("classpath:<файл>"),
+    @Key("<ключ>") и ConfigFactory.create(<Класс>.class) - у класса берёт его @Key и @Sources.
+    Ключ из кода или из файла настроек с топиком/брокером/алиасом БД -> находка.
+    """
+    resources = Path("src") / "test" / "resources"
+    by_name = {Path(f).stem: f for f in project_java}
+    found = []
+    for path in touched:
+        lines = read(path).splitlines()
+        for number, line in enumerate(lines, 1):
+            keys, files = [], []
+            files += re.findall(r"loadConfig\(\s*(?:\w+\s*:\s*)?\"([^\"]+\.properties)\"", line)
+            files += re.findall(r"\"classpath:([^\"]+)\"", line)
+            keys += re.findall(r"@Key\(\s*\"([^\"]+)\"", line)
+            for cls in re.findall(r"ConfigFactory\.create\(\s*(\w+)\.class", line):
+                other = read(by_name.get(cls, ""))
+                keys += re.findall(r"@Key\(\s*\"([^\"]+)\"", other)
+                files += re.findall(r"\"classpath:([^\"]+)\"", other)
+            for name in files:
+                text = read(resources / name)
+                keys += [k.split("=", 1)[0].strip() for k in text.splitlines() if "=" in k and not k.strip().startswith("#")]
+            tech = [k for k in dict.fromkeys(keys) if TECH_KEY.search(k)]
+            if tech:
+                found.append("MR-47 %s:%d - свой код читает %s фрейма (%s): её читает сервис фрейма сам из своего файла"
+                             " (топик - kafka-producers.properties / kafka-consumers.properties), свой класс настроек и"
+                             " чтение удали: %s" % (path, number, TECH_FILE, ", ".join(tech[:4]), line.strip()[:140]))
+    return found
+
+
+DOC_RULES = ("MR-47", "MR-48")  # правила про API фрейма: запись конспекта «найден» с этой конструкцией главнее regex
+
+
+def doc_allows(finding):
+    """Находка правила DOC_RULES, конструкцию которой показывает запись конспекта со статусом «найден»
+    (поле «Что использовать» или «Пример из документации»). -> «разрешено записью D-...» или "".
+    Документация MCP - единственный источник правды о фрейме: правило набора её не перекрывает."""
+    rule = finding.split(" ", 1)[0]
+    if rule not in DOC_RULES or TECH_FILE in finding:
+        return ""
+    code = finding.rsplit(": ", 1)[-1]
+    hits = [m.group(0) for r, pattern, _ in CHECKS if r == rule for m in [re.search(pattern, code, re.ASCII)] if m]
+    tokens = [re.sub(r"[^\w.]+$", "", re.sub(r"^[^\w]+", "", h)) for h in hits]
+    tokens = [x for x in tokens if len(x) >= 6]
+    if not tokens:
+        return ""
+    for base in NOTE_DIRS:
+        for path in sorted(base.glob("*.md")) if base.is_dir() else []:
+            for rec in re.finditer(r"(?ms)^#{2,3} (D-[A-Za-z0-9-]+-\d+)\b(.*?)(?=^#{1,3} |\Z)", read(path)):
+                if not re.search(r"(?m)^- Статус:\s*найден\s*$", rec.group(2)):
+                    continue
+                body = rec.group(2).split("- Условия и ограничения:", 1)[0]
+                use = body.split("- Что использовать:", 1)[-1] if "- Что использовать:" in body else ""
+                if any(tok in use for tok in tokens):
+                    return "разрешено записью " + rec.group(1)
+    return ""
+
+
 def cmd_check(key, compile_on):
     path, text, head = plan(key)
     if text is None:
@@ -703,13 +925,22 @@ def cmd_check(key, compile_on):
             findings += scan(item, read(item).splitlines(), CHECKS)
         else:
             findings.append("ФАЙЛ %s - назван во фрагменте, но его нет" % item)
+    test_root = Path("src") / "test" / "java"
+    project_java = sorted(str(f) for f in test_root.rglob("*.java")) if test_root.is_dir() else []
+    touched = [str(target)] + [f for f in sorted(steps_files) if Path(f).is_file() and f.endswith(".java")]
+    findings += duplicates(touched, project_java)
+    findings += tech_settings_reads(touched, project_java)
     body = read(target)
-    for row in section_rows(text, "2. Шаги"):
+    cleaned = text.rfind(CLEANED) > text.rfind("assemble -> ")  # итог был, комментарии «// Шаг» убрал done
+    for row in [] if cleaned else section_rows(text, "2. Шаги"):
         if not re.search(r"//\s*Шаг\s+" + re.escape(row[0]) + r"(?=\s|:|$)", body, re.M):
             findings.append("ПОКРЫТИЕ шаг %s - в тест-методе нет комментария «// Шаг %s: ...»: шаг не сгенерирован" % (row[0], row[0]))
     status, details = ("skipped", ["--no-compile"]) if not compile_on else compile_project(540)
     if status == "failed":
         findings += ["КОМПИЛЯЦИЯ " + d for d in details]
+    allowed = [(f, doc_allows(f)) for f in findings]
+    by_doc = [(f, rid) for f, rid in allowed if rid]
+    findings = [f for f, rid in allowed if not rid]
     left = accepted(key)
     real = [f for f in findings if not f.startswith("STUB ") and norm(f) not in left]  # заглушка и принятое - не находки
     kept = [f for f in findings if not f.startswith("STUB ") and norm(f) in left]
@@ -717,9 +948,12 @@ def cmd_check(key, compile_on):
     report = ["# Проверка автотеста " + key, "", "- Тест-класс: " + str(target), "- Компиляция: " + status,
               "- Находок: " + str(len(real)), "- Заглушек: " + str(len(stubs)), "", "| Находка |", "|---------|"]
     report += ["| " + f.replace("|", "\\|") + " |" for f in findings] or ["| нет |"]
+    report += ["", "## Разрешено документацией", ""] + ["- " + f + " · " + rid for f, rid in by_doc] if by_doc else []
     (folder(key) / "CHECK.md").write_text("\n".join(report) + "\n", encoding="utf-8")
     for f in findings:
         print(f)
+    for f, rid in by_doc:
+        print("ДОКУМЕНТАЦИЯ РАЗРЕШАЕТ: " + f + " · " + rid + " - не находка, человека не спрашивай")
     print("КОМПИЛЯЦИЯ: " + status + (" · " + details[0] if details else ""))
     if stubs:
         print("ЗАГЛУШКИ: " + str(len(stubs)) + " - это не находки, агенту не уходят. Итог: строки STUB - в «Осталось человеку»")
@@ -914,7 +1148,40 @@ def code_items(run):
     return re.findall(r"(?m)^\| (\S+) \| КОД \| (.*) \| (\S+) \|$", run)
 
 
+STEP_COMMENT = re.compile(r"^\s*//\s*Шаг\s+[\w.]+\s*:")
+CLEANED = "done -> комментарии «// Шаг» убраны"
+
+
+def strip_step_comments(key, head):
+    """Итог есть: из теста убираются строки «// Шаг <n>: ...» - имя шага уже в .step("..."). Только в блоке теста
+    autotest-gen (от метки до конца теста или файла). Строки // STUB остаются, пока шаг не написан. Число убранных строк."""
+    target = Path(head.get("test_file", "-"))
+    if not target.is_file():
+        return 0
+    lines = read(target).split("\n")
+    start = next((i for i, l in enumerate(lines) if l.strip() == MARK + key), None)
+    if start is None:
+        return 0
+    end = next((i for i in range(start, len(lines)) if lines[i].strip() == APPEND_END + key), len(lines))
+    keep = [l for i, l in enumerate(lines) if not (start <= i < end and STEP_COMMENT.match(l))]
+    if len(keep) != len(lines):
+        target.write_text("\n".join(keep), encoding="utf-8")
+    return len(lines) - len(keep)
+
+
 def cmd_done(key):
+    """Итог запуска; когда итог есть - чистка комментариев «// Шаг» в тесте."""
+    code = done_verdict(key)
+    if code == 0:
+        path, text, head = plan(key)
+        removed = strip_step_comments(key, head)
+        if removed:
+            path.write_text(journal(text, CLEANED + ": " + str(removed)), encoding="utf-8")
+        print("ЧИСТКА: комментариев «// Шаг» убрано " + str(removed) + "; строки // STUB остаются до написания шага")
+    return code
+
+
+def done_verdict(key):
     """Можно ли писать итог «Задача выполнена»: последний запуск прошёл на том коде, который сейчас в файлах."""
     import at_review
     path, text, head = plan(key)

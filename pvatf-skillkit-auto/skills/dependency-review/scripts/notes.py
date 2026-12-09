@@ -14,6 +14,8 @@
         (до 200 знаков), «Как подключить» (до 150) и, если запись не «найден», «Чего не
         хватило» (до 150 знаков).
         <где записано> - для миграции: этап карты или юнит M-nnn (строка «- Записано:»).
+        Запись получает строку «- Операция:» (db.update) - из заголовка или из файла <каталог>/inbox/<tech>.ops,
+        который пишет at_tools.py docs: по ней следующий тест знает, что эта операция уже есть в конспекте.
         Принимает и ответ pvatf-examples (статус «НЕТ В ПРИМЕРЕ», поле «Какие слова искал», «Источник»).
         Есть записи «найден частично» / «НЕТ В ДОКЕ» и сохранён путь к проекту-примеру - печатает
         готовое задание агенту pvatf-examples (строка ДАЛЬШЕ).
@@ -226,6 +228,21 @@ def merge_autotest(target, records, words):
     target.write_text(text, encoding="utf-8")
 
 
+def tag_operations(records, ops_file):
+    """Строка «- Операция: <op>» в каждую запись: операцию берёт из заголовка (текст до «·» вида db.update),
+    иначе по порядку из файла <tech>.ops, который пишет at_tools.py docs. Файл после этого удаляется."""
+    ops = [l.strip() for l in ops_file.read_text(encoding="utf-8").split("\n") if l.strip()] if ops_file.is_file() else []
+    for i, (rid, question, body) in enumerate(records):
+        if any(re.match(r"- Операция:", b) for b in body):
+            continue
+        named = re.match(r"\s*([a-z]+\.[a-z-]+)\s*·", question)
+        op = named.group(1) if named else (ops[i] if i < len(ops) else "")
+        if op:
+            body.insert(0, "- Операция: " + op)
+    if ops_file.is_file():
+        ops_file.unlink()
+
+
 def cmd_merge(tech, folder, where):
     inbox = folder / "inbox" / (tech + ".md")
     if not inbox.is_file():
@@ -242,6 +259,7 @@ def cmd_merge(tech, folder, where):
         agent = "pvatf-examples" if "- Какие слова искал:" in inbox.read_text(encoding="utf-8") else "pvatf-docs"
         print("Запусти агента " + agent + " ещё раз с тем же заданием и строкой: «Прошлый файл не прошёл проверку: <строки выше>».")
         return 1
+    tag_operations(records, folder / "inbox" / (tech + ".ops"))
     target = folder / (tech + ".md")
     if folder.name == "doc-notes" and folder.parent.name == "migration":
         merge_migration(target, tech, records, words, where)

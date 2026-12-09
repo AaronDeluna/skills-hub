@@ -6,6 +6,8 @@
 Читает .gigacode/data/autotest/<ключ>/TC.md, пишет TC-CHECK.md рядом и печатает сводку:
 СТАТУС (PASS / WARNING / FAIL), BLOCKING, ОЦЕНКИ, строки НАХОДКА. Пять оценок по 100 баллов,
 вычеты - по таблице правил references/tc-rules.md (правила TC-1..TC-12 там же, с примерами).
+ТК с источником code, allure или log восстановлен из готового автотеста: блокирует только TC-0,
+остальные находки - замечания (статус не выше WARNING).
 Python 3.8+, только стандартная библиотека. Код выхода: 0 - PASS или WARNING, 1 - FAIL, 2 - нет TC.md.
 """
 import re
@@ -13,6 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 import tc_common as tcc  # noqa: E402
 
 REQUIRED = ["Название", "Ключ", "Цель"]
@@ -147,13 +150,18 @@ def main(args):
         if CREATED_BEFORE.search(full) and not pre.strip("- ") and s["n"] == 1:
             add("TC-12", where, "опирается на созданное ранее, а предусловий нет", 30, "independence", True)
         seen_numbers.add(s["n"])
-    critical = any(f[3] for f in findings)
     for name in ("determinism", "objective_verifiability"):
         if scores[name] < 60:
-            critical = True
             findings.append(("TC-13", "оценки", name + " = " + str(scores[name]) + " < 60", True))
+    demoted = restored and any(f[3] and f[0] != "TC-0" for f in findings)  # были блокирующие - итог не выше WARNING
+    if restored:
+        # ТК восстановлен из готового автотеста: тест уже работает, правила генерации значений,
+        # адреса и порядок шагов есть в старом коде. Блокирует только ТК без шагов (TC-0).
+        findings = [(r, w, x + ("" if not c or r == "TC-0" else " (не блокирует: ТК из " + source + ", правило берётся из старого теста)"),
+                     c and r == "TC-0") for r, w, x, c in findings]
+    critical = any(f[3] for f in findings)
     avg = sum(scores.values()) // len(scores)
-    status = "FAIL" if critical else ("PASS" if avg >= 80 and not any(f[0] in ("TC-1", "TC-14", "TC-15") for f in findings) else "WARNING")
+    status = "FAIL" if critical else ("PASS" if avg >= 80 and not demoted and not any(f[0] in ("TC-1", "TC-14", "TC-15") for f in findings) else "WARNING")
     lines = ["# Проверка тест-кейса " + tc["key"], "",
              "- Статус: " + status, "- Blocking: " + ("true" if status == "FAIL" else "false"),
              "- Средняя оценка: " + str(avg), "- Оценки: " + ", ".join(k + " " + str(v) for k, v in scores.items()), "",

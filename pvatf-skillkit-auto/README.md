@@ -169,7 +169,13 @@ PVATF-QUESTIONS>>>
   разметка) и `references/autotest-rules.md` (окружение и генерация), одинаковые в каждом скилле.
 - **Детерминированное - в скриптах, а не в словах.** Скрипты на Python 3.8+ (только
   стандартная библиотека, работают на Windows, macOS и Linux; на Windows без `python3` -
-  `python` или `py -3`):
+  `python` или `py -3`). Раскладка в каждом скилле одна:
+  ```
+  scripts/<команда>.py   - то, что модель запускает по SKILL.md
+  scripts/helpers/       - модули, которые команды только импортируют (java_checks, code_source, tc_common, at_review, doc_ops)
+  scripts/templates/     - шаблоны файлов: тест-класс, класс-флоу, perfeccionista.properties, pom.xml, отчёты
+  ```
+  Нет шаблона - команда печатает `НЕТ ШАБЛОНА` и выходит с кодом 2: набор поставлен не целиком.
 
   | Скрипт | Что делает |
   |--------|------------|
@@ -182,7 +188,7 @@ PVATF-QUESTIONS>>>
   | `migration-map/scripts/analyze.py` | разбор технологии для карточки юнита `tech`: потребители, уровни, действия, проверки, DTO - за один запуск, без чтения файлов моделью |
   | `migration-map/scripts/card.py` | механическая проверка карточек (поля, лимиты, пустые слова, покрытие потребителей, `L`, записи конспекта, юнит без карточки) и заготовка карточки `new` |
   | `scripts/notes.py` (в скиллах миграции, окружения и генерации) | поиск по конспекту документации: `list`, `find`, `show`, `next` (следующий свободный ID); `task` и `merge` - ответ `pvatf-docs` и `pvatf-examples` в конспект (после `merge` - задание `pvatf-examples`, если документация не ответила); `example <путь>` - путь к проекту-примеру 1 раз на проект в `.gigacode/data/PROJECT.md` |
-  | `scripts/scaffold.py` (в autotest-gen, autotest-review, autotest-plan, migration-step, env-check) | каркас по шаблону вместо кода с нуля: `test` (тест-класс FlowRunner: аннотации, `@Test`, `.step(...)` на каждый шаг, `.run()`), `flow` (класс-флоу), `properties` (файл настроек, только недостающие ключи; `perfeccionista.properties` - по эталону проекта-примера фрейма: scanPackages, attachment.dir, session.*), `check` (не осталось меток `ЗАПОЛНИ`), `packages` (стандартные пакеты под корнем `ru.sber.<проект>`: config, data, tests, utils + flow и steps или steps и steps.base по стилю; вызывают env_init.py create и tc_plan.py style/build). Импорты - из проекта и конспекта; свои шаблоны проекта - `.gigacode/data/templates/*.tmpl` |
+  | `scripts/scaffold.py` (в autotest-gen, autotest-review, autotest-plan, migration-step, env-check) | каркас по шаблону вместо кода с нуля: `test` (тест-класс FlowRunner: аннотации, `@Test`, `.step(...)` на каждый шаг, `.run()`), `flow` (класс-флоу), `properties` (файл настроек, только недостающие ключи; `perfeccionista.properties` - всегда ровно эталон `templates/perfeccionista.properties.tmpl`, свои ключи - в `<первая часть ключа>.properties`), `check` (не осталось меток `ЗАПОЛНИ`), `base` (базовый тест-класс `<корень>.BaseTest` с аннотациями фрейма, если его нет; вызывает at_tools.py assemble), `packages` (стандартные пакеты под корнем `ru.sber.<проект>`: config, data, tests, utils + flow и steps или steps и steps.base по стилю; вызывают env_init.py create и tc_plan.py style/build). Импорты - из проекта и конспекта; свои шаблоны проекта - `.gigacode/data/templates/*.tmpl` |
   | `env-check/scripts/env_check.py` | проверка окружения E1-E6: сборка, каталог тестов, зависимости фрейма, конфигурация, плагины, компиляция; пишет `ENV.json`; `--notes-fresh` - release notes сегодня уже запрошены, MCP не вызывать |
   | `env-check/scripts/env_tc.py` | окружение под ТК перед генерацией: модули фрейма, драйвер JDBC, allure-junit5, сервисы фрейма в `getServiceConfigurations()`, значения подключения из ТК в настройках, компиляция; пишет `<ключ>/ENV-TC.md` (`env_tc: ready` - можно генерировать) |
   | `*/scripts/frame_versions.py` | общий модуль версий фрейма; `latest <файл>` - самая новая по заголовкам release notes, `offline` - версия без MCP: теги скачанных исходников фрейма, потом сборка проекта-примера (env-check, migration-map) |
@@ -196,7 +202,8 @@ PVATF-QUESTIONS>>>
   | `orchestrator/scripts/autotest_queue.py` | очередь ТК `QUEUE.md`: `add` (каталог, ключи, файл с ключами), `status`, `skip`, `block`, `clear`; статусы выводит из файлов генерации |
   | `autotest-review/scripts/review.py` | `find` (находки и план), `approve`, `start` (компиляция до правок, копия исходников, константы), `next` (задание генератору), `mark`, `check` (новые нарушения и компиляция, до 3 кругов), `rollback` |
   | `dependency-review/scripts/deps.py` | `scan` - проверки D-* по файлам сборки; `tree` - дерево зависимостей и `dependency:analyze`, транзитивные конфликты; `next` / `mark` / `add` - проверка спорных строк моделью; `report` - отчёт `DEPENDENCY-ANALYSIS.md` |
-  | `scripts/java_checks.py` (в `autotest-gen` и `autotest-review`) | общие проверки правил кода и компиляция командой из `ENV.json` |
+  | `scripts/helpers/java_checks.py` (в `autotest-gen` и `autotest-review`) | общие проверки правил кода и компиляция командой из `ENV.json` |
+  | `scripts/helpers/doc_ops.py` (в `autotest-gen`) | словарь операций технологий (`db.select`, `rest.post`, `kafka.send`): `at_tools.py docs` проверяет, есть ли каждая операция шагов ТК в конспекте |
 
 - **Агенты набора - файлы, а не пересказ.** Сабагенты, которые запускаются чаще всего, описаны
   агентами GigaCode в `agents/`: инструкция лежит в агенте, основной чат
@@ -250,8 +257,8 @@ pvatf-skillkit-auto/
 
 Скопируйте всё содержимое папки набора в `.gigacode/` проекта автотестов: получатся
 `.gigacode/agents/` и `.gigacode/skills/`. Больше ничего ставить не нужно: откройте GigaCode в
-корне проекта и пишите `/orchestrator <задача>`. Обновление набора - так же, копированием
-поверх. Агенты и скиллы в `.gigacode/` руками не правьте: при обновлении они перезаписываются.
+корне проекта и пишите `/orchestrator <задача>`. Обновление набора - удалите `.gigacode/skills/`
+и скопируйте заново: старые файлы скриптов не останутся (файлы процессов в `.gigacode/data/` не трогайте). Агенты и скиллы в `.gigacode/` руками не правьте: при обновлении они перезаписываются.
 
 ## Быстрый старт
 

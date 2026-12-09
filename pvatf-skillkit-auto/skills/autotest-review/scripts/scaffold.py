@@ -13,8 +13,16 @@
         Нет --implements - интерфейсы самого частого класса-флоу проекта.
   scaffold.py properties <путь к файлу> [--keys <ключ1> <ключ2> ...] [--from-old <ключ ТК>]
       - файл настроек: шаблон + ключи (значение ЗАПОЛНИ). Файл есть - дописывает только ключи,
-        которых в нём нет. perfeccionista.properties - по эталону проекта-примера фрейма (scanPackages
-        сервисов и источников данных, attachment.dir, session.*): недостающие ключи эталона дописываются. --from-old - ключи из OLD-CONNECTIONS.md (колонка «Используется тестом» = да).
+        которых в нём нет. perfeccionista.properties - всегда ровно эталон (файл пишет только скрипт):
+        свой ключ (openshift.login) идёт в <тот же каталог>/<первая часть ключа>.properties (openshift.properties);
+        свои ключи, которые уже стоят в perfeccionista.properties, скрипт переносит туда же со значением,
+        прочие строки не из эталона убирает. Ключ perfeccionista.* или session.* в --keys - код 1 (НЕ ПИШЕТСЯ).
+        --from-old - ключи из OLD-CONNECTIONS.md (колонка «Используется тестом» = да).
+  scaffold.py base
+      - базовый тест-класс (MR-46): есть класс *BaseTest* / *TestBase* с PerfeccionistaExtension - печатает его.
+        Нет - создаёт <корень>.BaseTest: @ExtendWith(PerfeccionistaExtension.class) и
+        @SetEnvironmentConfiguration(<единственный *EnvironmentConfiguration>.class). Классов конфигурации
+        окружения не 1 - код 1 (НЕТ БАЗОВОГО ТЕСТ-КЛАССА), человека не спрашивает.
   scaffold.py check <файл> [<файл> ...]
       - осталась ли метка ЗАПОЛНИ; код 1 - осталась (строки печатает).
   scaffold.py packages [--root <корень пакетов>] [--style <steps | flow>]
@@ -25,8 +33,8 @@
         ru.sber.<имя каталога проекта>. Стиль: --style -> «Стиль шагов» PROJECT.md; нет - код 1 (НУЖЕН СТИЛЬ).
         Есть пакет - не трогает. Убирает следы прошлых версий: package-info.java скрипта, пустые пакеты под другим корнем.
 
-Шаблоны: встроены в скрипт; файл .gigacode/data/templates/<test|flow|properties|perfeccionista>.tmpl главнее
-встроенного (свой шаблон проекта). Подстановки: {{имя}}; повтор: {{#steps}}...{{/steps}}.
+Шаблоны: scripts/templates/ скилла; файл .gigacode/data/templates/<test|flow|properties|perfeccionista>.tmpl главнее
+шаблона набора (свой шаблон проекта). Подстановки: {{имя}}; повтор: {{#steps}}...{{/steps}}.
 Импорт имени фрейма скрипт берёт: из класса проекта с таким именем -> из строк import проекта ->
 из конспекта doc-notes -> не нашёл: строка «// ЗАПОЛНИ: import ...» (по памяти не пишет).
 Существующий .java не перезаписывает (код 1, ФАЙЛ ЕСТЬ). Последняя строка вывода - JSON.
@@ -39,6 +47,18 @@ import re
 import sys
 from pathlib import Path
 
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+
+
+def template_text(name):
+    """Текст шаблона из scripts/templates/. Нет файла - набор поставлен не целиком: код 2."""
+    path = TEMPLATES_DIR / name
+    if not path.is_file():
+        print("НЕТ ШАБЛОНА: " + str(path) + " - набор поставлен не целиком, скопируй папку набора в .gigacode/ заново")
+        sys.exit(2)
+    return path.read_text(encoding="utf-8")
+
+
 FILL = "ЗАПОЛНИ"
 DATA = Path(".gigacode") / "data"
 OWN_TEMPLATES = DATA / "templates"
@@ -47,57 +67,13 @@ SKIP = {".git", ".gigacode", ".idea", "target", "build", "out", "node_modules", 
 JAVA_ROOT = ("src", "test", "java")
 STANDARD = {"Test": "org.junit.jupiter.api.Test", "ExtendWith": "org.junit.jupiter.api.extension.ExtendWith"}
 
-TEMPLATES = {
-    "test": """package {{package}};
-
-{{imports}}
-
-@ExtendWith(PerfeccionistaExtension.class)
-@SetEnvironmentConfiguration({{env}}.class)
-public class {{class}} {
-
-    @Test
-    void {{method}}() {
-        FlowRunner.flowRunnerFor({{flow}}.class)
-{{#steps}}                .step("{{name}}", f -> {
-                    // ЗАПОЛНИ: вызов метода {{flow}} для шага {{number}}
-                })
-{{/steps}}                .run();
-    }
-}
-""",
-    "flow": """package {{package}};
-
-{{imports}}
-
-public class {{class}}{{implements}} {
-
-    // ЗАПОЛНИ: поля - клиенты фрейма и состояние между шагами (ответ, id), имена из конспекта
-
-    // ЗАПОЛНИ: методы шагов - один публичный метод на шаг теста; проверки - методы validate<Что>()
-}
-""",
-    "properties": """# Создано scaffold.py. Ключи - из конспекта doc-notes и старого проекта, значения пишет агент окружения
-""",
-    # эталон проекта-примера фрейма (тот же, что env_props.py набора pvatf-openspec)
-    "perfeccionista": """# Packages for Service scanning
-perfeccionista.services.scanPackages=io.perfeccionista.framework.value,\\
-  io.perfeccionista.framework.datasource,\\
-  io.perfeccionista.framework.fixture,\\
-  io.perfeccionista.framework.invocation
-
-# Packages for datasource scanning
-perfeccionista.datasources.scanPackages=io.perfeccionista.framework,\\
-  ru.sber.qa.services.datasource
-
-# Path for test attachments
-perfeccionista.attachment.dir=target/attachment
-
-# Parameter for disable logging to console in session module
-session.showConsoleLog=true
-session.consoleLogLevel=INFO
-""",
-}
+TEMPLATE_FILES = {
+    "test": "test.java.tmpl",
+    "flow": "flow.java.tmpl",
+    "properties": "properties.tmpl",
+    "perfeccionista": "perfeccionista.properties.tmpl",
+    "base": "base.java.tmpl"
+}  # шаблоны лежат в scripts/templates/
 
 
 def key_blocks(text):
@@ -276,7 +252,7 @@ def read(path):
 
 def template(name):
     own = OWN_TEMPLATES / (name + ".tmpl")
-    return read(own) if own.is_file() else TEMPLATES[name]
+    return read(own) if own.is_file() else template_text(TEMPLATE_FILES[name])
 
 
 def render(text, values):
@@ -429,6 +405,43 @@ def cmd_test(path, args):
     return say({"created": [target.as_posix()], "flow": flow, "env": env, "steps": len(rows), "missing_imports": missing}, 0)
 
 
+BASE_NAME = re.compile(r"(Base|Abstract)\w*Test\w*$|\w*(TestBase|BaseTest)$")
+
+
+def base_class():
+    """Базовый тест-класс (MR-46) -> (полное имя, создан ли, ошибка). Есть класс с базовым именем и
+    PerfeccionistaExtension - он. Нет - <корень>.BaseTest по шаблону base. Человека не спрашивает."""
+    for p in sorted(java_files()):
+        if BASE_NAME.match(p.stem) and "PerfeccionistaExtension" in read(p):
+            pkg = package_of(p)
+            return (pkg + "." + p.stem if pkg else p.stem), False, ""
+    root = project_root()[0]
+    target = package_dir(root) / "BaseTest.java"
+    if target.is_file():
+        return None, False, ("БАЗОВЫЙ КЛАСС БЕЗ АННОТАЦИЙ: " + target.as_posix() + " есть, но в нём нет"
+                             " @ExtendWith(PerfeccionistaExtension.class) - рецепт env-check setup.md, раздел «Новый проект»")
+    configs = sorted({p.stem for p in java_files() if p.stem.endswith("EnvironmentConfiguration")})
+    if len(configs) != 1:
+        return None, False, ("НЕТ БАЗОВОГО ТЕСТ-КЛАССА: классов *EnvironmentConfiguration в проекте " + str(len(configs))
+                             + (" (" + ", ".join(configs) + ")" if configs else "") + " - нужен ровно 1. Окружение: env-check setup")
+    env = configs[0]
+    imports, missing = imports_for(["ExtendWith", "PerfeccionistaExtension", "SetEnvironmentConfiguration", env], root)
+    if missing:
+        return None, False, "НЕТ БАЗОВОГО ТЕСТ-КЛАССА: не найден импорт " + ", ".join(missing) + " - окружение: env-check setup"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(render(template("base"), {"package": root, "imports": imports, "env": env}), encoding="utf-8")
+    return root + ".BaseTest", True, ""
+
+
+def cmd_base():
+    full, created, error = base_class()
+    if error:
+        print(error)
+        return say({"base": None, "error": error}, 1)
+    print(("СОЗДАН: " if created else "ЕСТЬ: ") + full + " - базовый тест-класс с аннотациями фрейма (MR-46)")
+    return say({"base": full, "created": created}, 0)
+
+
 def cmd_flow(path, args):
     target, error = java_target(path)
     if target is None:
@@ -462,34 +475,96 @@ def old_keys(key):
     return rows
 
 
+FRAME_KEY = re.compile(r"^(perfeccionista|session)\.")
+
+
+def own_file(perf, key):
+    """Файл для своего ключа (не фрейма): <каталог perfeccionista.properties>/<первая часть ключа>.properties."""
+    return perf.parent / (re.split(r"[.\-]", key, maxsplit=1)[0] + ".properties")
+
+
+def add_keys(target, pairs):
+    """Дописывает в файл ключи, которых в нём нет. pairs - [(ключ, строки блока)]. Возвращает (добавленные, был ли файл)."""
+    existed = target.is_file()
+    text = read(target) if existed else render(template("properties"), {"file": target.name})
+    have = set(re.findall(r"(?m)^\s*([\w.\-]+)\s*[=:]", text))
+    added = []
+    for key_name, block in pairs:
+        if key_name in have:
+            continue
+        gap = "\n\n" if block[0].lstrip().startswith("#") else "\n"
+        text = text.rstrip("\n") + gap + "\n".join(block) + "\n"
+        have.add(key_name)
+        added.append(key_name)
+    if added or not existed:
+        write(target, text if text.endswith("\n") else text + "\n")
+    return added, existed
+
+
+def move_foreign(perf):
+    """Свои ключи (не perfeccionista.* и не session.*) из perfeccionista.properties -> <префикс>.properties рядом,
+    вместе со значением. Возвращает {файл: [ключи]}."""
+    moved = {}
+    blocks = key_blocks(read(perf))
+    foreign = [(k, b) for k, b in blocks if not FRAME_KEY.match(k)]
+    if not foreign:
+        return moved
+    lines = read(perf).splitlines()
+    for key_name, block in foreign:  # блок - комментарий прямо над ключом, ключ и строки продолжения «\»
+        comment = len([l for l in block if l.strip().startswith(("#", "!"))])
+        start = next(i for i, l in enumerate(lines) if re.match(r"^\s*" + re.escape(key_name) + r"\s*[=:]", l))
+        del lines[start - comment:start - comment + len(block)]
+        add_keys(own_file(perf, key_name), [(key_name, block)])
+        moved.setdefault(own_file(perf, key_name).as_posix(), []).append(key_name)
+    write(perf, re.sub(r"\n{3,}", "\n\n", "\n".join(lines).rstrip("\n") + "\n"))
+    return moved
+
+
 def cmd_properties(path, args):
     target = Path(path)
     keys = option(args, "--keys", many=True)
     key = option(args, "--from-old")
     if key:
         keys += old_keys(key)
-    name = "perfeccionista" if target.name == "perfeccionista.properties" else "properties"
-    text = read(target) if target.is_file() else render(template(name), {"file": target.name})
-    have = set(re.findall(r"(?m)^\s*([\w.\-]+)\s*[=:]", text))
-    added = []
-    if name == "perfeccionista":  # ключей эталона нет в файле - дописать блок эталона целиком
-        for key_name, block in key_blocks(template(name)):
-            if key_name not in have:
-                gap = "\n\n" if block[0].lstrip().startswith("#") else "\n"
-                text = text.rstrip("\n") + gap + "\n".join(block) + "\n"
-                have.add(key_name)
-                added.append(key_name)
-    new = [k for k in dict.fromkeys(keys) if k not in have]
-    added += new
-    if new:
-        text = text.rstrip("\n") + "\n" + "".join(k + "=" + FILL + "\n" for k in new)
-    existed = target.is_file()
-    write(target, text if text.endswith("\n") else text + "\n")
-    print(("ДОПОЛНЕН: " if existed else "СОЗДАН: ") + target.as_posix() + " · новых ключей " + str(len(added))
-          + (" (" + ", ".join(added) + ")" if added else ""))
+    keys = list(dict.fromkeys(keys))
+    perf = target.name == "perfeccionista.properties"
+    result = {}
+    if perf:
+        # perfeccionista.properties - всегда ровно эталон, его пишет только скрипт. Свои ключи - в <префикс>.properties рядом
+        refused = [k for k in keys if FRAME_KEY.match(k)]
+        if refused:
+            print("НЕ ПИШЕТСЯ: " + ", ".join(refused) + " - perfeccionista.properties всегда ровно эталон скрипта, других ключей в нём нет")
+            return say({"files": {}, "error": "frame keys", "refused": refused}, 1)
+        existed = target.is_file()
+        if existed:
+            for file, moved in move_foreign(target).items():
+                print("ПЕРЕНЕСЕНО: " + ", ".join(moved) + " -> " + file + " (свой ключ - не в perfeccionista.properties)")
+            extra = [k for k, _ in key_blocks(read(target)) if k not in {r for r, _ in key_blocks(template("perfeccionista"))}]
+            if extra:
+                print("УБРАН из perfeccionista.properties: " + ", ".join(extra) + " (не ключ эталона)")
+        reference = template("perfeccionista")
+        changed = read(target) != reference
+        if changed:
+            write(target, reference)
+        result[target.as_posix()] = ([] if not changed else ["эталон"], existed)
+        for k in keys:
+            own = own_file(target, k)
+            got, was = add_keys(own, [(k, [k + "=" + FILL])])
+            prev = result.get(own.as_posix(), ([], was))
+            result[own.as_posix()] = (prev[0] + got, prev[1])
+    else:
+        result[target.as_posix()] = add_keys(target, [(k, [k + "=" + FILL]) for k in keys])
+    new = [k for added, _ in result.values() for k in added if k in keys]
+    for file, (added, existed) in result.items():
+        if perf and file == target.as_posix():
+            print(("ПРИВЕДЁН К ЭТАЛОНУ: " if added and existed else "СОЗДАН: " if added else "ЭТАЛОН: ") + file
+                  + ("" if added else " · без изменений"))
+            continue
+        print(("ДОПОЛНЕН: " if existed else "СОЗДАН: ") + file + " · новых ключей " + str(len(added))
+              + (" (" + ", ".join(added) + ")" if added else ""))
     if new:
         print("ЗАПОЛНИ: значения ключей - из старого проекта (OLD-CONNECTIONS.md) или конспекта; пароли в чат не пиши")
-    return say({"created" if not existed else "updated": [target.as_posix()], "added_keys": added}, 0)
+    return say({"files": {f: a for f, (a, _) in result.items()}, "added_keys": new}, 0)
 
 
 def cmd_check(paths):
@@ -515,9 +590,11 @@ def main(args):
         return cmd_check(args[1:])
     if args and args[0] == "packages":
         return cmd_packages(args[1:])
+    if args and args[0] == "base":
+        return cmd_base()
     print("Использование: scaffold.py test <путь .java> [--flow X] [--method m] [--env E] [--steps ... | --plan <ключ>]"
           " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>"
-          " | packages [--root <пакет>] [--style steps|flow]")
+          " | packages [--root <пакет>] [--style steps|flow] | base")
     return 2
 
 

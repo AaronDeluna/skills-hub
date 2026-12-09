@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 import tc_common as tcc  # noqa: E402
 import frame_versions  # noqa: E402 - копия shared/scripts
 import scaffold  # noqa: E402 - копия shared/scripts: стандартные пакеты проекта
@@ -290,7 +291,7 @@ def constants(rows):
         for m in re.finditer(r"(?is)\b(SELECT|INSERT|UPDATE|DELETE)\b.+?(?:;|$)", data + "\n" + r["action"]):
             add(query_name(m.group(1), m.group()), m.group().strip().rstrip(";"), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
         for m in re.finditer(r"(?i)(?:топик\w*|topic)\s*[:=]?\s*[«\"`']?([A-Za-z0-9_.\-]{3,})", both):
-            add("TOPIC_" + re.sub(r"[^A-Za-z0-9]+", "_", m.group(1)).upper(), m.group(1), "PROPERTIES_FILE", "PROPERTIES_REF", r)
+            add("TOPIC_" + re.sub(r"[^A-Za-z0-9]+", "_", m.group(1)).upper(), m.group(1), "FRAME_SETTINGS", "FRAME_REF", r)  # топик читает KafkaService сам
         for m in re.finditer(r"(?i)pattern\s*:\s*(\^\S+\$)", both):
             add("PATTERN", m.group(1), "TEST_CLASS_STATIC_FINAL", "LOCAL_FIELD_REF", r)
         for m in re.finditer(r"(?i)jsonpath\s*:\s*(\$[\w.\[\]]+)", both):
@@ -489,6 +490,10 @@ def build(key, force):
     rows = classify_rows(rows, env.get("project", {}).get("ui_lib", "-"))
     groups = gen_steps(rows)
     consts = constants(rows)
+    if project_style() == "flow":  # стиль flow: константы шагов - в классе-флоу, у метода, который их использует
+        for c in consts:
+            if c["source"] == "TEST_CLASS_STATIC_FINAL":
+                c["source"], c["shape"] = "FLOW_CLASS_STATIC_FINAL", "FLOW_FIELD_REF"
     vars_ = variables(rows)
     index = class_index(env, {g["group"] for g in groups})
     needs = env_needs(tc, rows, env)
@@ -564,7 +569,7 @@ def validate(key):
         elif not ref.is_file():
             problems.append(g + ": нет файла справки " + str(ref) + " (скилл autotest-gen не установлен?)")
     for c in table(text, "4. Константы"):
-        if c[0] != "-" and (len(c) < 6 or c[2] not in ("GLOBAL_CONSTANTS_CLASS", "TEST_CLASS_STATIC_FINAL", "CONFIG_OWNER",
+        if c[0] != "-" and (len(c) < 6 or c[2] not in ("GLOBAL_CONSTANTS_CLASS", "TEST_CLASS_STATIC_FINAL", "FLOW_CLASS_STATIC_FINAL", "FRAME_SETTINGS",
                                                      "PROPERTIES_FILE", "TESTDATA_FILE_REF", "ENUM", "REUSE_FRAGMENT")):
             problems.append("константа " + c[0] + ": источник «" + (c[2] if len(c) > 2 else "-") + "» - выбери по references/classify.md, раздел «Константы»")
     if problems:

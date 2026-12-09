@@ -48,9 +48,11 @@ G со статусом `todo` и справкой `tech-<группа>.md` (`lo
 
 | Значение | Источник | Форма |
 |----------|----------|-------|
-| адрес сервиса, хост, логин, пароль, токен, имя топика | `PROPERTIES_FILE` | `PROPERTIES_REF` |
+| адрес сервиса, хост, логин, пароль, токен | `PROPERTIES_FILE` | `PROPERTIES_REF` |
+| имя топика Kafka - в файл настроек Kafka фрейма, читает `KafkaService` сам, код его не читает | `FRAME_SETTINGS` | `FRAME_REF` |
 | SQL; путь запроса, код ответа, JSONPath, ожидаемое значение, паттерн - только если значение есть в 2 и более шагах | `TEST_CLASS_STATIC_FINAL` | `LOCAL_FIELD_REF` |
 | тело запроса, сообщения, файл данных | `TESTDATA_FILE_REF` | `FILE_NAME_REF` |
+| то же в стиле шагов flow (`step_style: flow`) - пишет скрипт `tc_plan.py build` | `FLOW_CLASS_STATIC_FINAL` | `FLOW_FIELD_REF` |
 | значение, которое уже есть в классе констант проекта | `GLOBAL_CONSTANTS_CLASS` | `CONSTANTS_FIELD_REF` |
 | значение из перечисления проекта | `ENUM` | `ENUM_VALUE_REF` |
 

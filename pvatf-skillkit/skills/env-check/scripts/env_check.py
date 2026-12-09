@@ -29,6 +29,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 import frame_versions as frame_versions_module  # noqa: E402
 
 OUT_DIR = Path(".gigacode") / "data" / "autotest"
@@ -333,6 +334,13 @@ def check_configuration(report, root, java_files):
         failed = True
         problem(report, "critical", "PERFECCIONISTA_REQUIRED_KEY_MISSING",
                 "В perfeccionista.properties нет ключа " + REQUIRED_PROPERTY_KEY, rel(root, properties[0]))
+    import scaffold  # эталон perfeccionista.properties - один, в скрипте каркаса
+    differ = [rel(root, f) for f in properties if read(f) != scaffold.template("perfeccionista")]
+    if differ:
+        warned = True
+        problem(report, "warning", "PERFECCIONISTA_NOT_REFERENCE",
+                "perfeccionista.properties не совпадает с эталоном: " + ", ".join(differ),
+                "Файл - ровно эталон скрипта. Исправляет скрипт: scaffold.py properties <путь к perfeccionista.properties>")
     status = "failed" if failed else ("warning" if warned else "ok")
     details = "конфигурация окружения: %d, perfeccionista.properties: %d" % (len(env_configs), len(properties))
     check(report, "E4", "конфигурация фрейма", status, details)

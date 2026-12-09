@@ -118,6 +118,72 @@ def flow_chains(lines, comments):
     return found
 
 
+METHOD_START = re.compile(r"^\s*(public |protected |private )(static )?(final )?(synchronized )?[\w<>\[\],.? ]+\s([a-z]\w*)\s*\(")
+DUP_MIN_LINES = 3  # тело короче 3 строк кода (геттер, вызов сервиса) - не дубль
+
+
+def methods(lines):
+    """Методы файла: [(имя, номер строки объявления, нормализованное тело, строк кода в теле)].
+
+    Нормализация: без комментариев, строковые литералы -> "", пробелы схлопнуты. Два метода с
+    одинаковым телом отличаются только строками (путь к ресурсу, текст ошибки) - это одна логика.
+    """
+    out, number = [], 0
+    while number < len(lines):
+        m = METHOD_START.match(lines[number])
+        if not m or re.match(r"\s*(return|new|throw|else|if|for|while)\b", lines[number]):
+            number += 1
+            continue
+        start = number
+        while number < len(lines) and "{" not in lines[number].split("//", 1)[0] and ";" not in lines[number]:
+            number += 1
+        if number >= len(lines) or ";" in lines[number].split("{", 1)[0]:
+            number += 1
+            continue
+        depth, body = 0, []
+        i = number
+        while i < len(lines):
+            code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', lines[i].split("//", 1)[0])
+            if i > number:
+                body.append(code.strip())
+            depth += code.count("{") - code.count("}")
+            if depth <= 0:
+                break
+            i += 1
+        code_lines = [b for b in body if b and b not in ("}",) and not b.startswith("*") and not b.startswith("/*")]
+        out.append((m.group(5), start + 1, " ".join(" ".join(code_lines).split()), len(code_lines)))
+        number = i + 1
+    return out
+
+
+def duplicates(touched, others):
+    """MR-55: метод в файлах теста (touched) с тем же телом, что у другого метода проекта.
+
+    touched, others - списки путей .java. Находка - на методе из touched: «вынеси в utils».
+    """
+    index, seen = {}, set()
+    for path in list(touched) + list(others):
+        real = Path(path).resolve()
+        if real in seen:  # один файл под разными путями (./src/..., абсолютный) - не дубль сам с собой
+            continue
+        seen.add(real)
+        for name, line, body, size in methods(read(path).splitlines()):
+            if size >= DUP_MIN_LINES:
+                index.setdefault(body, []).append((str(path), line, name))
+    found = []
+    touched_set = {str(t) for t in touched}
+    for body, places in index.items():
+        if len(places) < 2:
+            continue
+        for path, line, name in places:
+            if path not in touched_set:
+                continue
+            other = next(p for p in places if p != (path, line, name))
+            found.append("MR-55 %s:%d - тело метода %s совпадает с %s:%d (%s): один метод в <корень>.utils,"
+                         " вызывай его из обоих мест: %s" % (path, line, name, other[0], other[1], other[2], name + "(...)"))
+    return found
+
+
 def scan(path, lines, checks):
     """Находки строками «<правило> <файл>:<строка> - <что не так>: <код>»."""
     return ["%s %s:%d - %s: %s" % (rule, path, number, message, code) for rule, number, message, code in scan_items(lines, checks)]

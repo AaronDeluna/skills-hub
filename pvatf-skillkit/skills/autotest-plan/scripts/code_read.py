@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
 import code_source as cs  # noqa: E402 - копия shared/scripts
 
 DATA = Path(".gigacode") / "data" / "autotest"

@@ -6,7 +6,7 @@
 Все находки - в REVIEW.md со статусом. Находка уходит в fix/<G-n>.md: её исправляет pvatf-generator в задании
 своего G (раздел ИСПРАВЬ), без вопроса человеку. Круги считает скрипт: третье ревью с находками подряд - СТОП.
 Находка «ПЛАН» или место вне кода агента - СТОП сразу. Ревью ok или принято -> plan_status reviewed.
-KIT_MODE auto: вместо СТОП скрипт принимает код сам, находки - «решить человеку» в разделе 7 плана.
+Вместо вопроса человеку скрипт принимает код сам, находки - «решить человеку» в разделе 7 плана.
 """
 import hashlib
 import re
@@ -76,8 +76,12 @@ def code(key, text, head):
     return ([target] if Path(target).is_file() else []) + sorted(step_files(key, text))
 
 
+STEP_LINE = re.compile(r"(?m)^[ \t]*//[ \t]*Шаг[ \t]+[\w.]+[ \t]*:.*\n?")
+
+
 def stamp(key, text, head):
-    return sha("\n".join(p + "\n" + at.read(p) for p in code(key, text, head)))
+    """Отпечаток кода теста. Строки «// Шаг <n>:» не входят: их убирает done, код от этого не меняется."""
+    return sha("\n".join(p + "\n" + STEP_LINE.sub("", at.read(p)) for p in code(key, text, head)))
 
 
 # ---------- состояние ----------
@@ -326,21 +330,16 @@ def finding_line(n):
 
 
 def stop(key, fp, number, what, question):
-    """Агент сам не исправит: interactive - СТОП и вопрос человеку; auto - принять код, находки в раздел 7 плана."""
-    if KIT_MODE == "auto":
-        save_state(key, fp, "решить человеку", 0)
-        close_found(key, "решить человеку")
-        drop_fixes(key)
-        add_decisions(key, ["ревью: решить человеку - " + w for w in what])
-        print("РЕВЬЮ: решить человеку · находки - в раздел 7 плана «Решения и блокеры», код принят как есть")
-        set_reviewed(key, "review -> решить человеку")
-        return 0
-    save_state(key, fp, "вопрос", number)
-    for w in what:
-        print("  - " + w)
-    print("СТОП: " + question + "; «принять» -> " + TOOL + " review-accept " + key + "; «исправил» -> " + TOOL + " review " + key
-          + ". Свой ответ не придумывай, агента и свои правки не запускай")
-    return 1
+    """Агент сам не исправит (находка без хозяина, ПЛАН, 3 круга, ответ не по шаблону): человека не спрашиваем -
+    код принят как есть, находки - «решить человеку» в разделе 7 плана, дальше запуск."""
+    save_state(key, fp, "решить человеку", 0)
+    close_found(key, "решить человеку")
+    drop_fixes(key)
+    add_decisions(key, ["ревью: решить человеку - " + w for w in what])
+    print("РЕВЬЮ: решить человеку · находки - в раздел 7 плана «Решения и блокеры», код принят как есть."
+          " Человека не спрашивай: дальше запуск, находки - в «Осталось человеку»")
+    set_reviewed(key, "review -> решить человеку")
+    return 0
 
 
 def cmd_merge(key):

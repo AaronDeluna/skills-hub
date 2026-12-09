@@ -108,6 +108,22 @@
   Нужно: `QUERY_SELECT_IDOC`, `QUERY_SELECT_IDOC_DEBTOR`. Номер в конце - только для второго
   запроса к той же таблице.
   Адреса, логины, топики - в настройках фрейма (MR-15), тела запросов - в файлах данных. Это не константы.
+
+  Стиль шагов flow: константы - в классе-флоу, рядом с методом, который их использует. В тест-классе
+  констант нет: тест - только цепочка `.step(...)`, данные шага (параметры ТК) - аргументы метода флоу.
+  ```java
+  // нельзя: SQL в тест-классе
+  public class IdocTests extends BaseTest {
+      private static final String QUERY_SELECT_FSSP_DEPART = "SELECT ... WHERE STATUS = :p1";
+      ...  .step("Выполняем SQL к таблице FSSP_DEPART", f -> f.selectFsspDepart(QUERY_SELECT_FSSP_DEPART, 1))
+  }
+  // нужно: SQL в классе-флоу, тест передаёт только данные ТК
+  public class IdocFlow {
+      private static final String QUERY_SELECT_FSSP_DEPART = "SELECT ... WHERE STATUS = :p1";
+      public void selectFsspDepart(int status) { ... QUERY_SELECT_FSSP_DEPART ... }
+  }
+  ...  .step("Выполняем SQL к таблице FSSP_DEPART", f -> f.selectFsspDepart(1))
+  ```
 - **MR-16 · Зависимости - только из документации.** Не добавляй библиотеку или плагин,
   которых нет в документации фрейма или в шагах карточки. Версии - там, где их держит проект
   (BOM, `dependencyManagement`, каталог версий), а не в модуле. Сами номера версий фрейма и
@@ -485,6 +501,26 @@
   Это DTO ВХОДНЫХ данных, он разрешён. Запрет `MR-41` - только на DTO ОТВЕТА для проверок.
   Метод проекта, который уже принимает больше 5 параметров и который ты не меняешь, не трогай.
 
+- **MR-55 · Одна логика - один метод (DRY).** Метод с тем же телом, что у метода в другом классе
+  проекта (отличаются только строки: путь, текст ошибки), не пиши второй раз. Вынеси его в
+  `<корень пакетов>.utils` как `public static` с параметрами вместо строк и вызывай из обоих мест.
+  Готовые утилиты - в строке задания «Утилиты проекта». Скрипт `at_tools.py check` сравнивает тела
+  методов всех классов `src/test/java` и пишет находку `MR-55`. Тело короче 3 строк - не дубль.
+  ```java
+  // нельзя: одинаковые методы в BankInformFlow и RMOCCreateIdocFlow
+  private String readRequestBodyTemplate() {
+      try (InputStream stream = getClass().getClassLoader().getResourceAsStream("rm_oc_back/create_request.json")) {
+          if (stream == null) { throw new IllegalStateException("Не найден шаблон тела запроса"); }
+          return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+      } catch (IOException exception) { throw new IllegalStateException("Не удалось прочитать шаблон", exception); }
+  }
+  // нужно: один метод в utils, во флоу - вызов
+  public final class Resources {
+      public static String read(String path) { ... }
+  }
+  String body = Resources.read("rm_oc_back/create_request.json");
+  ```
+
 ## Как писать код (жёстко, без исключений по вкусу)
 
 - **MR-33 · `var` запрещён. Только явные типы.** Нигде: ни в локальных переменных, ни в
@@ -587,15 +623,27 @@
   - значения из старых конфигов (адреса, алиасы, топики, учётные данные, таймауты)
     ПЕРЕНОСЯТСЯ в файлы настроек фрейма. Имена файлов и ключей - только из конспекта
     документации по технологии (вопрос 3 «как настроить»), не придумывай их. В
-    `perfeccionista.properties` - только ключи фрейма (`scanPackages`, `attachment.dir`,
-    `session.*`); свои параметры проекта (хост своего сервиса, логин) - отдельный файл
-    настроек и свой класс конфигурации; стенд - в файле выбора стенда (`app.properties`);
+    `perfeccionista.properties` - всегда ровно эталон, его пишет только `scaffold.py properties`; ты его
+    не открываешь и не меняешь. Параметры проекта (хост своего сервиса, логин) - файл
+    `<первая часть ключа>.properties` рядом (`openshift.login` -> `openshift.properties`). Ключи пишет
+    только `scaffold.py properties <путь к perfeccionista.properties> --keys <ключи>`: он кладёт их в эти
+    файлы и переносит туда ключи, которые уже стоят в `perfeccionista.properties`; стенд - в файле выбора стенда (`app.properties`);
     токен сессии (sid) в настройки не пишется никогда;
   - старый КОД чтения настроек НЕ переносится и удаляется: свои `ConfigReader`,
     `PropertyReader`, `PropertiesLoader`, интерфейсы Owner (`ConfigFactory.create`),
     `new Properties().load(...)`, `ResourceBundle`, `System.getProperty` / `System.getenv`
     ради адреса или логина, `@Value`, классы-держатели настроек (`KafkaConfig`, `DbConfig`,
     `Endpoints` с хостами);
+  - свои параметры проекта (имя топика, хост своего сервиса) код читает тем способом, который
+    показывает конспект документации (запись со статусом «найден»). Конструкция из такой записи -
+    не «старое чтение», даже если она есть в списке выше (`ConfigFactory.create`, интерфейс Owner).
+    `at_tools.py check` такие находки снимает сам: строка `ДОКУМЕНТАЦИЯ РАЗРЕШАЕТ ... D-<id>`.
+    Нельзя: спрашивать человека «MR-47 запрещает ConfigFactory.create, а документация его показывает».
+    Нужно: писать код по записи конспекта, `check` разрешит находку по этой записи.
+    Это НЕ касается настроек технологии фрейма (топики и брокеры Kafka, алиасы БД, адреса REST):
+    их читает сервис фрейма сам из своих файлов. Свой код чтения для них - всегда находка `MR-47`,
+    конспект её не снимает. Нельзя: `bankinform.properties` с ключом топика и `loadConfig` к нему.
+    Нужно: топик в `kafka-producers.properties`, клиент Kafka по имени из настроек;
   - не собирай подключение руками: никаких своих `Properties` для Kafka-клиента
     (`bootstrap.servers`, сериализаторы, SSL), своей строки JDBC, своего `DataSource`,
     своего базового URL в коде. Клиент берётся у сервиса фрейма по алиасу, остальное фрейм
