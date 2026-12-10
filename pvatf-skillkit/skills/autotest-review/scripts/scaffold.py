@@ -10,7 +10,7 @@
         Нет --flow - <имя класса без Test>Flow. Нет --env - единственный *EnvironmentConfiguration проекта.
       Стиль steps (--style steps или «Стиль шагов: steps» в PROJECT.md) - шаблон test-steps: класс extends BaseTest
         (нет - создаёт), @Test @TmsLink @DisplayName, на каждый шаг ТК «// Шаг N» и step("<шаг>", () -> { ЗАПОЛНИ }).
-        --logic inline|steps (по умолчанию step_logic из PLAN.md, иначе steps): inline - действия прямо в step,
+        --logic inline|steps (по умолчанию step_logic из PLAN.md, потом «Логика шагов» PROJECT.md, иначе steps): inline - действия прямо в step,
         как в старом тесте; steps - вызов метода класса шагов.
   scaffold.py flow <путь к .java> [--implements <Интерфейс1>,<Интерфейс2>]
       - класс-флоу: package, импорты, implements, места для полей и методов шагов.
@@ -404,7 +404,8 @@ def cmd_test(path, args):
         return say({"created": [], "error": "no steps"}, 1)
     style = option(args, "--style") or project_style()
     if style == "steps":
-        logic = option(args, "--logic") or (plan_head(key).get("step_logic") if key else "") or "steps"
+        found = re.search(r"(?m)^- Логика шагов: (inline|steps)\b", read(PROJECT))
+        logic = option(args, "--logic") or (plan_head(key).get("step_logic") if key else "") or (found.group(1) if found else "steps")
         if logic not in STEP_FILL:
             print("НЕВЕРНЫЙ --logic: " + logic + " - inline или steps")
             return say({"created": [], "error": "logic"}, 1)

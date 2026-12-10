@@ -55,11 +55,13 @@ STYLE_QUESTION = ("Как писать шаги тестов в этом про�
 
 
 def logic_of(tc):
-    """Стиль steps: где писать действия шага. Старый тест (Источник code) действует сам в теле - inline,
-    вызывает методы других классов - steps. ТК не из кода, старый тест не прочитан - steps."""
-    import code_source
-    found = code_source.step_logic(tc["fields"].get("Файл источника", "")) if tc["fields"].get("Источник") == "code" else "-"
-    return found if found != "-" else "steps"
+    """Стиль steps: где писать действия шага. Строка «Логика шагов» PROJECT.md (её пишет code_read.py merge по
+    ответу агента pvatf-code-analyst на первом старом тесте). Нет строки - steps."""
+    try:
+        m = re.search(r"(?m)^- Логика шагов: (inline|steps)\b", PROJECT.read_text(encoding="utf-8"))
+    except OSError:
+        m = None
+    return m.group(1) if m else "steps"
 
 
 def project_style():

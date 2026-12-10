@@ -31,6 +31,10 @@ PLACE = re.compile(r"^(.+\.(?:java|kt)):(\d+)(?:-(\d+))?$")
 CHECK = re.compile(r"\bassert\w*\s*[({]|\.should\w*\s*\(|\.(?:statusCode|isEqualTo|isNotNull|isTrue|isFalse)\s*\(\s*[^)\s]"
                    r"|\.(?:isNotNull|isTrue|isFalse|isNotEmpty)\s*\(\s*\)|\bfail\s*\(")
 SECRET = re.compile(r"(?i)((?:password|passwd|pwd|token|secret|sid|cookie|authorization)\w*\s*[=:]\s*[\"']?)([^\s\"',;)]+)")
+PROJECT = Path(".gigacode") / "data" / "PROJECT.md"
+PROJECT_HEAD = ("# Проект автотестов\n\nОбщие решения для всех тестов этого проекта. Их читают скрипты набора при каждом тесте.\n"
+                "Файл не удалять. Каталоги .gigacode/data/autotest/<ключ>/ - рабочие файлы одного теста, их можно удалить.\n\n")
+LOGIC = ("inline", "steps")
 SKIP = {".git", ".gigacode", "openspec", ".idea", ".gradle", "target", "build", "out", "node_modules"}
 
 
@@ -55,9 +59,28 @@ def field(tc, name):
     return m.group(1) if m else ""
 
 
+def project_logic():
+    """Логика шагов проекта из PROJECT.md (её определил агент pvatf-code-analyst по первому старому тесту). Нет - ""."""
+    m = re.search(r"(?m)^- Логика шагов: (inline|steps)\b", read(PROJECT))
+    return m.group(1) if m else ""
+
+
+def save_logic(value, origin):
+    text = read(PROJECT) or PROJECT_HEAD
+    line = "- Логика шагов: " + value + " (определил pvatf-code-analyst по тесту " + origin + ")"
+    text = re.sub(r"(?m)^- Логика шагов:.*$", line, text) if re.search(r"(?m)^- Логика шагов:", text) \
+        else text.rstrip("\n") + "\n" + line + "\n"
+    PROJECT.parent.mkdir(parents=True, exist_ok=True)
+    PROJECT.write_text(text, encoding="utf-8")
+
+
 def waiting(key):
     """Шаги старого теста ещё не разобраны агентом: tc_plan.py build не строит план."""
     return field(read(folder(key) / "TC.md"), "Разбор кода") == "нужен"
+
+
+def path_of(key):
+    return field(read(folder(key) / "TC.md"), "Файл источника").split("#", 1)[0]
 
 
 def source_of(key):
@@ -227,6 +250,9 @@ def cmd_task(key, adds):
     files = class_files(path)
     lines.append("- Файлы классов, которые может вызывать тест (имя в ссылках -> файл):")
     lines += ["  - " + show(f) + " -> " + f.resolve().as_posix() for f in files] or ["  - нет"]
+    lines.append("- Логика шагов проекта: " + ("уже определена (" + project_logic() + ") - строки «Логика шагов» и «Основание"
+                 " логики» в ответ не пиши" if project_logic() else "не определена - определи по разделу «Логика шагов» роли и"
+                 " запиши в ответ строки «- Логика шагов:» и «- Основание логики:»"))
     lines.append("- Ответ записать в: " + (folder(key) / "CODE.md").resolve().as_posix())
     if errors and not adds:
         lines.append("- Исправь в прошлом ответе:")
@@ -310,6 +336,11 @@ def check_answer(key, text):
                    for r in rows or [] if len(r) != len(head)]
     if not data["Шаги"]:
         errors.append("таблица шагов пустая")
+    if not project_logic():  # логику проекта определяет агент один раз, по первому старому тесту
+        if field(text, "Логика шагов") not in LOGIC:
+            errors.append("строка «- Логика шагов:» - нужно ровно inline или steps")
+        good, bad = places(field(text, "Основание логики"), known_files(key))
+        errors += ["Основание логики: " + b for b in bad]
     if [r[0] for r in data["Шаги"]] != [str(n) for n in range(1, len(data["Шаги"]) + 1)]:
         errors.append("номера шагов должны идти подряд: 1, 2, 3")
     mine = [m for m in found if m is test or m["kind"] in ("before", "after")]
@@ -385,10 +416,20 @@ def cmd_merge(key):
         if (tasks / name).is_file():
             (tasks / name).unlink()
     used = write_old_connections(key)
+    logic_lines = []
+    if not project_logic():
+        origin = show(path_of(key)) + "#" + field(tc, "Метод теста")
+        save_logic(field(text, "Логика шагов"), origin)
+        logic_lines.append("ЛОГИКА ШАГОВ: " + field(text, "Логика шагов") + " - записана в " + PROJECT.as_posix()
+                           + ", следующие тесты её не определяют")
+        guess = cs.step_logic(field(tc, "Файл источника"))
+        if guess not in ("-", field(text, "Логика шагов")):
+            logic_lines.append("ПРОВЕРЬ: по вызовам клиентов в теле теста похоже на " + guess + ", агент решил "
+                               + field(text, "Логика шагов") + " - решение агента записано, остановка не нужна")
     out("ИТОГ: разбор принят · тест " + field(tc, "Метод теста") + " · шагов " + str(len(data["Шаги"]))
         + " · строк «не шаг» " + str(len(data["Не шаги"])), "ФАЙЛ: " + show(tc_path),
         "ПОДКЛЮЧЕНИЯ СТАРОГО ПРОЕКТА: " + show(folder(key) / "OLD-CONNECTIONS.md") + " · используются тестом " + str(used)
-        + " - их значения перенесёт агент окружения, человека про адреса и учётки не спрашивай")
+        + " - их значения перенесёт агент окружения, человека про адреса и учётки не спрашивай", *logic_lines)
     return 0
 
 
