@@ -1,0 +1,15 @@
+package {{package}};
+
+{{imports}}
+
+public class AllureDataSourceServiceConfiguration extends DefaultDataSourceServiceConfiguration {
+
+    @Override
+    public Stream<DataSourceHolder<?>> dataSourceHolders() {
+        return Stream.of(
+                DataSourceHolder.of(Stash.class, StashWithAllure.class),
+                DataSourceHolder.of(JsonTemplates.class, JsonTemplates.class),
+                DataSourceHolder.of(XmlTemplates.class, XmlTemplates.class)
+        );
+    }
+}

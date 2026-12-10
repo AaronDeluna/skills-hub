@@ -1,0 +1,16 @@
+package {{package}};
+
+{{imports}}
+
+public class {{class}} extends {{base}} {
+
+    @Test
+    @TmsLink("{{key}}")
+    @DisplayName("{{title}}")
+    void {{method}}() {
+{{#steps}}        // Шаг {{number}}: {{name}}
+        step("{{name}}", () -> {
+            // ЗАПОЛНИ: {{fill}} для шага {{number}}
+        });
+{{/steps}}    }
+}

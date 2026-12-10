@@ -117,7 +117,7 @@ def cmd_rules(key):
     source = read(SKILL / "references" / "code-rules.md")
     if not source:
         return fail("НЕТ references/code-rules.md в скилле autotest-gen - переустанови набор")
-    ids = list(GEN_RULES) + (["MR-44"] if head.get("step_style") == "flow" else [])
+    ids = list(GEN_RULES) + (["MR-44"] if head.get("step_style") == "flow" else ["MR-56"])
     out, copying, found = ["# Правила кода для генерации " + key + "\n\n" + GLOSSARY], False, []
     for line in source.split("\n"):
         rule = re.match(r"^- \*\*(MR-[0-9H]+[а-я]?) ·", line)
@@ -350,6 +350,8 @@ def cmd_next(key):
              "- Конспект документации: " + root + "/" + str(folder(key) / "docs-now.md"),
              "- Как писать проверки: " + str(SKILL / "references" / "matchers.md"),
              "- Стиль шагов проекта: " + head.get("step_style", "-") + " · библиотека UI: " + head.get("ui_lib", "-"),
+             *(["- Логика шагов: " + step_logic(head) + " - " + LOGIC_TEXT[step_logic(head)] + " (MR-56)"]
+               if head.get("step_style") != "flow" else []),
              "- Тест-класс (собирает скрипт, ты его не пишешь): " + head.get("test_file", "-") + " · пакет " + head.get("package", "-"),
              "- Корень пакетов: " + package_root() + " (куда класть классы - правило 13 autotest-rules.md; пакеты уже созданы скриптом)",
              "- Фрагмент записать в: " + root + "/" + str(folder(key) / "fragments" / (g[0] + ".md")),
@@ -440,6 +442,13 @@ def cmd_mark(key, gid, status):
             return fail("ФРАГМЕНТ НЕ ПО СТИЛЮ flow: " + "; ".join(problems) + ". Цепочку FlowRunner собирает скрипт:"
                         " во фрагменте только строки .step(...) и комментарии «// Шаг». Верни " + gid + " агенту"
                         " pvatf-generator: mark " + key + " " + gid + " todo, потом next " + key + ". Сам фрагмент не правь", 1)
+    if status == "ok" and head.get("step_style") != "flow":
+        problems = steps_fragment_problems(read(frag), step_logic(head) == "inline")
+        if problems:
+            return fail("ФРАГМЕНТ НЕ ПО СТИЛЮ steps: " + "; ".join(problems) + ". Обёртку step(\"...\", () -> {...}) на каждый"
+                        " шаг ставит скрипт assemble; логика шагов " + step_logic(head) + " - " + LOGIC_TEXT[step_logic(head)]
+                        + ". Верни " + gid + " агенту pvatf-generator: mark " + key + " " + gid + " todo, потом next "
+                        + key + ". Сам фрагмент не правь", 1)
     if status == "stub" and frag.is_file() and STUB_ADDRESS.search(read(frag)):
         addresses = [c[0] for c in old_connections_used(key) if c[1] == "адрес"]
         note = "mark " + gid + " stub отклонён: адрес есть в старом проекте"
@@ -524,6 +533,78 @@ def brace_depths(lines):
         depth += code.count("{") - code.count("}")
         out.append((start, depth))
     return out
+
+
+FRAME_CALL = re.compile(r"\bgetForCurrentThread\s*\(|\.(restClient|producerClient|consumerClient|dataBaseClient)\s*\(|"
+                        r"\bdataBase\s*\(|\.executeSelect\w*\s*\(|\bgetService\s*\(")
+
+
+LOGIC_TEXT = {"inline": "действия фрейма (клиент, запрос, SQL) - прямо в теле шага, как в старом тесте; класс шагов не создаёшь",
+              "steps": "действия фрейма - в методах класса шагов, в теле шага - их вызов и .should(...) на результате"}
+
+
+def step_logic(head):
+    """Стиль steps: inline - действия в теле теста (так в старом тесте), steps - в классе шагов. Нет поля - steps."""
+    return head.get("step_logic") if head.get("step_logic") in LOGIC_TEXT else "steps"
+
+
+def steps_fragment_problems(text, inline=False):
+    """Стиль steps: в body нет своей обёртки step(...); при логике steps - и прямых обращений к фрейму.
+    Пусто - фрагмент годен."""
+    body = re.sub(r'"(?:[^"\\]|\\.)*"', '""', fragment_text_block(text, "body"))
+    body = "\n".join(l.split("//", 1)[0] for l in body.split("\n"))
+    problems = []
+    if re.search(r"(?<![\w.])step\s*\(|\bAllure\.step\s*\(", body):
+        problems.append("в body есть step(...) - обёртку на каждый шаг ставит скрипт")
+    calls = [] if inline else sorted({m.group(0).strip(".( ") for m in FRAME_CALL.finditer(body)})
+    if calls:
+        problems.append("в body обращение к фрейму (" + ", ".join(calls) + ") - вынеси действие в метод класса шагов,"
+                        " в тесте - вызов этого метода")
+    return problems
+
+
+def step_blocks(lines):
+    """Строки метода -> [(строка «// Шаг», действие, строки шага)]. Строки до первого «// Шаг» - в первый шаг."""
+    blocks, head, action, body = [], None, "", []
+    for line in lines:
+        mark = STEP_MARK.match(line)
+        if mark:
+            if head is not None or body:
+                blocks.append((head, action, body))
+            head, action, body = line, line.split(":", 1)[1].strip() if ":" in line else "", []
+            continue
+        body.append(line)
+    if head is not None or body:
+        blocks.append((head, action, body))
+    return blocks
+
+
+def wrap_steps(phases):
+    """Стиль steps: каждый шаг ТК - step("<действие>", () -> { ... }); в своём методе.
+    Переменная, которую объявил один шаг и читает другой, становится полем класса (в лямбде
+    локальную переменную не присвоить, а следующий шаг её не видит). -> поля класса."""
+    blocks = {(phase, i): b for phase, lines in phases.items() for i, b in enumerate(step_blocks(lines))}
+    bodies = {k: [l for l in b[2]] for k, b in blocks.items()}
+    fields = lift_shared(bodies)
+    for phase in phases:
+        out = []
+        for (ph, i), (head, action, _) in sorted(blocks.items(), key=lambda kv: kv[0][1]):
+            if ph != phase:
+                continue
+            body = bodies[(ph, i)]
+            while body and not body[-1].strip():
+                body.pop()
+            while body and not body[0].strip():
+                body.pop(0)
+            if out:
+                out.append("")
+            if head is None:  # строки без комментария «// Шаг» - как есть
+                out += body
+                continue
+            name = re.sub(r"\s+", " ", action).rstrip(".;").replace("\\", "\\\\").replace('"', '\\"') or "Шаг"
+            out += [head.strip(), "step(\"" + name + "\", () -> {"] + [("    " + l if l.strip() else "") for l in body] + ["});"]
+        phases[phase] = out
+    return fields
 
 
 def flow_fragment_problems(text):
@@ -679,6 +760,13 @@ def cmd_assemble(key):
     title = tc_head.split("·", 1)[1].strip() if "·" in tc_head else tc_head
     types = {r[0]: r[3] for r in section_rows(text, "2. Шаги") if len(r) > 3}
     phases = split_phases(parts, types)
+    if head.get("step_style") != "flow":
+        # стиль steps: шаг ТК - Allure step(...); значения между шагами - поля класса
+        for line in wrap_steps(phases):
+            if line not in fields:
+                fields.append(line)
+        if any(phases.values()) and "import static io.qameta.allure.Allure.step;" not in imports:
+            imports.append("import static io.qameta.allure.Allure.step;")
     for line in lift_shared(phases):
         if line not in fields:
             fields.append(line)

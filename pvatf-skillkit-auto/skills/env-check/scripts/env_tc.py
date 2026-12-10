@@ -33,7 +33,8 @@
 
 Печатает строки НУЖНО и итог, пишет .gigacode/data/autotest/<ключ>/ENV-TC.md.
 Код выхода: 0 - окружение готово, 1 - не готово, 2 - неверный запуск или нет плана.
-Код проекта не меняет; копирует только файлы сертификатов старого проекта. Python 3.8+, только стандартная библиотека.
+Код проекта меняет в двух местах: копирует файлы сертификатов старого проекта и создаёт или дополняет класс
+конфигурации окружения командой scaffold.py env-config (ApiEnvironmentConfiguration, шаблон env-config.java.tmpl). Python 3.8+, только стандартная библиотека.
 """
 import re
 import subprocess
@@ -102,6 +103,11 @@ def main(args):
         need.append(("логирование", ", ".join(log_missing), "simplelogger.properties и slf4j-simple + slf4j-api"))
     if "allure-junit5" not in build_text:
         need.append(("allure", "allure-junit5", "тест-класс несёт @TmsLink"))
+    import scaffold
+    env_out, _ = scaffold.env_config({label for _, label, _ in techs} | scaffold.plan_labels())
+    for line in env_out:  # класс конфигурации окружения по шаблону: базовые сервисы + сервисы технологий ТК;
+        # метка rest - ещё Allure2RestServiceConfiguration по шаблону rest-config
+        print(line)
     java_files = [f for f in env_check.walk(root) if f.suffix in (".java", ".kt")]
     if any(label == "rest" for _, label, _ in techs) and not any(
             re.search(r"extends\s+DefaultRestServiceConfiguration\b", t) and "AllureRestAssured" in t
@@ -140,6 +146,7 @@ def main(args):
         ready = False
     lines.append("ОКРУЖЕНИЕ ТК: " + ("готово" if ready else "не готово (НУЖНО %d)" % len(need)))
     lines.append("ФАЙЛ: " + str(out_file).replace("\\", "/"))
+    sys.stdout.flush()  # строки СОЗДАН / СКОПИРОВАН из print - до итога, а не после
     sys.stdout.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
     return 0 if ready else 1
 

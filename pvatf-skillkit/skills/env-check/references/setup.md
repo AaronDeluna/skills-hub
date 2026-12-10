@@ -110,40 +110,20 @@ python3 .gigacode/skills/env-check/scripts/notes.py find env <2-4 слова в�
 логгер и фильтры в код тестов не добавляешь.
 
 **Allure для REST - `REST_ALLURE_MISSING` или строка `НУЖНО: allure-rest`.** Без этого класса
-запросы и ответы REST не попадают ни в отчёт Allure, ни в консоль. Делаешь сам, ДОСЛОВНО (так в
-проекте-примере фрейма):
-```java
-package <пакет>;
-
-<импорты>
-
-public class Allure2RestServiceConfiguration extends DefaultRestServiceConfiguration {
-
-    @Override
-    public RequestSpecification requestSpecification() {
-        return super.requestSpecification()
-                .filter(new AllureRestAssured())
-                .filter(new RequestResponseConsoleLoggingFilter(Level.WARN));
-    }
-}
+запросы и ответы REST не попадают ни в отчёт Allure, ни в консоль. Класс создаёт скрипт дословно по
+шаблону проекта-примера (`templates/rest-config.java.tmpl`, импорты уже в шаблоне), сам его не пишешь:
 ```
-- `<пакет>`: новый проект - `<корень пакетов>.config.services`; существующий - пакет, где уже лежат
-  другие `*ServiceConfiguration` проекта, их нет - подпакет `services` рядом с пакетом класса
-  конфигурации окружения;
-- `<импорты>`: `RequestSpecification` - `io.restassured.specification.RequestSpecification`,
-  `AllureRestAssured` - `io.qameta.allure.restassured.AllureRestAssured`; пакеты
-  `DefaultRestServiceConfiguration`, `RequestResponseConsoleLoggingFilter` и `Level` - из ответа
-  `pvatf-docs` (вопрос - таблица раздела 1), по памяти не пишешь;
-- регистрация: в `getServiceConfigurations()` у `RestService` класс настройки - этот:
-  `.put(ConfiguredServiceHolder.of(RestService.class, new Allure2RestServiceConfiguration()))`.
-  `RestService` уже зарегистрирован с другим классом -> меняешь только класс настройки в этой
-  строке, остальное в строке (например `.setOrder(-10)`) не трогаешь;
+python3 .gigacode/skills/env-check/scripts/scaffold.py rest-config
+```
+`СОЗДАН: .../config/services/Allure2RestServiceConfiguration.java` или `ЕСТЬ: ...` (свой класс
+`extends DefaultRestServiceConfiguration` уже есть - скрипт его не трогает). `env_tc.py` при метке
+`rest` вызывает это сам и регистрирует `RestService` с этим классом и `.setOrder(-10)`.
 - компиляция падает на `AllureRestAssured` -> в сборке нет `allure-rest-assured`: вопрос `pvatf-docs`
   «Как подключить allure-rest-assured к проекту на фрейме: groupId, artifactId, версия».
 
 Нельзя: зарегистрировать `RestService` с `DefaultRestServiceConfiguration` и закончить - запросы не
-видны в Allure. Нельзя: добавить `.filter(new AllureRestAssured())` в шаги или тесты. Нужно: один
-класс `Allure2RestServiceConfiguration` по рецепту и регистрация `RestService` с ним.
+видны в Allure. Нельзя: добавить `.filter(new AllureRestAssured())` в шаги или тесты. Нельзя: писать
+класс руками. Нужно: `scaffold.py rest-config`.
 
 По одной правке на проблему, только в файлах сборки и конфигурации. Исключение -
 `TEST_ROOT_MISSING`: создай каталог `src/test/java` в модуле, где лежит файл сборки с
@@ -190,7 +170,7 @@ public class Allure2RestServiceConfiguration extends DefaultRestServiceConfigura
 | `модуль · <технология>` | Как подключить модуль фрейма для раздела «<технология>» в Maven: groupId, artifactId, версия |
 | `драйвер · jdbc:<вендор>` | Какой драйвер JDBC подключить к проекту на фрейме для адреса jdbc:<вендор>: groupId, artifactId, версия |
 | `логирование · <чего нет>` | вопрос не нужен: правка дословно по разделу 3, «Логирование» |
-| `allure-rest · Allure2RestServiceConfiguration` | вопрос не нужен: класс дословно по разделу 3, «Allure для REST» (импорты - вопрос из таблицы раздела 1) |
+| `allure-rest · Allure2RestServiceConfiguration` | вопрос не нужен: `scaffold.py rest-config` (раздел 3, «Allure для REST») |
 | `allure · allure-junit5` | Как подключить allure-junit5 к проекту на фрейме: groupId, artifactId, версия |
 | `сервис · <технология>` | Какой сервис фрейма нужен для раздела «<технология>» и как зарегистрировать его в классе конфигурации окружения: класс сервиса, класс его настройки, пример регистрации |
 | `значение · адрес REST-клиента <имя>` | Как задать базовый адрес REST-клиента <имя>: класс настройки, метод и ключ настроек |
@@ -204,7 +184,7 @@ public class Allure2RestServiceConfiguration extends DefaultRestServiceConfigura
 |-----|------|-----|
 | модуль, драйвер, allure-junit5 | файл сборки, где стоят зависимости фрейма | модуль фрейма - версия ссылкой на свойство версии фрейма (или без версии, если стоит BOM фрейма), правило версии - раздел 3; драйвер и allure-junit5 - версия из ответа. Версии нет в ответе -> агент пишет «не исправлено: нет версии» и вопрос в строку «Вопрос человеку» |
 | класс настройки сервиса | берёшь класс настройки из ответа как есть; свой класс создаёшь, только если ответ показывает свой класс-наследник, - в пакет, где лежит существующий `*EnvironmentConfiguration` (новый проект - `<корень пакетов>.config`) | имя и родитель - из ответа |
-| регистрация | метод `getServiceConfigurations()` существующего `*EnvironmentConfiguration` - там, где он лежит, класс не переносишь (правило 13 `autotest-rules.md`); класса нет - создаёшь в `<корень пакетов>.config` | одна строка `.put(ConfiguredServiceHolder.of(<Сервис>.class, new <класс настройки>()))` на сервис, как в ответе; уже зарегистрированные сервисы не трогаешь |
+| регистрация | строки сервисов из эталона (rest, db, kafka, sbermock, grpc, opensearch, audit, journals, metrics, toggler, websocket, testcontainers) дописывает `env_tc.py` сам (`scaffold.py env-config`), их не пишешь. Остальные - метод `getServiceConfigurations()` существующего `*EnvironmentConfiguration` - там, где он лежит, класс не переносишь (правило 13 `autotest-rules.md`); класса нет - создаёшь в `<корень пакетов>.config` | одна строка `.put(ConfiguredServiceHolder.of(<Сервис>.class, new <класс настройки>()))` на сервис, как в ответе; уже зарегистрированные сервисы не трогаешь |
 | значения | только командой `python3 .gigacode/skills/env-check/scripts/scaffold.py properties src/test/resources/perfeccionista.properties --keys <ключи из ответа>` | `perfeccionista.properties` - всегда ровно эталон скрипта, ключей в него не добавляет никто; ключ (`openshift.login`) скрипт кладёт в `<первая часть ключа>.properties` рядом (`openshift.properties`); ты заменяешь `ЗАПОЛНИ` на значение из строки `НУЖНО` дословно. `perfeccionista.properties` не открываешь и не меняешь |
 
 Нельзя: придумать регистрацию по памяти (`services()`, `.register(...)`, `ServicesConfiguration.builder()` -
@@ -238,10 +218,14 @@ src/test/resources/perfeccionista.properties --keys openshift.login` - ключ 
 Только режим init, после раздела 1-3 этого файла. `<пакет>` ниже - строка «Корень пакетов» в
 `.gigacode/data/autotest/ENV-INIT.md` (тест-классы потом идут в «Пакет тестов» = `<корень>.tests`).
 
-1. Базовый тест-класс. Вопрос агенту `pvatf-docs` (технология `env`): «Какие аннотации подключают
-   фрейм и класс конфигурации окружения к тест-классу JUnit 5». Создай `<пакет>.BaseTest`: только эти
-   аннотации из ответа, без полей, клиентов и методов (правило MR-46 `code-rules.md`). Запиши строку в
-   `ENV-SETUP.md`: `src/test/java/<путь пакета>/BaseTest.java - создан - D-env-<n>`.
+1. Класс конфигурации окружения и базовый тест-класс создал `env_init.py create` по шаблонам:
+   `<пакет>.config.ApiEnvironmentConfiguration` (базовые сервисы: ConfigurationService, ValueService,
+   DataSourceService, DataConverterService, TimeoutsService, InvocationService) и `<пакет>.BaseTest`.
+   Сам их не пиши. Строки `// ЗАПОЛНИ: import <пакет>.<Класс>;` - пакет из конспекта
+   (`notes.py find common <Класс>`), нет записи - вопрос `pvatf-docs`. Сервисы технологий
+   (RestService, DatabaseService, KafkaService) допишет `env_tc.py` по плану ТК.
+   Строка `БАЗОВЫЙ КЛАСС: ...` в выводе `env_init.py` - после импортов запусти
+   `python3 .gigacode/skills/env-check/scripts/scaffold.py base`.
 2. Спроси одной строкой: «Создать пример теста REST? да / нет». Да -> вопрос `pvatf-docs`
    (технология `rest`): «Минимальный тест REST на фрейме: вызов RestService и проверка кода ответа
    matcher фрейма». Создай `<пакет>.SampleRestTest extends BaseTest` с одним `@Test` по ответу, адрес

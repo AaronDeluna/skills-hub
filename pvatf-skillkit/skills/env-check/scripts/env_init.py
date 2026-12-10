@@ -99,10 +99,17 @@ def main(args):
                            "Файл не удалять. Каталоги .gigacode/data/autotest/<ключ>/ - рабочие файлы одного теста, их можно удалить.\n\n"
                            "- Стиль шагов: " + style + "\n", encoding="utf-8")
     created += scaffold.make_packages(package, style)  # config, data, tests, utils + flow/steps по стилю (правило 13)
+    env_out, _ = scaffold.env_config(set())  # ApiEnvironmentConfiguration с базовыми сервисами
+    created += [line[len("СОЗДАН: "):].split(" - ")[0] for line in env_out if line.startswith("СОЗДАН: ")]
+    base, made, error = scaffold.base_class()  # BaseTest с аннотациями фрейма (MR-46)
+    if made:
+        created.append(base)
+    elif error:
+        print("БАЗОВЫЙ КЛАСС: " + error + " - после строк ЗАПОЛНИ: import запусти scaffold.py base")
     for item in created:
         print("СОЗДАНО: " + item)
     print("КОРЕНЬ ПАКЕТОВ: " + package + " · тесты " + package + ".tests · стиль шагов " + style)
-    print("ДАЛЬШЕ: режим setup - зависимости фрейма, конфигурация, базовый тест-класс по документации")
+    print("ДАЛЬШЕ: режим setup - зависимости фрейма; класс конфигурации и BaseTest скрипт создал, строки ЗАПОЛНИ: import - по конспекту")
     return 0
 
 

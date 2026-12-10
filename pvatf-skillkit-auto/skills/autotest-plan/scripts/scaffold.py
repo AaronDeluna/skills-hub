@@ -8,6 +8,10 @@
         FlowRunner.flowRunnerFor(<флоу>.class) с .step("<шаг>", ...) на каждый шаг и .run().
         --plan <ключ> - шаги и имя метода из .gigacode/data/autotest/<ключ>/PLAN.md.
         Нет --flow - <имя класса без Test>Flow. Нет --env - единственный *EnvironmentConfiguration проекта.
+      Стиль steps (--style steps или «Стиль шагов: steps» в PROJECT.md) - шаблон test-steps: класс extends BaseTest
+        (нет - создаёт), @Test @TmsLink @DisplayName, на каждый шаг ТК «// Шаг N» и step("<шаг>", () -> { ЗАПОЛНИ }).
+        --logic inline|steps (по умолчанию step_logic из PLAN.md, иначе steps): inline - действия прямо в step,
+        как в старом тесте; steps - вызов метода класса шагов.
   scaffold.py flow <путь к .java> [--implements <Интерфейс1>,<Интерфейс2>]
       - класс-флоу: package, импорты, implements, места для полей и методов шагов.
         Нет --implements - интерфейсы самого частого класса-флоу проекта.
@@ -23,6 +27,20 @@
         Нет - создаёт <корень>.BaseTest: @ExtendWith(PerfeccionistaExtension.class) и
         @SetEnvironmentConfiguration(<единственный *EnvironmentConfiguration>.class). Классов конфигурации
         окружения не 1 - код 1 (НЕТ БАЗОВОГО ТЕСТ-КЛАССА), человека не спрашивает.
+  scaffold.py env-config [--tech <метка> ...]
+      - класс конфигурации окружения. Нет *EnvironmentConfiguration - создаёт <корень>.config.ApiEnvironmentConfiguration
+        extends DefaultEnvironmentConfiguration по шаблону env-config: всегда ConfigurationService, ValueService,
+        DataSourceService, DataConverterService, TimeoutsService, InvocationService; плюс сервисы меток технологий
+        (--tech и раздел 3 всех PLAN.md): rest - RestService, db - DatabaseService, kafka - KafkaService и так далее.
+        Метка rest и нет класса extends DefaultRestServiceConfiguration - создаёт <корень>.config.services.
+        Allure2RestServiceConfiguration по шаблону rest-config (AllureRestAssured + логирование WARN).
+        Нет класса extends DefaultDataSourceServiceConfiguration - создаёт рядом AllureDataSourceServiceConfiguration
+        по шаблону datasource-config (Stash со StashWithAllure, JsonTemplates, XmlTemplates).
+        Класс есть - дописывает в getServiceConfigurations() только недостающие строки, остальное не трогает.
+  scaffold.py rest-config
+      - класс настройки REST с Allure (REST_ALLURE_MISSING, НУЖНО allure-rest): нет класса extends
+        DefaultRestServiceConfiguration - создаёт <пакет класса конфигурации окружения>.services (нет класса -
+        <корень>.config.services).Allure2RestServiceConfiguration дословно по шаблону.
   scaffold.py check <файл> [<файл> ...]
       - осталась ли метка ЗАПОЛНИ; код 1 - осталась (строки печатает).
   scaffold.py packages [--root <корень пакетов>] [--style <steps | flow>]
@@ -65,14 +83,20 @@ OWN_TEMPLATES = DATA / "templates"
 NOTE_DIRS = [DATA / "doc-notes", DATA / "migration" / "doc-notes"]
 SKIP = {".git", ".gigacode", ".idea", "target", "build", "out", "node_modules", ".gradle", ".mvn"}
 JAVA_ROOT = ("src", "test", "java")
-STANDARD = {"Test": "org.junit.jupiter.api.Test", "ExtendWith": "org.junit.jupiter.api.extension.ExtendWith"}
+STANDARD = {"Test": "org.junit.jupiter.api.Test", "ExtendWith": "org.junit.jupiter.api.extension.ExtendWith",
+            "DisplayName": "org.junit.jupiter.api.DisplayName", "TmsLink": "io.qameta.allure.TmsLink",
+            "Stream": "java.util.stream.Stream"}
 
 TEMPLATE_FILES = {
     "test": "test.java.tmpl",
     "flow": "flow.java.tmpl",
     "properties": "properties.tmpl",
     "perfeccionista": "perfeccionista.properties.tmpl",
-    "base": "base.java.tmpl"
+    "base": "base.java.tmpl",
+    "env-config": "env-config.java.tmpl",
+    "rest-config": "rest-config.java.tmpl",
+    "datasource-config": "datasource-config.java.tmpl",
+    "test-steps": "test-steps.java.tmpl"
 }  # шаблоны лежат в scripts/templates/
 
 
@@ -378,6 +402,13 @@ def cmd_test(path, args):
     if not steps:
         print("НЕТ ШАГОВ: передай --steps \"<шаг 1>\" \"<шаг 2>\" или --plan <ключ ТК>")
         return say({"created": [], "error": "no steps"}, 1)
+    style = option(args, "--style") or project_style()
+    if style == "steps":
+        logic = option(args, "--logic") or (plan_head(key).get("step_logic") if key else "") or "steps"
+        if logic not in STEP_FILL:
+            print("НЕВЕРНЫЙ --logic: " + logic + " - inline или steps")
+            return say({"created": [], "error": "logic"}, 1)
+        return test_steps(target, name, pkg, method, steps, key, logic)
     flow = option(args, "--flow") or re.sub(r"Tests?$", "", name) + "Flow"
     env = option(args, "--env")
     if not env:
@@ -403,6 +434,42 @@ def cmd_test(path, args):
         print("ИМПОРТ НЕ НАЙДЕН: " + ", ".join(missing) + " - строки ЗАПОЛНИ в начале файла")
     print("ЗАПОЛНИ: в каждом .step(...) - вызов метода флоу; остальное в файле не меняй. Проверка: scaffold.py check " + target.as_posix())
     return say({"created": [target.as_posix()], "flow": flow, "env": env, "steps": len(rows), "missing_imports": missing}, 0)
+
+
+STEP_FILL = {"inline": "действие фрейма (клиент, запрос, SQL) и .should(...) прямо здесь, как в старом тесте",
+             "steps": "вызов метода класса шагов и .should(...) на его результате"}
+
+
+def plan_head(key):
+    text = read(DATA / "autotest" / key / "PLAN.md")
+    return dict(re.findall(r"(?m)^(\w+):[ \t]*(.*)$", text.split("\n---", 1)[0])) if text else {}
+
+
+def test_steps(target, name, pkg, method, steps, key, logic="steps"):
+    """Стиль steps: тест-класс extends BaseTest, @Test @TmsLink @DisplayName, шаг ТК - step("<шаг>", () -> {...})."""
+    full, created, error = base_class()
+    if error:
+        print(error)
+        return say({"created": [], "error": error}, 1)
+    base = full.rsplit(".", 1)[-1]
+    imports, missing = imports_for(["Test", "TmsLink", "DisplayName"], pkg)
+    extra = ["import static io.qameta.allure.Allure.step;"]
+    if full.rsplit(".", 1)[0] != pkg:
+        extra.append("import " + full + ";")
+    imports = "\n".join(sorted(l for l in imports.split("\n") + extra if l.strip()))
+    title = read(DATA / "autotest" / (key or "-") / "TC.md").split("\n", 1)[0].lstrip("# ")
+    title = title.split("·", 1)[1].strip() if "·" in title else (title or name)
+    shown = ("[" + key + "] " + title if key else title).replace("\\", "\\\\").replace('"', '\\"')
+    rows = [{"name": s.replace("\\", "\\\\").replace('"', '\\"'), "number": str(i)} for i, s in enumerate(steps, 1)]
+    write(target, render(template("test-steps"), {"package": pkg, "imports": imports, "class": name, "base": base,
+                                                  "method": method, "key": key or "ЗАПОЛНИ", "title": shown, "steps": rows,
+                                                  "fill": STEP_FILL[logic]}))
+    if created:
+        print("СОЗДАН: " + full + " - базовый тест-класс (MR-46)")
+    print("СОЗДАН: " + target.as_posix() + " · шагов " + str(len(rows)) + " · стиль steps · логика " + logic + " · extends " + base)
+    print("ЗАПОЛНИ: в каждом step(...) - " + STEP_FILL[logic] + "; остальное в файле не меняй."
+          " Проверка: scaffold.py check " + target.as_posix())
+    return say({"created": [target.as_posix()], "style": "steps", "base": full, "steps": len(rows), "missing_imports": missing}, 0)
 
 
 BASE_NAME = re.compile(r"(Base|Abstract)\w*Test\w*$|\w*(TestBase|BaseTest)$")
@@ -440,6 +507,187 @@ def cmd_base():
         return say({"base": None, "error": error}, 1)
     print(("СОЗДАН: " if created else "ЕСТЬ: ") + full + " - базовый тест-класс с аннотациями фрейма (MR-46)")
     return say({"base": full, "created": created}, 0)
+
+
+# Класс конфигурации окружения ApiEnvironmentConfiguration: базовые сервисы - всегда, сервисы технологий -
+# по меткам планов ТК. (метка, сервис, класс настройки или None, хвост строки). Имена - эталон проекта-примера.
+ENV_BASE = [
+    (None, "ConfigurationService", "DefaultConfigurationServiceConfiguration", ""),
+    (None, "ValueService", None, ""),
+    (None, "DataSourceService", "{datasource}", ""),
+    (None, "DataConverterService", "DefaultDataConverterServiceConfiguration", ""),
+    (None, "TimeoutsService", "DefaultTimeoutsServiceConfiguration", ""),
+    (None, "InvocationService", "AllureInvocationServiceConfiguration", "JUnit5InvocationService"),
+]
+ENV_TECH = [
+    ("rest", "RestService", "{rest}", ".setOrder(-10)"),
+    ("db", "DatabaseService", "DefaultDatabaseServiceConfiguration", ""),
+    ("kafka", "KafkaService", "DefaultKafkaServiceConfiguration", ""),
+    ("sbermock", "SberMockService", "DefaultSberMockServiceConfiguration", ""),
+    ("pacman", "PacmanService", "DefaultPacmanServiceConfiguration", ""),
+    ("grpc", "GrpcService", "DefaultGrpcServiceConfiguration", ""),
+    ("testcontainers", "ContainerService", "DefaultContainerServiceConfiguration", ""),
+    ("audit", "AuditService", "DefaultAuditServiceConfiguration", ""),
+    ("opensearch", "OpenSearchService", "DefaultOpenSearchServiceConfiguration", ""),
+    ("metrics", "MetricService", "DefaultMetricServiceConfiguration", ""),
+    ("journals", "JournalService", "DefaultJournalServiceConfiguration", ""),
+    ("toggler", "TogglerService", "DefaultTogglerServiceConfiguration", ""),
+    ("websocket", "WebSocketService", "DefaultWebSocketServiceConfiguration", ""),
+]
+ENV_NAME = "ApiEnvironmentConfiguration"
+HOLDER_RE = re.compile(r"ConfiguredServiceHolder\s*\.\s*of\s*\(\s*(?:[\w.]+\.)?(\w+)\s*\.\s*class")
+
+
+def plan_labels():
+    """Метки технологий из раздела 3 всех планов .gigacode/data/autotest/*/PLAN.md."""
+    labels = set()
+    for plan in sorted((DATA / "autotest").glob("*/PLAN.md")):
+        sect = re.search(r"(?ms)^## 3\. Порядок генерации\s*\n(.*?)(?=^## |\Z)", read(plan))
+        for line in (sect.group(1) if sect else "").split("\n"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 5 and cells[0].startswith("G-"):
+                labels.add(cells[4])
+    return labels
+
+
+def own_config(parent, fallback, marker=""):
+    """Свой класс настройки проекта (extends <parent>, в тексте есть marker) или имя по умолчанию."""
+    for p in sorted(java_files()):
+        text = read(p)
+        if re.search(r"\bextends\s+" + parent + r"\b", text) and marker in text:
+            return p.stem
+    return fallback
+
+
+def rest_config():
+    """Класс настройки REST с Allure (шаблон rest-config, дословно эталон проекта-примера).
+    -> (имя класса, строка вывода). Есть класс extends DefaultRestServiceConfiguration - не создаёт."""
+    for p in sorted(java_files()):
+        text = read(p)
+        if re.search(r"\bextends\s+DefaultRestServiceConfiguration\b", text) and "AllureRestAssured" in text:
+            return p.stem, "ЕСТЬ: " + p.as_posix() + " - класс настройки REST с AllureRestAssured"
+    configs = sorted(p for p in java_files() if p.stem.endswith("EnvironmentConfiguration") and package_of(p))
+    package = (package_of(configs[0]) if configs else project_root()[0] + ".config") + ".services"  # рядом с конфигурацией
+    target = package_dir(package) / "Allure2RestServiceConfiguration.java"
+    if target.is_file():
+        return "Allure2RestServiceConfiguration", ("ФАЙЛ ЕСТЬ: " + target.as_posix() + " без AllureRestAssured - замени его"
+                                                   " текстом шаблона rest-config.java.tmpl дословно")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(render(template("rest-config"), {"package": package}), encoding="utf-8")
+    return "Allure2RestServiceConfiguration", "СОЗДАН: " + target.as_posix() + " - класс настройки REST с AllureRestAssured"
+
+
+def datasource_config():
+    """Класс настройки DataSourceService с Allure (шаблон datasource-config: Stash со StashWithAllure,
+    JsonTemplates, XmlTemplates). -> строка вывода. Есть класс extends DefaultDataSourceServiceConfiguration - не создаёт."""
+    for p in sorted(java_files()):
+        if re.search(r"\bextends\s+DefaultDataSourceServiceConfiguration\b", read(p)):
+            return "ЕСТЬ: " + p.as_posix() + " - класс настройки DataSourceService"
+    configs = sorted(p for p in java_files() if p.stem.endswith("EnvironmentConfiguration") and package_of(p))
+    package = (package_of(configs[0]) if configs else project_root()[0] + ".config") + ".services"
+    target = package_dir(package) / "AllureDataSourceServiceConfiguration.java"
+    imports, missing = imports_for(["DefaultDataSourceServiceConfiguration", "DataSourceHolder", "Stash", "StashWithAllure",
+                                    "JsonTemplates", "XmlTemplates", "Stream"], package)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(render(template("datasource-config"), {"package": package, "imports": imports}), encoding="utf-8")
+    return "СОЗДАН: " + target.as_posix() + " - класс настройки DataSourceService (Stash с Allure, JSON и XML шаблоны)" + (
+        "; ИМПОРТ: " + ", ".join(missing) + " - строки «// ЗАПОЛНИ: import», пакет - notes.py find common <имя>" if missing else "")
+
+
+def holder_lines(labels):
+    """[(сервис, строка .put(...), имена для импорта)] по порядку эталона."""
+    subst = {"{datasource}": own_config("DefaultDataSourceServiceConfiguration", "DefaultDataSourceServiceConfiguration"),
+             "{rest}": own_config("DefaultRestServiceConfiguration", "Allure2RestServiceConfiguration", "AllureRestAssured")}
+    out = []
+    for label, service, config, tail in ENV_BASE + [r for r in ENV_TECH if r[0] in labels]:
+        config = subst.get(config, config)
+        if service == "InvocationService":
+            args, names = service + ".class, " + tail + ".class, new " + config + "()", [service, tail, config]
+            tail = ""
+        elif config:
+            args, names = service + ".class, new " + config + "()", [service, config]
+        else:
+            args, names = service + ".class", [service]
+        out.append((service, "                .put(ConfiguredServiceHolder.of(" + args + ")" + tail + ")", names))
+    return out
+
+
+def env_config(labels):
+    """Класс конфигурации окружения по шаблону. -> (строки вывода, код).
+
+    Нет *EnvironmentConfiguration - создаёт <корень>.config.ApiEnvironmentConfiguration: базовые сервисы
+    (Configuration, Value, DataSource, DataConverter, Timeouts, Invocation) и сервисы меток labels.
+    Класс есть (один, или среди нескольких ApiEnvironmentConfiguration) - дописывает в цепочку
+    getServiceConfigurations() только строки сервисов, которых там нет. Остальное в классе не трогает.
+    """
+    pre = [rest_config()[1]] if "rest" in labels else []  # до строк: импорт класса настройки REST найдётся в проекте
+    configs = sorted(p for p in java_files() if p.stem.endswith("EnvironmentConfiguration"))
+    named = [p for p in configs if p.stem == ENV_NAME]
+    if len(configs) > 1 and not named:
+        return pre + ["НЕСКОЛЬКО КЛАССОВ КОНФИГУРАЦИИ: " + ", ".join(p.stem for p in configs)
+                + " - сервисы не добавлены, нужен ровно 1 или " + ENV_NAME], 1
+    if not configs:
+        pre.append(datasource_config())  # новый класс конфигурации: DataSourceService - с этим классом
+        lines = holder_lines(labels)
+        root = project_root()[0]
+        package = root + ".config"
+        names = ["DefaultEnvironmentConfiguration", "ServiceConfigurationManager", "ConfiguredServiceHolder"]
+        names += [n for _, _, ns in lines for n in ns]
+        imports, missing = imports_for(names, package)
+        target = package_dir(package) / (ENV_NAME + ".java")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render(template("env-config"), {"package": package, "imports": imports,
+                                                          "holders": "\n".join(l for _, l, _ in lines)}), encoding="utf-8")
+        out = pre + ["СОЗДАН: " + target.as_posix() + " - сервисы: " + ", ".join(s for s, _, _ in lines)]
+        if missing:
+            out.append("ИМПОРТ: " + ", ".join(missing) + " - в файле строки «// ЗАПОЛНИ: import», пакет - notes.py find common <имя>")
+        return out, 0
+    target = named[0] if named else configs[0]
+    text = read(target)
+    decl = re.search(r"getServiceConfigurations\s*\(\s*\)\s*\{", text)
+    if not decl:
+        return pre + ["НЕТ getServiceConfigurations() в " + target.as_posix() + " - допиши метод по шаблону env-config.java.tmpl"], 1
+    depth, end = 0, None
+    for i in range(decl.end() - 1, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if depth == 0:
+            end = i
+            break
+    body = text[decl.end():end]
+    have = {n.lower() for n in HOLDER_RE.findall(re.sub(r"//[^\n]*", "", body))}
+    if "datasourceservice" not in have:  # уже зарегистрирован со своим классом - новый класс не нужен
+        pre.append(datasource_config())
+    lines = holder_lines(labels)
+    add = [(s, l, ns) for s, l, ns in lines if s.lower() not in have]
+    if not add:
+        return pre + ["ЕСТЬ: " + target.as_posix() + " - все нужные сервисы зарегистрированы"], 0
+    code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub(r"//[^\n]*", "", body))
+    if code.count(";") != 1 or "return" not in code:  # не одна цепочка return super...put(...); - вставка сломает код
+        return pre + ["НЕ ОДНА ЦЕПОЧКА в getServiceConfigurations() " + target.as_posix() + " - допиши в неё строки как есть:"]\
+            + [l.strip() for _, l, _ in add], 1
+    semi = body.rfind(";")
+    new_body = body[:semi].rstrip() + "\n" + "\n".join(l for _, l, _ in add) + body[semi:]
+    text = text[:decl.end()] + new_body + text[end:]
+    pkg = package_of(target) or ""
+    names = [n for _, _, ns in add for n in ns]
+    imports, missing = imports_for([n for n in names if not re.search(r"(?m)^import [\w.]+\." + n + ";", text)], pkg)
+    if imports.strip():
+        last = list(re.finditer(r"(?m)^import [^\n]+;\n", text))
+        at = last[-1].end() if last else re.search(r"(?m)^package [^\n]+;\n", text).end()
+        text = text[:at] + imports + "\n" + text[at:]
+    target.write_text(text, encoding="utf-8")
+    out = pre + ["ДОБАВЛЕНО в " + target.as_posix() + ": " + ", ".join(s for s, _, _ in add)]
+    if missing:
+        out.append("ИМПОРТ: " + ", ".join(missing) + " - в файле строки «// ЗАПОЛНИ: import», пакет - notes.py find common <имя>")
+    return out, 0
+
+
+def cmd_env_config(args):
+    labels = set(option(args, "--tech", many=True)) | plan_labels()
+    out, code = env_config(labels)
+    for line in out:
+        print(line)
+    return say({"env_config": out, "labels": sorted(labels)}, code)
 
 
 def cmd_flow(path, args):
@@ -592,9 +840,15 @@ def main(args):
         return cmd_packages(args[1:])
     if args and args[0] == "base":
         return cmd_base()
+    if args and args[0] == "env-config":
+        return cmd_env_config(args[1:])
+    if args and args[0] == "rest-config":
+        name, line = rest_config()
+        print(line)
+        return say({"rest_config": name}, 0)
     print("Использование: scaffold.py test <путь .java> [--flow X] [--method m] [--env E] [--steps ... | --plan <ключ>]"
           " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>"
-          " | packages [--root <пакет>] [--style steps|flow] | base")
+          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | rest-config")
     return 2
 
 

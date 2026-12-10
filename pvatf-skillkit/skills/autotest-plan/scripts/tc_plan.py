@@ -54,6 +54,14 @@ STYLE_QUESTION = ("Как писать шаги тестов в этом про�
                   " и FlowRunner? Выбор сохранится, все следующие тесты пойдут в том же стиле")
 
 
+def logic_of(tc):
+    """Стиль steps: где писать действия шага. Старый тест (Источник code) действует сам в теле - inline,
+    вызывает методы других классов - steps. ТК не из кода, старый тест не прочитан - steps."""
+    import code_source
+    found = code_source.step_logic(tc["fields"].get("Файл источника", "")) if tc["fields"].get("Источник") == "code" else "-"
+    return found if found != "-" else "steps"
+
+
 def project_style():
     """Стиль шагов проекта: PROJECT.md (решение человека) -> ENV.json (стиль из кода) -> ""."""
     try:
@@ -397,7 +405,8 @@ def render(tc, check, env, rows, groups, consts, vars_, index, needs):
     out = ["---", "tc: " + tc["key"], "plan_status: draft", "tc_status: " + check["status"], "class: " + name,
            "package: " + package, "test_file: " + test_file, "base_class: " + base, "base_fqn: " + base_fqn,
            "method: " + (tc["fields"].get("Метод теста", "-") if JAVA_METHOD.fullmatch(tc["fields"].get("Метод теста", "-")) else "-"),
-           "ui_lib: " + project.get("ui_lib", "-"), "step_style: " + (project_style() or "-"), "---", "",
+           "ui_lib: " + project.get("ui_lib", "-"), "step_style: " + (project_style() or "-"),
+           "step_logic: " + logic_of(tc), "---", "",
            "# План автотеста " + tc["key"] + " · " + tc["title"], "",
            "## 1. Проверка тест-кейса", "",
            "- Статус: " + check["status"] + " · средняя оценка " + check["avg"] + " · подробно: TC-CHECK.md",

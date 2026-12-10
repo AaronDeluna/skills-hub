@@ -123,6 +123,27 @@ def unclear(path):
     return found
 
 
+# обращение к клиенту или сервису фрейма прямо в коде теста (PVATF и частые старые фреймы)
+FRAME_CALL = re.compile(r"\bgetForCurrentThread\s*\(|\.(?:restClient|producerClient|consumerClient|dataBaseClient|"
+                        r"executeSelect\w*|executeUpdate|getService)\s*\(|\bdataBase\s*\(|\bRestAssured\b|\bgiven\s*\(\s*\)|"
+                        r"\bjdbcTemplate\b|\bDriverManager\.getConnection\b|\bnew\s+Kafka(?:Producer|Consumer)\b|"
+                        r"\bHttpClient\b|\bWebClient\b|\bTestRestTemplate\b")
+
+
+def step_logic(origin):
+    """Где логика шагов в старом тесте. origin - «<файл>#<метод>» (поле «Файл источника» ТК).
+    -> "inline": тело теста само обращается к клиентам (запрос, SQL, продюсер); "steps": тело только вызывает
+    методы других классов; "-": метод не найден или файл не прочитан."""
+    path, _, name = (origin or "").partition("#")
+    source = read(path) if path and is_code(path) else ""
+    found = [m for m in methods(source) if m["name"] == name and m["kind"] == "test"] if source else []
+    if not found:
+        return "-"
+    start, end = found[0]["body"]
+    body = blank(source)[start:end]
+    return "inline" if FRAME_CALL.search(body) else "steps"
+
+
 def statements(source, method):
     """Строки тела метода, в которых есть код: номера. Пустые строки, комментарии и одни скобки не входят."""
     text = blank(source, strings=False)
