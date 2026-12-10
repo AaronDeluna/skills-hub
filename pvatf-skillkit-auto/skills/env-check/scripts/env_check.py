@@ -16,7 +16,9 @@
 Печатает короткую сводку (СТАТУС, проверки E1-E6, проблемы) и пишет полный JSON в
 .gigacode/data/autotest/ENV.json.
 Код выхода: 0 - status ok или warning, 1 - status failed, 2 - неверный запуск.
-Код проекта не меняет. Нужен Python 3.8+, сторонних библиотек нет.
+Код проекта не меняет. Одно исключение: версия Java ниже 17 в файлах сборки - скрипт сам ставит 17
+(scaffold.py java, фрейм требует 17+), без вопроса человеку; в сводке - строка ПРОБЛЕМА info JAVA_RAISED.
+Нужен Python 3.8+, сторонних библиотек нет.
 """
 import json
 import os
@@ -106,6 +108,10 @@ def main():
     else:
         check(report, "E1", "файл сборки", "ok", tool + ": " + ", ".join(report["project"]["build_files"][:5]))
 
+    if tool != "-":  # фрейм требует Java 17+: ниже - скрипт сам ставит 17 до чтения сборки и компиляции
+        import scaffold
+        for line in scaffold.java_level():
+            problem(report, "info", "JAVA_RAISED", "Версия Java поднята до 17: " + line, "фрейм требует Java 17 или выше")
     build_text = "\n".join(read(f) for f in build_files)
     java_files = find_files(root, ".java") + find_files(root, ".kt")
     test_roots = find_test_roots(root)

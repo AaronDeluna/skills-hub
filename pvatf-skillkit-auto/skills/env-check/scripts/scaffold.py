@@ -37,6 +37,11 @@
         Нет класса extends DefaultDataSourceServiceConfiguration - создаёт рядом AllureDataSourceServiceConfiguration
         по шаблону datasource-config (Stash со StashWithAllure, JsonTemplates, XmlTemplates).
         Класс есть - дописывает в getServiceConfigurations() только недостающие строки, остальное не трогает.
+  scaffold.py java
+      - версия Java в сборке: фрейм требует 17 или выше. Значение ниже 17 (1.8, 8, 11) скрипт сам меняет на 17
+        во всех pom.xml, build.gradle и build.gradle.kts проекта: java.version, maven.compiler.source/target/release,
+        <source>/<target>/<release> плагина компилятора, sourceCompatibility/targetCompatibility, JavaLanguageVersion.of,
+        jvmTarget. 17 и выше (21) не трогает. Человека не спрашивает. Печатает ПОДНЯТА или JAVA OK, код 0.
   scaffold.py rest-config
       - класс настройки REST с Allure (REST_ALLURE_MISSING, НУЖНО allure-rest): нет класса extends
         DefaultRestServiceConfiguration - создаёт <пакет класса конфигурации окружения>.services (нет класса -
@@ -828,6 +833,54 @@ def cmd_check(paths):
     return say({"left": len(left)}, 1 if left else 0)
 
 
+JAVA_MIN = 17
+JAVA_FILES = {"pom.xml", "build.gradle", "build.gradle.kts"}
+# pre - текст до версии; one - старая запись «1.» или «1_» (1.8, VERSION_1_8); v - номер версии
+JAVA_LEVEL = [
+    re.compile(r"(?P<pre><(?P<tag>java\.version|maven\.compiler\.(?:source|target|release)|source|target|release)>\s*)"
+               r"(?P<one>1\.)?(?P<v>\d+)(?=\s*</(?P=tag)>)"),
+    re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*JavaVersion\.VERSION_)(?P<one>1_)?(?P<v>\d+)(?!\d)"),
+    re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*['\"])(?P<one>1\.)?(?P<v>\d+)(?=['\"])"),
+    re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*)(?P<one>)(?P<v>\d+)(?![\d.])"),
+    re.compile(r"(?P<pre>JavaLanguageVersion\.of\(\s*)(?P<one>)(?P<v>\d+)(?=\s*\))"),
+    re.compile(r"(?P<pre>\bjvmTarget\s*=\s*['\"])(?P<one>1\.)?(?P<v>\d+)(?=['\"])"),
+    re.compile(r"(?P<pre>JvmTarget\.JVM_)(?P<one>1_)?(?P<v>\d+)(?!\d)"),
+]
+
+
+def java_level():
+    """Версия Java ниже 17 в файлах сборки -> 17 (фрейм требует 17+). Список строк «<файл>: <было> -> 17»."""
+    changed = []
+    for path in sorted(Path(".").rglob("*")):
+        if path.name not in JAVA_FILES or any(part in SKIP for part in path.parts) or not path.is_file():
+            continue
+        text = read(path)
+        found = []
+
+        def up(m):
+            if int(m.group("v")) >= JAVA_MIN or (m.group("one") and m.group("v") not in ("5", "6", "7", "8")):
+                return m.group(0)
+            found.append((m.group("one") or "").replace("_", ".") + m.group("v"))
+            return m.group("pre") + str(JAVA_MIN)
+        new = text
+        for pattern in JAVA_LEVEL:
+            new = pattern.sub(up, new)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            changed.append(path.as_posix() + ": " + ", ".join(sorted(set(found))) + " -> " + str(JAVA_MIN)
+                           + " (мест " + str(len(found)) + ")")
+    return changed
+
+
+def cmd_java():
+    changed = java_level()
+    for line in changed:
+        print("ПОДНЯТА: Java " + line)
+    if not changed:
+        print("JAVA OK: в файлах сборки нет версии ниже " + str(JAVA_MIN))
+    return say({"java_raised": changed}, 0)
+
+
 def main(args):
     if len(args) >= 2 and args[0] == "test":
         return cmd_test(args[1], args[2:])
@@ -843,13 +896,15 @@ def main(args):
         return cmd_base()
     if args and args[0] == "env-config":
         return cmd_env_config(args[1:])
+    if args and args[0] == "java":
+        return cmd_java()
     if args and args[0] == "rest-config":
         name, line = rest_config()
         print(line)
         return say({"rest_config": name}, 0)
     print("Использование: scaffold.py test <путь .java> [--flow X] [--method m] [--env E] [--steps ... | --plan <ключ>]"
           " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>"
-          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | rest-config")
+          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | java | rest-config")
     return 2
 
 
