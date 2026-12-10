@@ -77,11 +77,13 @@ def code(key, text, head):
 
 
 STEP_LINE = re.compile(r"(?m)^[ \t]*//[ \t]*Шаг[ \t]+[\w.]+[ \t]*:.*\n?")
+# метки блока autotest-gen: их тоже убирает done
+MARK_LINE = re.compile(r"(?m)^[ \t]*//[ \t]*(?:Сгенерировано autotest-gen по тест-кейсу|Конец теста autotest-gen) .*\n?")
 
 
 def stamp(key, text, head):
-    """Отпечаток кода теста. Строки «// Шаг <n>:» не входят: их убирает done, код от этого не меняется."""
-    return sha("\n".join(p + "\n" + STEP_LINE.sub("", at.read(p)) for p in code(key, text, head)))
+    """Отпечаток кода теста. Строки «// Шаг <n>:» и метки autotest-gen не входят: их убирает done, код от этого не меняется."""
+    return sha("\n".join(p + "\n" + MARK_LINE.sub("", STEP_LINE.sub("", at.read(p))) for p in code(key, text, head)))
 
 
 # ---------- состояние ----------

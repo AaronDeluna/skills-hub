@@ -771,7 +771,8 @@ def cmd_assemble(key):
         if line not in fields:
             fields.append(line)
     target = Path(head["test_file"])
-    appending = target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()] and head.get("method", "-") != "-"
+    ours = target.is_file() and (MARK + key in [line.strip() for line in read(target).splitlines()] or written_by(text, target))
+    appending = target.is_file() and head.get("method", "-") != "-" and (written_by(text, target) == "append" or not ours)
     if head.get("step_style") == "flow":
         # MR-44: одна цепочка FlowRunner на метод - один экземпляр флоу, его поля доступны всем шагам
         # подготовка и очистка - звенья той же цепочки в порядке ТК: отдельная цепочка в @BeforeEach или @AfterEach
@@ -831,7 +832,7 @@ def cmd_assemble(key):
         out += [("        " + l if l.strip() else "") for l in phases["after"]] + ["    }"]
     out += ["}", ""]
     out = drop_unused_imports(out)
-    if target.is_file() and MARK + key not in [line.strip() for line in read(target).splitlines()]:
+    if target.is_file() and not ours:
         return fail("ФАЙЛ ЕСТЬ: " + str(target) + " создан не autotest-gen - не перезаписываю; поменяй class в плане", 1)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(out), encoding="utf-8")
@@ -861,16 +862,53 @@ def drop_unused_imports(lines):
 APPEND_END = "// Конец теста autotest-gen "
 
 
+def written_by(text, target):
+    """Кто писал класс по журналу плана: new - класс создал assemble, append - тест дописан в класс проекта, "" - не мы.
+    Метки в классе есть только до done: done их убирает, после него признак - журнал."""
+    rows = re.findall(r"(?m)^\| at_tools \| assemble -> (.*) \|$", text or "")
+    if "дописан в " + str(target) in rows:
+        return "append"
+    return "new" if str(target) in rows else ""
+
+
+def method_block(lines, method):
+    """Границы теста без меток (после done): от первой аннотации над void <method>( до закрывающей скобки метода."""
+    head = next((i for i, l in enumerate(lines) if re.search(r"\bvoid\s+" + re.escape(method) + r"\s*\(", l)), None)
+    if head is None:
+        return None
+    start = head
+    while start > 0 and lines[start - 1].strip().startswith("@"):
+        start -= 1
+    depth, seen = 0, False
+    for i in range(head, len(lines)):
+        code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub(r"//.*$", "", lines[i]))
+        depth += code.count("{") - code.count("}")
+        seen = seen or "{" in code
+        if seen and depth <= 0:
+            return start, i
+    return start, len(lines) - 1
+
+
+def test_range(lines, key, text, target, method):
+    """Строки теста этого ключа: между метками, а без меток - метод теста; None - класс целиком наш или блока нет."""
+    start = next((i for i, l in enumerate(lines) if l.strip() == MARK + key), None)
+    if start is not None:
+        end = next((i for i in range(start, len(lines)) if lines[i].strip() == APPEND_END + key), None)
+        return (start, end) if end is not None else None
+    if written_by(text, target) == "append" and re.fullmatch(r"[a-z][A-Za-z0-9_]*", method or ""):
+        return method_block(lines, method)
+    return None
+
+
 def append_test(path, text, key, target, imports, fields, phases, method, tms, shown, gens, parts):
     """Класс старого теста уже есть в проекте: тест дописывается в него между метками, остальной код класса не меняется.
     Подготовка и очистка теста - в его методе (try / finally): @BeforeEach класса выполнялся бы для всех его тестов."""
     source = read(target)
     lines = source.split("\n")
-    start = [i for i, l in enumerate(lines) if l.strip() == MARK + key]
-    if start:  # повторная сборка: старый блок этого теста убирается
-        end = next((i for i in range(start[0], len(lines)) if lines[i].strip() == APPEND_END + key), start[0])
-        first = start[0] - 1 if start[0] > 0 and not lines[start[0] - 1].strip() else start[0]
-        del lines[first:end + 1]
+    old = test_range(lines, key, text, target, method)
+    if old:  # повторная сборка: старый блок этого теста убирается (поля прошлой сборки остаются - имена не повторяются)
+        first = old[0] - 1 if old[0] > 0 and not lines[old[0] - 1].strip() else old[0]
+        del lines[first:old[1] + 1]
     if re.search(r"\bvoid\s+" + re.escape(method) + r"\s*\(", "\n".join(lines)):
         return fail("МЕТОД ЕСТЬ: в " + str(target) + " уже есть метод " + method + " - тест не дописан."
                     " Человека не спрашивай: итог, в «Осталось человеку» - эта строка дословно (старый метод удаляет человек,"
@@ -998,9 +1036,9 @@ def cmd_check(key, compile_on):
         return fail("НЕТ ТЕСТ-КЛАССА " + str(target) + " - сначала assemble")
     findings = []
     lines = read(target).splitlines()
-    marks = [i for i, l in enumerate(lines) if l.strip() in (MARK + key, APPEND_END + key)]
-    if len(marks) == 2:  # тест дописан в класс человека: проверяется только его блок, чужие строки - пустые
-        lines = [l if marks[0] <= i <= marks[1] else "" for i, l in enumerate(lines)]
+    block = test_range(lines, key, text, target, head.get("method", "-"))
+    if block:  # тест дописан в класс человека: проверяется только его блок, чужие строки - пустые
+        lines = [l if block[0] <= i <= block[1] else "" for i, l in enumerate(lines)]
     findings += scan(str(target), lines, CHECKS + TEST_ONLY)
     if head.get("package", "-") not in read(target).split("\n", 1)[0]:
         findings.append("ПАКЕТ %s - первая строка не package %s" % (target, head.get("package")))
@@ -1240,21 +1278,27 @@ STEP_COMMENT = re.compile(r"^\s*//\s*Шаг\s+[\w.]+\s*:")
 CLEANED = "done -> комментарии «// Шаг» убраны"
 
 
-def strip_step_comments(key, head):
-    """Итог есть: из теста убираются строки «// Шаг <n>: ...» - имя шага уже в .step("..."). Только в блоке теста
-    autotest-gen (от метки до конца теста или файла). Строки // STUB остаются, пока шаг не написан. Число убранных строк."""
+def strip_step_comments(key, head, text):
+    """Итог есть: из теста убираются строки «// Шаг <n>: ...» - имя шага уже в step("...") - и обе метки autotest-gen:
+    они нужны скрипту только до итога, дальше класс наш по журналу плана. Только в блоке теста autotest-gen
+    (между метками или весь класс, если его создал assemble). Строки // STUB остаются, пока шаг не написан.
+    Число убранных строк «// Шаг»."""
     target = Path(head.get("test_file", "-"))
     if not target.is_file():
         return 0
     lines = read(target).split("\n")
     start = next((i for i, l in enumerate(lines) if l.strip() == MARK + key), None)
     if start is None:
-        return 0
+        if written_by(text, target) != "new":
+            return 0
+        start = 0
     end = next((i for i in range(start, len(lines)) if lines[i].strip() == APPEND_END + key), len(lines))
-    keep = [l for i, l in enumerate(lines) if not (start <= i < end and STEP_COMMENT.match(l))]
+    marks = (MARK + key, APPEND_END + key)
+    keep = [l for i, l in enumerate(lines) if not (start <= i <= end and (STEP_COMMENT.match(l) or l.strip() in marks))]
+    removed = sum(1 for i, l in enumerate(lines) if start <= i <= end and STEP_COMMENT.match(l))
     if len(keep) != len(lines):
         target.write_text("\n".join(keep), encoding="utf-8")
-    return len(lines) - len(keep)
+    return removed
 
 
 def cmd_done(key):
@@ -1262,10 +1306,11 @@ def cmd_done(key):
     code = done_verdict(key)
     if code == 0:
         path, text, head = plan(key)
-        removed = strip_step_comments(key, head)
+        removed = strip_step_comments(key, head, text)
         if removed:
             path.write_text(journal(text, CLEANED + ": " + str(removed)), encoding="utf-8")
-        print("ЧИСТКА: комментариев «// Шаг» убрано " + str(removed) + "; строки // STUB остаются до написания шага")
+        print("ЧИСТКА: комментариев «// Шаг» убрано " + str(removed) + "; метки autotest-gen убраны;"
+              " строки // STUB остаются до написания шага")
     return code
 
 
