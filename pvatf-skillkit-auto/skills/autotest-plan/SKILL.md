@@ -121,7 +121,7 @@ description: 'Разбор тест-кейса для генерации авт�
 - `CODE.md` - разбор кода старого теста (пишет агент `pvatf-code-analyst`), `tasks/CODE.md` - задание ему (пишет code_read.py);
 - `OLD-CONNECTIONS.md` - подключения старого проекта: ключи и места, без значений (пишет code_read.py merge);
 - `TC-CHECK.md` - оценка ТК (пишет tc_check.py);
-- `.gigacode/data/PROJECT.md` - стиль шагов проекта, общий для всех тестов (пишет `tc_plan.py style`), и логика шагов `inline` или `steps` (один раз пишет `code_read.py merge` по ответу агента `pvatf-code-analyst` на первом старом тесте);
+- `.gigacode/data/PROJECT.md` - стиль шагов проекта, общий для всех тестов (пишет `tc_plan.py style`), и логика шагов `inline` или `steps` (один раз пишет `code_read.py merge` по ответу агента `pvatf-code-analyst` на первом старом тесте); готовое ядро - строки «Ядро» и «Образец ядра» (пишет `scaffold.py core`, правило `MR-57`: ядро перевели люди - его строки не меняются);
 - `PLAN.md` - план, `plan_status: planned` (пишет tc_plan.py, ты правишь только строки из шагов 5-6);
   раздел 8 «Окружение под ТК» - технологии ТК (EXPLICIT - названа в шаге или импорте, IMPLIED - следует
   из смысла шага, RECOMMENDED - базовая обвязка) и есть ли их модуль в сборке.

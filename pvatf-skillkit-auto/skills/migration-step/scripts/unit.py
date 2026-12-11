@@ -141,6 +141,16 @@ def one_line(text):
     return compact or "-"
 
 
+def tests_scope():
+    """scope: tests - ядро перевели люди, набор переносит только тесты (правило MR-57)."""
+    map_file = MIGRATION / "MIGRATION-MAP.md"
+    return map_file.is_file() and re.search(r"(?m)^scope: tests\b", read(map_file)) is not None
+
+
+def core_base(card):
+    return MIGRATION / "tmp" / ("CORE-BASE-" + card.id + ".json")
+
+
 def flow_style():
     map_file = MIGRATION / "MIGRATION-MAP.md"
     return map_file.is_file() and re.search(r"(?m)^- Стиль шагов: flow", read(map_file)) is not None
@@ -168,6 +178,8 @@ def rule_ids(card, step):
                 ids.extend(["MR-12", "MR-13", "MR-24", "MR-30", "MR-32", "MR-41", "MR-43", "MR-49", "MR-50"])
     if flow_style() and kind in ("core", "usage") and "MR-44" not in ids:
         ids.append("MR-44")
+    if tests_scope() and "MR-57" not in ids:
+        ids.append("MR-57")
     return ids
 
 
@@ -452,6 +464,12 @@ def check(card, step):
         findings += check_setters(path, lines)
         findings += check_service_lookups(path, lines)
     findings += check_boundaries(step)
+    if tests_scope():
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import scaffold
+        for item in scaffold.core_changes(core_base(card)):
+            print(item)
+            findings += 1
     print("ИТОГ: находок " + str(findings) + (" - чисто" if findings == 0 else " - исправь и запусти снова"))
     return 0 if findings == 0 else 1
 
@@ -475,6 +493,11 @@ def main(args):
         recite(card, step)
         return 0
     if command == "rules":
+        if tests_scope():
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import scaffold
+            scaffold.core_decide()
+            scaffold.core_snapshot(core_base(card))  # снимок готового ядра до правок юнита (MR-57)
         return rules(card, step)
     if command == "check":
         return check(card, step)

@@ -315,6 +315,10 @@ def migration(args):
     units = units_of(text, broken)
     archived = archived_of(text)
     core = head.get("scope", "full") == "core"
+    if head.get("scope") == "tests":  # ядро перевели люди: юниты arch не выполняются и финал не ждут (MR-57)
+        skipped = {u.id for u in units if u.type == "arch"}
+        archived = set(archived) | skipped  # зависимость от пропущенного arch считается выполненной
+        units = [u for u in units if u.type != "arch"]
     if broken:
         say("карта повреждена", "в разделе 4 строки юнитов не разбираются (нужно 8 колонок и статус "
             + "/".join(STATUSES) + "): " + " | ".join(broken) + " - исправь таблицу, юниты не запускаются")

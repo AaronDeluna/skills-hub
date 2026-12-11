@@ -17,7 +17,7 @@
   python3 <скилл>/scripts/at_tools.py run <ключ ТК> [--dry-run | --report-only] - запуск тест-класса, разбор отчёта JUnit
   python3 <скилл>/scripts/at_tools.py done <ключ ТК>              - можно ли писать итог: последний запуск - на текущем коде
 
-run: команда - из команды компиляции ENV.json (Maven: test -Dtest=<класс>, Gradle: test --tests <класс>),
+run: команда - из команды компиляции ENV.json (Maven: test -Dtest=<класс>#<метод>, Gradle: test --tests <класс>.<метод>),
 таймаут 540 секунд; падения делит на СТЕНД (сеть, доступ), ПРОВЕРКА (ассерты), КОД (остальное);
 --dry-run - только печать команды, --report-only - разобрать отчёт прогона, который запускал человек.
 Пишет RUN.md, run.log и run_status в шапку PLAN.md. Запуск - только после ревью (plan_status reviewed).
@@ -30,6 +30,7 @@ done: итог «Задача выполнена» - только если по�
 Python 3.8+, только стандартная библиотека. Код выхода: 0 - выполнено / чисто, 1 - есть
 находки или нечего делать, 2 - неверные аргументы или нет файлов.
 """
+import json
 import re
 import shutil
 import sys
@@ -59,7 +60,7 @@ NOTE_DIRS = [Path(".gigacode") / "data" / "doc-notes", Path(".gigacode") / "data
 MARK = "// Сгенерировано autotest-gen по тест-кейсу "
 GEN_RULES = ["MR-1", "MR-2", "MR-3", "MR-4", "MR-5", "MR-8", "MR-12", "MR-13", "MR-14", "MR-15", "MR-15а", "MR-19", "MR-20",
              "MR-21", "MR-22", "MR-29", "MR-48", "MR-41", "MR-43", "MR-42", "MR-30", "MR-49", "MR-50", "MR-33", "MR-34",
-             "MR-35", "MR-46", "MR-47", "MR-37", "MR-38", "MR-39", "MR-40", "MR-45", "MR-53", "MR-54", "MR-55"]
+             "MR-35", "MR-46", "MR-47", "MR-37", "MR-38", "MR-39", "MR-40", "MR-45", "MR-53", "MR-54", "MR-55", "MR-57"]
 STATUSES = ("todo", "ok", "stub", "blocked")
 GLOSSARY = template_text("glossary.md")  # scripts/templates/glossary.md
 def fail(message, code=2):
@@ -319,6 +320,25 @@ def project_utils(head):
     return out
 
 
+def project_core():
+    """Готовое ядро (scaffold.core_decide): (вид, пакеты через запятую, образец)."""
+    import scaffold
+    kind, packages, sample = scaffold.core_decide()
+    return kind, ", ".join(packages), sample
+
+
+def core_base(key):
+    """Снимок файлов готового ядра до генерации этого теста (CORE-BASE.json), один раз на тест (MR-57)."""
+    import scaffold
+    scaffold.core_decide()
+    scaffold.core_snapshot(folder(key) / "CORE-BASE.json")
+
+
+def core_changes(key):
+    import scaffold
+    return scaffold.core_changes(folder(key) / "CORE-BASE.json")
+
+
 def cmd_next(key):
     path, text, head = plan(key)
     if text is None:
@@ -337,6 +357,7 @@ def cmd_next(key):
               " Запусти at_tools.py docs " + key)
         return 1
     g = todo[0]
+    core_base(key)
     tc = read(folder(key) / "TC.md")
     consts = [c for c in section_rows(text, "4. Константы") if c[0] != "-" and set(c[5].replace(" ", "").split(",")) & set(g[1].replace(" ", "").split(","))]
     variables = [v for v in section_rows(text, "5. Переменные") if v[0] != "-"]
@@ -376,6 +397,14 @@ def cmd_next(key):
         p.stem for p in sorted((folder(key) / "fragments").glob("G-*.md"))) or "нет"))
     lines.append("- Классы шагов проекта для этой технологии (переиспользуй, если подходят):")
     lines += ["  - " + c for c in classes] or ["  - нет"]
+    kind, package, sample = project_core()
+    if kind in ("проект", "библиотека"):
+        lines.append("- Готовое ядро (MR-57): " + kind + " " + package + " · образец " + sample + ". Готовые методы ядра вызывай;"
+                     " существующие строки ядра не меняй и не удаляй; нужного метода нет - " + (
+                         "новый метод в класс ядра той же технологии по образцу соседей" if kind == "проект" else
+                         "библиотеку не трогай, новый метод - в класс шагов проекта в стиле библиотеки")
+                     + ". Действие, для которого в ядре есть метод, - вызов этого метода, даже при inline; метода нет и логика inline -"
+                     " действие прямо в шаге, ядро не расширяй")
     lines.append("- Утилиты проекта (" + utils_package(head) + "; метод уже есть - вызывай его, свою копию не пиши - MR-55):")
     lines += ["  - " + u for u in project_utils(head)] or ["  - нет"]
     if (folder(key) / "OLD-CONNECTIONS.md").is_file():
@@ -1143,6 +1172,7 @@ def cmd_check(key, compile_on):
     touched = [str(target)] + [f for f in sorted(steps_files) if Path(f).is_file() and f.endswith(".java")]
     findings += duplicates(touched, project_java)
     findings += tech_settings_reads(touched, project_java)
+    findings += core_changes(key)
     body = read(target)
     cleaned = text.rfind(CLEANED) > text.rfind("assemble -> ")  # итог был, комментарии «// Шаг» убрал done
     for row in [] if cleaned else section_rows(text, "2. Шаги"):
@@ -1511,6 +1541,10 @@ def cmd_fix(key):
             except (ValueError, TypeError, IndexError):
                 g = ""
         (routed.setdefault(g, []) if g in ok else lost).append(item)
+    core_hit = [item for item in lost if item.startswith("MR-57 ")]
+    if core_hit and ok:  # изменённое ядро человеку не оставляется: вернуть строку должен последний генератор
+        routed.setdefault(sorted(ok)[-1], []).extend(core_hit)
+        lost = [item for item in lost if item not in core_hit]
     if lost:
         for item in lost:
             print("  - " + item)

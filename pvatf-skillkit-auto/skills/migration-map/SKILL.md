@@ -111,7 +111,7 @@ ls .gigacode/data/migration/
 
 - `MIGRATION-MAP.md` нет -> создай его СТРОГО по шаблону из `references/map-template.md`,
   `map_status: building`, `map_stage: 1`. Поле `scope`: просят перевести только ядро / не
-  трогать тесты -> `core`, иначе `full`. Дальше - `references/stage-1.md`.
+  трогать тесты -> `core`; ядро уже перевели, просят перевести только тесты -> `tests`; иначе `full`. Дальше - `references/stage-1.md`.
 - `MIGRATION-MAP.md` есть -> прочитай шапку и раздел 0. Открой файл этапа из `map_stage`.
   Сделанные этапы не переделывай.
 - Просят обновить карту (проект изменился, решения из раздела 6 меняют карту) -> `references/stage-6.md`, «Обновление карты».

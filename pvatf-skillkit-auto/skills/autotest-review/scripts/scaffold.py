@@ -972,7 +972,172 @@ def cmd_java(args=()):
     return say({"java_set": changed, "java_added": added}, 0)
 
 
+# ---------- готовое ядро на фрейме (MR-57) ----------
+# Ядро перевели люди - набор его не меняет. Решение «где ядро» принимает только core_decide, одно для всех скиллов.
+FRAME_CLASS = re.compile(r"RestService|WebSocketService|GrpcService|GraphQl|restClient\(|DatabaseService|OpenSearchService"
+                         r"|dataBaseClient\(|KafkaService|producerClient\(|consumerClient\(|@Page\b|PlaywrightPage|SelenidePage"
+                         r"|@PageElement|AndroidPage|IosPage|AuditFlow|JournalFlow|MetricsFlow|FixtureService|SberMockService"
+                         r"|TogglerService")
+CONFIG_CLASS = re.compile(r"(?:Configuration|Config|Settings|Properties)$")  # классы настройки фрейма - не ядро
+TEST_MARK = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
+PACKAGE_LINE = re.compile(r"(?m)^\s*package\s+([\w.]+)\s*;?")
+IMPORT_LINE = re.compile(r"(?m)^\s*import\s+(?:static\s+)?([a-z]\w*(?:\.[a-z]\w*)*)\.([A-Z]\w*)")
+CORE_CLASS_NAME = re.compile(r"(?:Steps|Step|Flow|Page|Client|Actions|Api)$")
+STANDARD_IMPORT = re.compile(r"^(?:java|javax|jakarta|kotlin|org\.junit|org\.assertj|org\.hamcrest|org\.slf4j|org\.apache|io\.qameta"
+                             r"|lombok|com\.fasterxml|org\.springframework|io\.restassured|org\.testng|org\.mockito"
+                             r"|ru\.sber\.qa|ru\.perfeccionista|ru\.sbt\.qa)\b")  # последние - пакеты фрейма: фрейм - не ядро
+FRAME_OWN = re.compile(r"^(?:AuditFlow|JournalFlow|MetricsFlow|FlowRunner)$")  # классы самого фрейма
+PROJECT_FILE = Path(".gigacode") / "data" / "PROJECT.md"
+
+
+def source_files():
+    for path in sorted(Path(".").rglob("*")):
+        if path.suffix in (".java", ".kt") and not any(part in SKIP for part in path.parts):
+            yield path
+
+
+def core_facts():
+    """Факты: классы проекта (не тесты, не настройки фрейма) с вызовами фрейма - пакет -> файлы; классы шагов из
+    внешних пакетов, которые импортируют тесты проекта (библиотека ядра) - пакет -> тест-классы."""
+    own, classes, tests = set(), {}, []
+    for path in source_files():
+        text = read(path)
+        pkg = PACKAGE_LINE.search(text)
+        pkg = pkg.group(1) if pkg else ""
+        own.add(pkg)
+        if TEST_MARK.search(text):
+            tests.append((path, text))
+        elif FRAME_CLASS.search(text) and not CONFIG_CLASS.search(path.stem) and not (pkg.endswith(".config") or ".config." in pkg):
+            classes.setdefault(pkg, []).append(path.as_posix())
+    external = {}
+    for path, text in tests:
+        for pkg, name in set(IMPORT_LINE.findall(text)):
+            if pkg in own or STANDARD_IMPORT.match(pkg) or FRAME_OWN.match(name) or not CORE_CLASS_NAME.search(name):
+                continue
+            external.setdefault(pkg, []).append(path.as_posix())
+    return classes, external
+
+
+def project_core():
+    """Решение из PROJECT.md: (вид, [пакеты], образец). Не принято - ("", [], "-")."""
+    text = read(PROJECT_FILE) if PROJECT_FILE.is_file() else ""
+    m = re.search(r"(?m)^- Ядро: (проект|библиотека|нет)\b([^(\n]*)", text)
+    sample = re.search(r"(?m)^- Образец ядра: (\S+)", text)
+    if not m:
+        return "", [], "-"
+    return m.group(1), [p for p in re.split(r"[,\s]+", m.group(2).strip()) if p], sample.group(1) if sample else "-"
+
+
+def core_decide(write=True):
+    """Где готовое ядро. Классы фрейма в проекте -> «проект <их пакеты>»; иначе классы шагов внешнего пакета в тестах ->
+    «библиотека <пакет>»; иначе «нет». Решение пишется в PROJECT.md один раз: потом меняется только «нет» ->
+    «библиотека» (тесты проекта начали импортировать библиотеку). Классы, которые набор создаст после «нет», ядром не
+    становятся. Возвращает (вид, [пакеты], образец)."""
+    kind, packages, sample = project_core()
+    if kind in ("проект", "библиотека"):
+        return kind, packages, sample
+    classes, external = core_facts()
+    if classes and not kind:
+        packages = sorted(classes)
+        biggest = max(packages, key=lambda p: len(classes[p]))
+        new = ("проект", packages, classes[biggest][0])
+    elif external:
+        best = max(sorted(external), key=lambda p: len(external[p]))
+        new = ("библиотека", [best], external[best][0])
+    else:
+        new = ("нет", [], "-")
+    if write and new[0] != kind:
+        text = read(PROJECT_FILE) if PROJECT_FILE.is_file() else "# Проект автотестов\n"
+        for name, value in (("Ядро", new[0] + (" " + ", ".join(new[1]) if new[1] else "") + " (определил scaffold.py core)"),
+                            ("Образец ядра", new[2])):
+            line = "- " + name + ": " + value
+            text = re.sub(r"(?m)^- " + name + r":.*$", lambda m: line, text) if re.search(r"(?m)^- " + name + r":", text) \
+                else text.rstrip("\n") + "\n" + line + "\n"
+        PROJECT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PROJECT_FILE.write_text(text, encoding="utf-8")
+    return new
+
+
+def core_files(packages):
+    """Файлы ядра в проекте: исходники (не тесты) в пакетах packages и их подпакетах."""
+    found = []
+    for path in source_files():
+        text = read(path)
+        pkg = PACKAGE_LINE.search(text)
+        if pkg and any(pkg.group(1) == p or pkg.group(1).startswith(p + ".") for p in packages) and not TEST_MARK.search(text):
+            found.append(path.as_posix())
+    return found
+
+
+def core_snapshot(base):
+    """Снимок файлов ядра проекта (ядро «проект») в base; есть снимок - ничего не делает."""
+    kind, packages, _ = project_core()
+    if kind != "проект" or Path(base).is_file():
+        return
+    Path(base).parent.mkdir(parents=True, exist_ok=True)
+    Path(base).write_text(json.dumps({f: read(f).split("\n") for f in core_files(packages)}, ensure_ascii=False), encoding="utf-8")
+
+
+def core_changes(base):
+    """Находки MR-57 по снимку base: строки ядра, которых больше нет на своём месте (изменены или удалены).
+    Добавленные строки и новые файлы - не находка: старые строки должны идти в файле в прежнем порядке."""
+    if project_core()[0] != "проект" or not Path(base).is_file():
+        return []
+    found = []
+    for file, old in sorted(json.loads(read(base) or "{}").items()):
+        if not Path(file).is_file():
+            found.append("MR-57 %s:1 - файл готового ядра удалён. Нужно: верни файл, ядро не меняется" % file)
+            continue
+        new, at = read(file).split("\n"), 0
+        for number, line in enumerate(old, 1):
+            hit = next((i for i in range(at, len(new)) if new[i] == line), None)
+            if hit is None:
+                found.append("MR-57 %s:%d - строка готового ядра изменена или удалена: «%s». Нужно: верни строку как была;"
+                             " новое - отдельным методом рядом по образцу" % (file, number, line.strip()[:80]))
+                break  # одна находка на файл: после возврата строки check покажет следующую
+            at = hit + 1
+    return found
+
+
+def core_set(kind, packages):
+    """Ответ человека «где готовое ядро» -> PROJECT.md. Пакет проекта проверяется по исходникам. Ошибка - текст, иначе ""."""
+    if kind not in ("проект", "библиотека", "нет") or (kind != "нет" and not packages):
+        return "нужно: core --set проект|библиотека <пакет>[,<пакет>] или core --set нет"
+    if kind == "проект" and not core_files(packages):
+        return "в проекте нет исходников в пакете " + ", ".join(packages) + " - проверь имя пакета"
+    sample = core_files(packages)[0] if kind == "проект" else "-"
+    text = read(PROJECT_FILE) if PROJECT_FILE.is_file() else "# Проект автотестов\n"
+    for name, value in (("Ядро", kind + (" " + ", ".join(packages) if packages else "") + " (сказал человек)"), ("Образец ядра", sample)):
+        line = "- " + name + ": " + value
+        text = re.sub(r"(?m)^- " + name + r":.*$", lambda m: line, text) if re.search(r"(?m)^- " + name + r":", text) \
+            else text.rstrip("\n") + "\n" + line + "\n"
+    PROJECT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PROJECT_FILE.write_text(text, encoding="utf-8")
+    return ""
+
+
+def cmd_core(args=()):
+    if "--set" in args:
+        rest = list(args[args.index("--set") + 1:])
+        error = core_set(rest[0] if rest else "", [p for p in ",".join(rest[1:]).split(",") if p.strip()])
+        if error:
+            print("ОШИБКА: " + error)
+            return say({"core": "-"}, 1)
+        args = [a for a in args if a != "--write"]
+    classes, external = core_facts()
+    for pkg in sorted(classes):
+        print("КЛАССЫ ФРЕЙМА: " + pkg + " · " + str(len(classes[pkg])) + " · " + ", ".join(classes[pkg][:5]))
+    for pkg in sorted(external, key=lambda p: -len(external[p]))[:15]:
+        print("БИБЛИОТЕКА: " + pkg + " · тестов " + str(len(external[pkg])) + " · например " + external[pkg][0])
+    kind, packages, sample = core_decide(write="--write" in args)
+    print("ЯДРО: " + kind + (" " + ", ".join(packages) if packages else "") + " · образец " + sample)
+    print("ЗАПИСАНО: " + (PROJECT_FILE.as_posix() if "--write" in args or "--set" in args else "нет (--write - записать в PROJECT.md)"))
+    return say({"core": kind, "packages": packages, "sample": sample}, 0)
+
+
 def main(args):
+    if args and args[0] == "core":
+        return cmd_core(args[1:])
     if len(args) >= 2 and args[0] == "test":
         return cmd_test(args[1], args[2:])
     if len(args) >= 2 and args[0] == "flow":
@@ -995,7 +1160,7 @@ def main(args):
         return say({"rest_config": name}, 0)
     print("Использование: scaffold.py test <путь .java> [--flow X] [--method m] [--env E] [--steps ... | --plan <ключ>]"
           " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>"
-          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | java [--dry-run] | rest-config")
+          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | java [--dry-run] | rest-config | core [--write | --set проект|библиотека <пакет> | --set нет]")
     return 2
 
 

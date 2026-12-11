@@ -134,6 +134,9 @@ def check_tech(text, map_text):
             continue
         bodies[sid] = body
         files[sid] = file_table(body)
+        if kind == "core" and re.search(r"(?m)^scope: tests\b", read(MIGRATION / "MIGRATION-MAP.md")):
+            problems.append(sid + ": подшаг core при scope: tests - ядро уже перевели люди, его не меняем (MR-57):"
+                            " убери подшаг, тесты переводит usage на готовое ядро")
         check_title(sid, step[2])
         if kind not in ("разбор", "review"):
             check_step(sid, kind, core_mode, body, files[sid])
@@ -254,7 +257,7 @@ def check_rules(sid, kind, core_mode, text):
                         + " (references/substep-rules.md)")
     if kind == "fix":
         return
-    extra = [n for n in present if n not in required and n != "MR-46" and not n.startswith("MR-H")]
+    extra = [n for n in present if n not in required and n not in ("MR-46", "MR-57") and not n.startswith("MR-H")]
     if extra:
         problems.append(sid + ": лишние номера в «Правила подшага»: " + ", ".join(extra)
                         + " - для " + key + " их нет в references/substep-rules.md")

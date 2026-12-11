@@ -49,9 +49,9 @@ MAX_ROUNDS = 3           # кругов check -> исправление; пос�
 # правила кода для агента при правках (выписывает start в rules-now.md)
 REVIEW_RULES = ["MR-1", "MR-2", "MR-4", "MR-5", "MR-7", "MR-9", "MR-10", "MR-11", "MR-12", "MR-13", "MR-14", "MR-15",
                 "MR-18", "MR-19", "MR-21", "MR-22", "MR-29", "MR-33", "MR-39", "MR-40", "MR-41", "MR-42", "MR-43",
-                "MR-45", "MR-47", "MR-48"]
+                "MR-45", "MR-47", "MR-48", "MR-57"]
 # находки правил, которые правит агент; остальные - только в отчёт человеку
-AGENT_RULES = {"MR-4", "MR-14", "MR-15", "MR-29", "MR-33", "MR-41", "MR-42", "MR-43", "MR-45", "MR-47", "MR-48"}
+AGENT_RULES = {"MR-4", "MR-14", "MR-15", "MR-29", "MR-33", "MR-41", "MR-42", "MR-43", "MR-45", "MR-47", "MR-48", "MR-57"}
 EXTRA = [
     ("SQL", r"\"[^\"]*\b(SELECT|INSERT|UPDATE|DELETE|WHERE)\b[^\"]*\"\s*\+|\+\s*\"[^\"]*\b(WHERE|AND|OR|VALUES|SET)\b", "SQL собирается склейкой строк - параметры запроса"),
     ("MR-22", r"catch\s*\([^)]*\)\s*\{\s*\}", "пустой catch глушит ошибку"),
@@ -487,6 +487,9 @@ def cmd_start(target, compile_on):
         return 0
     if status != "approved":
         return fail("review_status " + str(status) + " - сначала approve", 1)
+    import scaffold
+    scaffold.core_decide()
+    scaffold.core_snapshot(folder(target) / "CORE-BASE.json")  # MR-57: check сравнит готовое ядро с этим снимком
     items = rows_of(text, "Правки")
     if not [i for i in items if i[-1] == "approved"]:
         return fail("НЕЧЕГО ДЕЛАТЬ: ни одна правка не одобрена - сразу check не нужен, итог по плану", 1)
@@ -616,6 +619,8 @@ def cmd_check(target, compile_on):
             was = {(r, c) for r, _, _, c in scan_items(read(backup / f).splitlines(), checks)}
             findings += ["%s %s:%d - %s: %s" % (r, f, n, m, c) for r, n, m, c in scan_items(body.splitlines(), checks)
                          if (r, c) not in was and r != "STUB"]
+    import scaffold
+    findings += scaffold.core_changes(folder(target) / "CORE-BASE.json")
     status, details = ("skipped", ["--no-compile"]) if not compile_on else compile_project(COMPILE_TIMEOUT)
     for f in findings:
         print(f)
