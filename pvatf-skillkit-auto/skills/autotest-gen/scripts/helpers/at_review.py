@@ -82,8 +82,11 @@ MARK_LINE = re.compile(r"(?m)^[ \t]*//[ \t]*(?:Сгенерировано autote
 
 
 def stamp(key, text, head):
-    """Отпечаток кода теста. Строки «// Шаг <n>:» и метки autotest-gen не входят: их убирает done, код от этого не меняется."""
-    return sha("\n".join(p + "\n" + MARK_LINE.sub("", STEP_LINE.sub("", at.read(p))) for p in code(key, text, head)))
+    """Отпечаток кода теста. Строки «// Шаг <n>:» и метки autotest-gen не входят: их убирает done, код от этого не меняется.
+    В общем классе - только код своего теста (at_tools.own_code): тест, дописанный соседом, отпечаток не меняет."""
+    target = head.get("test_file", "-")
+    return sha("\n".join(p + "\n" + MARK_LINE.sub("", STEP_LINE.sub("", at.own_code(key, text, head) if p == target else at.read(p)))
+                         for p in code(key, text, head)))
 
 
 # ---------- состояние ----------

@@ -104,3 +104,25 @@ def actions_in(text):
             if re.search(r"(^|[\s,;(])" + re.escape(verb), low):
                 verbs.add(kind + ":" + verb)
     return verbs
+
+
+SEGMENT_TRANSLIT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+                            ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t",
+                             "u", "f", "h", "ts", "ch", "sh", "sch", "", "y", "", "e", "yu", "ya"]))
+JAVA_KEYWORDS = set("abstract assert boolean break byte case catch char class const continue default do double else enum"
+                    " extends final finally float for goto if implements import instanceof int interface long native new"
+                    " package private protected public return short static strictfp super switch synchronized this throw"
+                    " throws transient try void volatile while true false null var record yield sealed permits".split())
+
+
+def package_segment(name):
+    """Имя каталога -> сегмент пакета Java (перенос пакетом, правило 13): строчные латинские буквы, цифры, _;
+    кириллица - транслитом; начинается с буквы (2024_regress -> p2024_regress); ключевое слово Java - с _ в конце
+    (new -> new_); пусто - pkg."""
+    low = "".join(SEGMENT_TRANSLIT.get(c, c) for c in name.lower())
+    seg = re.sub(r"_+", "_", re.sub(r"[^a-z0-9_]", "_", low)).strip("_")
+    if not seg:
+        return "pkg"
+    if not seg[0].isalpha():
+        seg = "p" + seg
+    return seg + "_" if seg in JAVA_KEYWORDS else seg

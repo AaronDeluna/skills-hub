@@ -388,13 +388,32 @@ def tests_package(project):
     return scaffold.project_root()[0] + ".tests"
 
 
+def transfer_package(origin, base=""):
+    """Старый тест из каталога, переданного пакетом (PACKAGES.md пишет autotest_queue.py add) ->
+    <пакет тестов проекта>.<пакет>[.<подкаталог>]; не из такого каталога - "". Имя и вложенность пакета сохраняются.
+    base - пакет тестов проекта (tests_package); пусто - <корень>.tests. Пакет «-» (передан корень исходников) -
+    без своего сегмента."""
+    path = Path(origin.split("#", 1)[0]).resolve()
+    text = (Path(".gigacode") / "data" / "autotest" / "PACKAGES.md")
+    rows = re.findall(r"(?m)^\| (/[^|]+?|[A-Za-z]:/[^|]+?) \| ([a-z][a-z0-9_]*|-) \|$", text.read_text(encoding="utf-8")) if text.is_file() else []
+    best = max(((Path(d), p) for d, p in rows if Path(d) in path.parents), key=lambda r: len(r[0].parts), default=None)
+    if not best:
+        return ""
+    subs = [tcc.package_segment(s) for s in path.parent.relative_to(best[0]).parts]
+    base = base or scaffold.project_root()[0] + ".tests"
+    own = best[1] not in ("-", base.split(".")[-1])  # каталог «tests» при пакете «...tests» - без повтора: не tests.tests
+    return ".".join([base] + ([best[1]] if own else []) + subs)
+
+
 def render(tc, check, env, rows, groups, consts, vars_, index, needs):
     project = env.get("project", {})
-    package = tests_package(project)
+    moved = transfer_package(tc["fields"].get("Файл источника", "-"), tests_package(project))
+    package = moved or tests_package(project)
     roots = project.get("test_roots") or ["src/test/java"]
     name = class_name(tc)
     test_file = roots[0].rstrip("/") + "/" + (package.replace(".", "/") + "/" if package != "-" else "") + name + ".java"
-    found = existing_class(roots, name)
+    # перенос пакетом: класс ищется только по своему пути - одноимённые классы других каталогов не сливаются
+    found = ((test_file, package) if Path(test_file).is_file() else None) if moved else existing_class(roots, name)
     if found:  # класс с этим именем уже есть (перенос второго теста того же класса) - дописываем в него, второй класс не создаём
         test_file, package = found
     bases = project.get("base_test_classes") or []

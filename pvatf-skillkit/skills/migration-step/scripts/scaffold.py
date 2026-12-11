@@ -38,10 +38,16 @@
         по шаблону datasource-config (Stash со StashWithAllure, JsonTemplates, XmlTemplates).
         Класс есть - дописывает в getServiceConfigurations() только недостающие строки, остальное не трогает.
   scaffold.py java
-      - версия Java в сборке: фрейм требует 17 или выше. Значение ниже 17 (1.8, 8, 11) скрипт сам меняет на 17
+      - версия Java в сборке: в проекте должна стоять ровно 17. Любое другое значение (1.8, 11, 21) скрипт сам меняет на 17
         во всех pom.xml, build.gradle и build.gradle.kts проекта: java.version, maven.compiler.source/target/release,
         <source>/<target>/<release> плагина компилятора, sourceCompatibility/targetCompatibility, JavaLanguageVersion.of,
-        jvmTarget. 17 и выше (21) не трогает. Человека не спрашивает. Печатает ПОДНЯТА или JAVA OK, код 0.
+        jvmTarget, jvmToolchain, options.release, <jdk><version> в toolchains. Значение 17 не трогает. Версии нет нигде -
+        дописывает 17 в корневой файл сборки (pom.xml - maven.compiler.source/target, Gradle - блок java {}).
+        Плагин java ищется только на верхнем уровне файла (не в subprojects / allprojects).
+        Человека не спрашивает. Печатает ПОСТАВЛЕНА / ДОБАВЛЕНА / JAVA OK, код 0; дописать нельзя - JAVA НЕ ЗАДАНА, код 1.
+        --dry-run - ничего не меняет: строка ВЕРСИЯ на каждую запись версии, НУЖНО 17 на каждый файл не с 17 и одна
+        строка ИТОГ: «все записи версии Java - 17» / «версия Java не 17 в файлах: <n> -> нужно 17» / «версия Java в сборке
+        не задана -> нужно 17».
   scaffold.py rest-config
       - класс настройки REST с Allure (REST_ALLURE_MISSING, НУЖНО allure-rest): нет класса extends
         DefaultRestServiceConfiguration - создаёт <пакет класса конфигурации окружения>.services (нет класса -
@@ -833,24 +839,73 @@ def cmd_check(paths):
     return say({"left": len(left)}, 1 if left else 0)
 
 
-JAVA_MIN = 17
+JAVA_LEVEL_NEED = 17
 JAVA_FILES = {"pom.xml", "build.gradle", "build.gradle.kts"}
 # pre - текст до версии; one - старая запись «1.» или «1_» (1.8, VERSION_1_8); v - номер версии
 JAVA_LEVEL = [
+    # Maven: свойства, теги плагина компилятора, toolchains (<jdk><version>11</version>)
     re.compile(r"(?P<pre><(?P<tag>java\.version|maven\.compiler\.(?:source|target|release)|source|target|release)>\s*)"
                r"(?P<one>1\.)?(?P<v>\d+)(?=\s*</(?P=tag)>)"),
+    re.compile(r"(?P<pre><jdk>\s*<version>\s*)(?P<one>1\.)?(?P<v>\d+)(?=\s*</version>)"),
+    # Gradle: sourceCompatibility/targetCompatibility во всех записях
     re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*JavaVersion\.VERSION_)(?P<one>1_)?(?P<v>\d+)(?!\d)"),
+    re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*JavaVersion\.toVersion\(\s*['\"]?)(?P<one>1\.)?(?P<v>\d+)(?![\d.])"),
     re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*['\"])(?P<one>1\.)?(?P<v>\d+)(?=['\"])"),
-    re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*)(?P<one>)(?P<v>\d+)(?![\d.])"),
+    re.compile(r"(?P<pre>\b(?:source|target)Compatibility\s*=\s*)(?P<one>1\.)?(?P<v>\d+)(?![\d.])"),
+    # Gradle: toolchain, release компилятора, Kotlin
     re.compile(r"(?P<pre>JavaLanguageVersion\.of\(\s*)(?P<one>)(?P<v>\d+)(?=\s*\))"),
+    re.compile(r"(?P<pre>\bjvmToolchain\(\s*)(?P<one>)(?P<v>\d+)(?=\s*\))"),
+    re.compile(r"(?P<pre>\boptions\.release(?:\.set\(\s*|\s*=\s*))(?P<one>)(?P<v>\d+)(?!\d)"),
     re.compile(r"(?P<pre>\bjvmTarget\s*=\s*['\"])(?P<one>1\.)?(?P<v>\d+)(?=['\"])"),
     re.compile(r"(?P<pre>JvmTarget\.JVM_)(?P<one>1_)?(?P<v>\d+)(?!\d)"),
 ]
+JAVA_PLUGIN = re.compile(r"""id\s*\(?\s*['"](?:java|java-library|application|org\.jetbrains\.kotlin\.jvm)['"]|apply\s+plugin:\s*['"]java|\bkotlin\(\s*["']jvm["']\s*\)|^\s*(?:java|`java-library`|application)\s*$""", re.M)
 
 
-def java_level():
-    """Версия Java ниже 17 в файлах сборки -> 17 (фрейм требует 17+). Список строк «<файл>: <было> -> 17»."""
-    changed = []
+def top_level(text):
+    """Текст Gradle без блоков subprojects { }, allprojects { }, configure(...) { }: плагин внутри них
+    подключён модулям, а не корневому проекту - блок java { } в корне Gradle не примет."""
+    out, i = [], 0
+    for m in re.finditer(r"\b(?:subprojects|allprojects|configure\s*\([^)]*\))\s*\{", text):
+        if m.start() < i:
+            continue
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        out.append(text[i:m.start()])
+        i = j + 1
+    out.append(text[i:])
+    return "".join(out)
+
+
+def java_add(path):
+    """Версии Java в сборке нет нигде -> 17 в корневой файл сборки. Строка итога или "" (дописать нельзя)."""
+    text = read(path)
+    if path.name == "pom.xml":
+        props = "<maven.compiler.source>17</maven.compiler.source>\n        <maven.compiler.target>17</maven.compiler.target>"
+        if "</properties>" in text:  # в конец блока: строки свойств выше не сдвигаются
+            text = text.replace("</properties>", "    " + props + "\n    </properties>", 1)
+        elif "</project>" in text:
+            text = text.replace("</project>", "    <properties>\n        " + props + "\n    </properties>\n</project>", 1)
+        else:
+            return ""
+    else:
+        if not JAVA_PLUGIN.search(top_level(text)):
+            return ""
+        text = text.rstrip("\n") + ("\n\njava {\n    sourceCompatibility = JavaVersion.VERSION_17\n"
+                                    "    targetCompatibility = JavaVersion.VERSION_17\n}\n")
+    path.write_text(text, encoding="utf-8")
+    return path.as_posix()
+
+
+def java_level(dry=False):
+    """В проекте ровно Java 17. Версия в файлах сборки не 17 -> 17; версии нет нигде -> 17 в корневой файл сборки.
+    -> (строки «<файл>: <было> -> 17», добавлено в <файл> или "", ошибка или "").
+    dry - файлы не меняются: печатает каждую запись версии строкой «ВЕРСИЯ: <файл>:<строка> · <значение>»."""
+    changed, seen = [], [0]
     for path in sorted(Path(".").rglob("*")):
         if path.name not in JAVA_FILES or any(part in SKIP for part in path.parts) or not path.is_file():
             continue
@@ -858,27 +913,63 @@ def java_level():
         found = []
 
         def up(m):
-            if int(m.group("v")) >= JAVA_MIN or (m.group("one") and m.group("v") not in ("5", "6", "7", "8")):
+            v = int(m.group("v"))
+            if v < 5 or (m.group("one") and m.group("v") not in ("5", "6", "7", "8")):
+                return m.group(0)
+            seen[0] += 1
+            if dry:
+                line = text.count("\n", 0, m.start()) + 1
+                print("ВЕРСИЯ: %s:%d · %s%s" % (path.as_posix(), line, m.group("one") or "", m.group("v")))
+            if v == JAVA_LEVEL_NEED and not m.group("one"):
                 return m.group(0)
             found.append((m.group("one") or "").replace("_", ".") + m.group("v"))
-            return m.group("pre") + str(JAVA_MIN)
+            return m.group("pre") + str(JAVA_LEVEL_NEED)
         new = text
         for pattern in JAVA_LEVEL:
             new = pattern.sub(up, new)
         if new != text:
-            path.write_text(new, encoding="utf-8")
-            changed.append(path.as_posix() + ": " + ", ".join(sorted(set(found))) + " -> " + str(JAVA_MIN)
+            if not dry:
+                path.write_text(new, encoding="utf-8")
+            changed.append(path.as_posix() + ": " + ", ".join(sorted(set(found))) + " -> " + str(JAVA_LEVEL_NEED)
                            + " (мест " + str(len(found)) + ")")
-    return changed
+    if dry:
+        return changed, "есть" if seen[0] else "", ""  # dry: второе значение - найдена ли хоть одна запись версии
+    if seen[0]:
+        return changed, "", ""
+    root = next((Path(n) for n in ("pom.xml", "build.gradle.kts", "build.gradle") if Path(n).is_file()), None)
+    if root is None:
+        return changed, "", "НЕТ ФАЙЛА СБОРКИ: в корне нет pom.xml, build.gradle или build.gradle.kts - запусти из корня проекта"
+    added = java_add(root)
+    if not added:
+        return changed, "", ("JAVA НЕ ЗАДАНА: в " + root.as_posix() + " нет версии Java и нет плагина java на верхнем уровне файла"
+                             " (в subprojects / allprojects не считается) - блок java { sourceCompatibility ="
+                             " JavaVersion.VERSION_17 } не дописан. Версию 17 в сборку дописывает человек")
+    return changed, added, ""
 
 
-def cmd_java():
-    changed = java_level()
+def cmd_java(args=()):
+    if "--dry-run" in args:  # проверка без правки: паспорт карты и ревью P7
+        changed, found, _ = java_level(dry=True)
+        for line in changed:
+            print("НУЖНО 17: " + line)
+        if not found:
+            print("ИТОГ: версия Java в сборке не задана -> нужно 17")
+        elif changed:
+            print("ИТОГ: версия Java не 17 в файлах: " + str(len(changed)) + " -> нужно 17")
+        else:
+            print("ИТОГ: все записи версии Java - 17")
+        return say({"java_not_17": changed, "java_found": bool(found)}, 0)
+    changed, added, error = java_level()
     for line in changed:
-        print("ПОДНЯТА: Java " + line)
-    if not changed:
-        print("JAVA OK: в файлах сборки нет версии ниже " + str(JAVA_MIN))
-    return say({"java_raised": changed}, 0)
+        print("ПОСТАВЛЕНА: Java " + line)
+    if added:
+        print("ДОБАВЛЕНА: Java 17 в " + added + " - версии Java в сборке не было")
+    if error:
+        print(error)
+        return say({"java_set": changed, "java_added": added, "error": error}, 1)
+    if not changed and not added:
+        print("JAVA OK: все записи версии Java в сборке - 17")
+    return say({"java_set": changed, "java_added": added}, 0)
 
 
 def main(args):
@@ -897,14 +988,14 @@ def main(args):
     if args and args[0] == "env-config":
         return cmd_env_config(args[1:])
     if args and args[0] == "java":
-        return cmd_java()
+        return cmd_java(args[1:])
     if args and args[0] == "rest-config":
         name, line = rest_config()
         print(line)
         return say({"rest_config": name}, 0)
     print("Использование: scaffold.py test <путь .java> [--flow X] [--method m] [--env E] [--steps ... | --plan <ключ>]"
           " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>"
-          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | java | rest-config")
+          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | java [--dry-run] | rest-config")
     return 2
 
 

@@ -55,6 +55,7 @@ def template_text(name):
 DATA = Path(".gigacode") / "data" / "autotest"
 SKILL = Path(__file__).resolve().parent.parent
 NOTE_DIRS = [Path(".gigacode") / "data" / "doc-notes", Path(".gigacode") / "data" / "migration" / "doc-notes"]
+# метки прошлых версий: в код больше не пишутся, done убирает их из старых классов
 MARK = "// Сгенерировано autotest-gen по тест-кейсу "
 GEN_RULES = ["MR-1", "MR-2", "MR-3", "MR-4", "MR-5", "MR-8", "MR-12", "MR-13", "MR-14", "MR-15", "MR-15а", "MR-19", "MR-20",
              "MR-21", "MR-22", "MR-29", "MR-48", "MR-41", "MR-43", "MR-42", "MR-30", "MR-49", "MR-50", "MR-33", "MR-34",
@@ -772,7 +773,8 @@ def cmd_assemble(key):
             fields.append(line)
     target = Path(head["test_file"])
     ours = target.is_file() and (MARK + key in [line.strip() for line in read(target).splitlines()] or written_by(text, target))
-    appending = target.is_file() and head.get("method", "-") != "-" and (written_by(text, target) == "append" or not ours)
+    appending = (head.get("method", "-") != "-" and target.is_file() and (written_by(text, target) == "append" or not ours)) \
+        or shared_class(key, target, method_of(head))  # в классе тесты других ключей - заменяется только свой блок
     if head.get("step_style") == "flow":
         # MR-44: одна цепочка FlowRunner на метод - один экземпляр флоу, его поля доступны всем шагам
         # подготовка и очистка - звенья той же цепочки в порядке ТК: отдельная цепочка в @BeforeEach или @AfterEach
@@ -797,7 +799,7 @@ def cmd_assemble(key):
         if extra not in imports:
             imports.append(extra)
     base_fqn = head.get("base_fqn", "-")
-    if head.get("base_class", "-") in ("", "-") and not appending:
+    if head.get("base_class", "-") in ("", "-") and not (appending and target.is_file()):
         # MR-46: аннотации фрейма - на базовом тест-классе; нет его - скрипт создаёт <корень>.BaseTest, вопроса нет
         import scaffold
         full, created, error = scaffold.base_class()
@@ -809,15 +811,19 @@ def cmd_assemble(key):
     if "." in base_fqn and base_fqn.rsplit(".", 1)[0] != head["package"] and ("import " + base_fqn + ";") not in imports:
         imports.append("import " + base_fqn + ";")  # BaseTest в <корень>, тест - в <корень>.tests
     name = head["class"]
-    method = name[0].lower() + name[1:-4] if name.endswith("Test") and len(name) > 4 else "scenario"
-    if re.fullmatch(r"[a-z][A-Za-z0-9_]*", head.get("method", "-")):
-        method = head["method"]  # имя метода старого теста - один в один
+    method = method_of(head)
     tms = [] if key.startswith("NOTC-") else ["    @TmsLink(\"" + key + "\")"]  # ТК нет: служебный ключ в тест не ставится
     shown = (title if key.startswith("NOTC-") else "[" + key + "] " + title).replace("\\", "\\\\").replace("\"", "\\\"")
     if appending:
+        if not target.is_file():  # первый тест общего класса: пустой класс, дальше тест дописывается в него блоком
+            base = head.get("base_class", "-")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("\n".join(["package " + head["package"] + ";", ""] + sorted(set(imports) - {
+                "import org.junit.jupiter.api.BeforeEach;", "import org.junit.jupiter.api.AfterEach;"}) + [
+                "", "public class " + name + (" extends " + base if base not in ("", "-") else "") + " {", "}", ""]), encoding="utf-8")
         return append_test(path, text, key, target, imports, fields, phases, method, tms, shown, gens, parts)
     base = head.get("base_class", "-")
-    out = ["package " + head["package"] + ";", ""] + sorted(imports) + ["", MARK + key,
+    out = ["package " + head["package"] + ";", ""] + sorted(imports) + ["",
            "public class " + name + (" extends " + base if base not in ("", "-") else "") + " {", ""]
     out += ["    " + f for f in fields] + ([""] if fields else [])
     suffix = method[0].upper() + method[1:]
@@ -862,9 +868,38 @@ def drop_unused_imports(lines):
 APPEND_END = "// Конец теста autotest-gen "
 
 
+TEST_METHOD = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory)\b"
+                         r"(?:\s*@\w+(?:\.\w+)*(?:\((?:[^()\"]|\"(?:[^\"\\\\]|\\\\.)*\"|\([^()]*\))*\))?)*"
+                         r"\s*(?:(?:public|protected|private|static|final)\s+)*\w[\w<>\[\], ]*?\s+(\w+)\s*\(")
+
+
+def test_names(source):
+    """Имена тест-методов класса по порядку в файле."""
+    return TEST_METHOD.findall(source)
+
+
+def shared_class(key, target, method):
+    """В классе будет больше одного теста: в старом классе (Файл источника TC.md) тестов больше одного или
+    в новом классе уже есть тест другого ключа. Тогда тест - один метод, подготовка и очистка - в нём
+    (try / finally): @BeforeEach класса выполнялся бы для всех его тестов."""
+    origin = re.search(r"(?m)^- Файл источника:\s*(.+?)\s*$", read(folder(key) / "TC.md"))
+    old = Path(origin.group(1).split("#", 1)[0]) if origin else None
+    if old and old.suffix in (".java", ".kt") and old.is_file() and len(test_names(read(old))) > 1:
+        return True
+    return target.is_file() and any(m != method for m in test_names(read(target)))
+
+
+def method_of(head):
+    """Имя тест-метода: имя метода старого теста один в один; иначе из имени класса (Bnk101Test -> bnk101)."""
+    if re.fullmatch(r"[a-z][A-Za-z0-9_]*", head.get("method", "-")):
+        return head["method"]
+    name = head.get("class", "")
+    return name[0].lower() + name[1:-4] if name.endswith("Test") and len(name) > 4 else "scenario"
+
+
 def written_by(text, target):
     """Кто писал класс по журналу плана: new - класс создал assemble, append - тест дописан в класс проекта, "" - не мы.
-    Метки в классе есть только до done: done их убирает, после него признак - журнал."""
+    Меток в коде нет: признак - только журнал."""
     rows = re.findall(r"(?m)^\| at_tools \| assemble -> (.*) \|$", text or "")
     if "дописан в " + str(target) in rows:
         return "append"
@@ -889,19 +924,35 @@ def method_block(lines, method):
     return start, len(lines) - 1
 
 
+def own_code(key, text, head):
+    """Код теста этого ключа в тест-классе: весь файл; в общем классе или классе человека - только свой метод
+    и свои поля (OWN-FIELDS.txt). По нему считают отпечаток кода и проверку: тесты соседей их не меняют."""
+    target = Path(head.get("test_file", "-"))
+    source = read(target)
+    lines = source.split("\n")
+    span = test_range(lines, key, text, target, method_of(head))
+    if not span:
+        return source
+    own = [l for l in read(folder(key) / "OWN-FIELDS.txt").split("\n") if l.strip()]
+    return "\n".join(own + lines[span[0]:span[1] + 1])
+
+
 def test_range(lines, key, text, target, method):
     """Строки теста этого ключа: между метками, а без меток - метод теста; None - класс целиком наш или блока нет."""
     start = next((i for i, l in enumerate(lines) if l.strip() == MARK + key), None)
     if start is not None:
         end = next((i for i in range(start, len(lines)) if lines[i].strip() == APPEND_END + key), None)
         return (start, end) if end is not None else None
-    if written_by(text, target) == "append" and re.fullmatch(r"[a-z][A-Za-z0-9_]*", method or ""):
-        return method_block(lines, method)
+    by = written_by(text, target)
+    others = any(m != method for m in test_names("\n".join(lines)))
+    if (by == "append" or (by == "new" and others)) and re.fullmatch(r"[a-z][A-Za-z0-9_]*", method or ""):
+        return method_block(lines, method)  # в классе есть чужой код или тесты других ключей - только свой метод
     return None
 
 
 def append_test(path, text, key, target, imports, fields, phases, method, tms, shown, gens, parts):
-    """Класс старого теста уже есть в проекте: тест дописывается в него между метками, остальной код класса не меняется.
+    """Класс уже есть (класс человека или общий класс нескольких тестов): тест дописывается в него своим методом,
+    остальной код класса не меняется.
     Подготовка и очистка теста - в его методе (try / finally): @BeforeEach класса выполнялся бы для всех его тестов."""
     source = read(target)
     lines = source.split("\n")
@@ -909,6 +960,12 @@ def append_test(path, text, key, target, imports, fields, phases, method, tms, s
     if old:  # повторная сборка: старый блок этого теста убирается (поля прошлой сборки остаются - имена не повторяются)
         first = old[0] - 1 if old[0] > 0 and not lines[old[0] - 1].strip() else old[0]
         del lines[first:old[1] + 1]
+        suffix = method[0].upper() + method[1:]
+        for extra in ("before" + suffix, "after" + suffix):  # @BeforeEach / @AfterEach прошлой сборки этого теста
+            span = method_block(lines, extra) if written_by(text, target) else None
+            if span:
+                first = span[0] - 1 if span[0] > 0 and not lines[span[0] - 1].strip() else span[0]
+                del lines[first:span[1] + 1]
     if re.search(r"\bvoid\s+" + re.escape(method) + r"\s*\(", "\n".join(lines)):
         return fail("МЕТОД ЕСТЬ: в " + str(target) + " уже есть метод " + method + " - тест не дописан."
                     " Человека не спрашивай: итог, в «Осталось человеку» - эта строка дословно (старый метод удаляет человек,"
@@ -919,17 +976,47 @@ def append_test(path, text, key, target, imports, fields, phases, method, tms, s
     new_imports = [i for i in sorted(imports) if i not in have and i not in ("import org.junit.jupiter.api.BeforeEach;",
                                                                               "import org.junit.jupiter.api.AfterEach;")]
     lines[last_import + 1:last_import + 1] = new_imports
-    names = set(re.findall(r"\b([A-Za-z_]\w*)\s*[=;]", "\n".join(lines)))
-    block = ["    " + MARK + key]
-    block += ["    " + f for f in fields if not (re.search(r"\b([A-Za-z_]\w*)\s*[=;]", f) and re.search(r"\b([A-Za-z_]\w*)\s*[=;]", f).group(1) in names)]
-    block += ["", "    @Test"] + tms + ["    @DisplayName(\"" + shown + "\")", "    void " + method + "() {"]
+    # поля прошлой сборки этого теста (OWN-FIELDS.txt) убираются: исправленное значение попадает в код
+    own_file = folder(key) / "OWN-FIELDS.txt"
+    for old_field in [l for l in read(own_file).split("\n") if l.strip()]:
+        hit = next((i for i, l in enumerate(lines) if l.strip() == old_field.strip()), None)
+        if hit is not None:
+            del lines[hit]
+    taken = {}
+    for l in lines:
+        m = FIELD_NAME.match(l.strip())
+        if m and l.startswith("    ") and not l.startswith("        "):
+            taken[m.group(1)] = l.strip()
+    clashes, block = {}, []
+    for f in fields:
+        m = FIELD_NAME.match(f.strip())
+        if m and m.group(1) in taken:
+            if " ".join(taken[m.group(1)].split()) != " ".join(f.split()):  # то же имя у другого теста класса, значение другое
+                gid = next((g[0] for g, p in zip(gens, parts) if re.search(r"\b" + m.group(1) + r"\b", p.get("fields", ""))), gens[0][0])
+                clashes.setdefault(gid, []).append("ПРОВЕРКА поле " + m.group(1) + " уже объявлено в классе другим тестом с другим"
+                                                   " значением. Нужно: дай своему полю другое имя (и замени его в теле)")
+            continue
+        block.append("    " + f)
+    if clashes:
+        import at_review
+        for gid, items in clashes.items():
+            fix = at_review.fix_path(key, gid)
+            fix.parent.mkdir(parents=True, exist_ok=True)
+            fix.write_text(fix_head(key, gid, "Конфликт полей при сборке") + "\n".join("- " + l for l in items) + "\n", encoding="utf-8")
+            cmd_mark(key, gid, "todo")
+            for l in items:
+                print("  - " + gid + ": " + l)
+        path.write_text(journal(read(path), "assemble -> конфликт полей: " + ", ".join(sorted(clashes))), encoding="utf-8")
+        return fail("КОНФЛИКТ ПОЛЕЙ: тест не дописан, " + ", ".join(sorted(clashes)) + " вернул в todo. ДАЛЬШЕ: next " + key, 1)
+    own_file.write_text("\n".join(b.strip() for b in block) + "\n", encoding="utf-8")
+    block += ([""] if block else []) + ["    @Test"] + tms + ["    @DisplayName(\"" + shown + "\")", "    void " + method + "() {"]
     pad = "            " if phases["after"] else "        "
     body = [(pad + l if l.strip() else "") for l in phases["before"] + phases["test"]]
     if phases["after"]:
         block += ["        try {"] + body + ["        } finally {"] + [("            " + l if l.strip() else "") for l in phases["after"]] + ["        }"]
     else:
         block += body
-    block += ["    }", "    " + APPEND_END + key]
+    block += ["    }"]
     close = max(i for i, l in enumerate(lines) if l.strip() == "}")
     lines[close:close] = [""] + block
     target.write_text("\n".join(lines), encoding="utf-8")
@@ -1136,11 +1223,12 @@ def run_argv(env, head):
     root = Path(module) if module else Path(".")
     if "mvn" in tool:
         argv = [base[0], "-B"] + (["-pl", module, "-am"] if module else []) + [
-            "test", "-Dtest=" + head.get("class", ""), "-Dsurefire.failIfNoSpecifiedTests=false", "-DfailIfNoTests=false"]
+            "test", "-Dtest=" + head.get("class", "") + "#" + method_of(head), "-Dsurefire.failIfNoSpecifiedTests=false",
+            "-DfailIfNoTests=false"]
         return argv, [root / "target" / "surefire-reports" / ("TEST-" + fqn + ".xml")]
     if "gradle" in tool:
         task = (":" + module.replace("/", ":") + ":test") if module else "test"
-        return [base[0], task, "--tests", fqn], [root / "build" / "test-results" / "test" / ("TEST-" + fqn + ".xml")]
+        return [base[0], task, "--tests", fqn + "." + method_of(head)], [root / "build" / "test-results" / "test" / ("TEST-" + fqn + ".xml")]
     return None, "сборка не Maven и не Gradle (" + base[0] + ") - команду запуска даст человек"
 
 
@@ -1154,7 +1242,7 @@ def kind_of(text):
     return "КОД"
 
 
-def parse_report(path, names=None):
+def parse_report(path, names=None, method=None):
     """JUnit XML -> (счётчики, падения [(метод, вид, сообщение, место)]). Место - первая строка стека в файле
     кода теста (names: имя файла -> путь), «<путь>:<строка>»; нет такой - «-»."""
     names = names or {}
@@ -1164,15 +1252,26 @@ def parse_report(path, names=None):
     except (OSError, ET.ParseError):
         return None, []
     suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+    own = re.compile(re.escape(method or "") + r"(?:$|[(\[ ])")
+    if method is not None and not any(own.match(c.get("name", "")) for st in suites for c in st.iter("testcase")):
+        method = None  # в отчёте нет этого метода - отчёт одного теста, берётся целиком
     counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
     falls = []
     for suite in suites:
-        for name in counts:
-            try:
-                counts[name] += int(suite.get(name, "0"))
-            except ValueError:
-                pass
+        if method is None:
+            for name in counts:
+                try:
+                    counts[name] += int(suite.get(name, "0"))
+                except ValueError:
+                    pass
         for case in suite.iter("testcase"):
+            if method is not None:  # в классе несколько тестов: итог - только этого метода (и его параметров)
+                if not own.match(case.get("name", "")):
+                    continue
+                counts["tests"] += 1
+                counts["failures"] += len(case.findall("failure"))
+                counts["errors"] += len(case.findall("error"))
+                counts["skipped"] += len(case.findall("skipped"))
             for bad in list(case.findall("failure")) + list(case.findall("error")):
                 body = (bad.get("type", "") + ": " + (bad.get("message") or "") + "\n" + (bad.text or "")).strip()
                 first = next((l.strip() for l in body.splitlines() if l.strip()), "-")
@@ -1186,7 +1285,8 @@ def report_result(key, path, text, head, reports, since, run_status, command, ta
     counts, falls = (None, [])
     import at_review
     if found:
-        counts, falls = parse_report(found[0], {Path(c).name: c.replace("\\", "/") for c in at_review.code(key, text, head)})
+        counts, falls = parse_report(found[0], {Path(c).name: c.replace("\\", "/") for c in at_review.code(key, text, head)},
+                                     method_of(head))
     if counts is None:
         status = run_status if run_status != "ok" else "no-report"
     else:
@@ -1279,23 +1379,23 @@ CLEANED = "done -> комментарии «// Шаг» убраны"
 
 
 def strip_step_comments(key, head, text):
-    """Итог есть: из теста убираются строки «// Шаг <n>: ...» - имя шага уже в step("...") - и обе метки autotest-gen:
-    они нужны скрипту только до итога, дальше класс наш по журналу плана. Только в блоке теста autotest-gen
-    (между метками или весь класс, если его создал assemble). Строки // STUB остаются, пока шаг не написан.
-    Число убранных строк «// Шаг»."""
+    """Итог есть: из теста убираются строки «// Шаг <n>: ...» - имя шага уже в step("..."). Только в методах этого
+    теста (тест-метод, before<Метод>, after<Метод>). Метки autotest-gen прошлых версий убираются тоже.
+    Строки // STUB остаются, пока шаг не написан. Число убранных строк «// Шаг»."""
     target = Path(head.get("test_file", "-"))
     if not target.is_file():
         return 0
     lines = read(target).split("\n")
-    start = next((i for i, l in enumerate(lines) if l.strip() == MARK + key), None)
-    if start is None:
-        if written_by(text, target) != "new":
-            return 0
-        start = 0
-    end = next((i for i in range(start, len(lines)) if lines[i].strip() == APPEND_END + key), len(lines))
-    marks = (MARK + key, APPEND_END + key)
-    keep = [l for i, l in enumerate(lines) if not (start <= i <= end and (STEP_COMMENT.match(l) or l.strip() in marks))]
-    removed = sum(1 for i, l in enumerate(lines) if start <= i <= end and STEP_COMMENT.match(l))
+    marks = (MARK + key, APPEND_END + key)  # метки прошлых версий
+    method = method_of(head)
+    suffix = method[0].upper() + method[1:]
+    # только методы этого теста: в класс могли дописать тесты других ключей, их «// Шаг» ещё нужны
+    spans = [b for b in (method_block(lines, m) for m in (method, "before" + suffix, "after" + suffix)) if b]
+    if not written_by(text, target) and not any(l.strip() in marks for l in lines):
+        return 0
+    inside = lambda i: any(a <= i <= b for a, b in spans)
+    keep = [l for i, l in enumerate(lines) if not ((inside(i) and STEP_COMMENT.match(l)) or l.strip() in marks)]
+    removed = sum(1 for i, l in enumerate(lines) if inside(i) and STEP_COMMENT.match(l))
     if len(keep) != len(lines):
         target.write_text("\n".join(keep), encoding="utf-8")
     return removed

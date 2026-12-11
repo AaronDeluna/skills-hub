@@ -329,6 +329,14 @@ def code_steps(body, step_names):
     return steps
 
 
+TEST_ANNOTATION = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b")
+
+
+def test_methods(source):
+    """Имена тест-методов класса по порядку в файле (аннотации @Test, @ParameterizedTest, @RepeatedTest, @TestFactory)."""
+    return [m.group(2) for m in METHOD.finditer(source) if TEST_ANNOTATION.search(m.group(1))]
+
+
 def from_code(source, method):
     tc = {"steps": [], "source": "code"}
     techs = sorted({tech for prefix, tech in IMPORT_TECH for imp in re.findall(r"(?m)^\s*import\s+([\w.]+)", source) if prefix in imp})
@@ -339,7 +347,7 @@ def from_code(source, method):
         label = re.search(r"@Step\s*\(\s*(?:value\s*=\s*)?\"([^\"]+)\"", notes)
         if label:
             step_names[name] = label.group(1)
-        if re.search(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b", notes):
+        if TEST_ANNOTATION.search(notes):
             tests.append((name, notes, m.end()))
         elif re.search(r"@(BeforeEach|BeforeAll|BeforeMethod|BeforeClass|Before)\b", notes):
             before.append(m.end())

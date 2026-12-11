@@ -434,6 +434,11 @@ def autotest(args):
         say("очередь " + want, "каталог тест-кейсов - добавить в очередь (autotest_queue.py add " + want
             + "), потом снова next_action.py autotest queue")
         return
+    if want and "#" not in want and Path(want).suffix.lower() in (".java", ".kt") and Path(want).is_file() \
+            and len([i for i in queue.keys_or_file(Path(want)) if "#" in i]) > 1:
+        say("очередь " + want, "в классе несколько тестов - переносятся все: каждый тест - пункт очереди (autotest_queue.py add "
+            + want + "), потом снова next_action.py autotest queue")
+        return
     if want and ("/" in want or "\\" in want or re.search(r"\.(md|xml|json|log|txt|java|kt)(#\w+)?$", want) or Path(want).is_dir()):
         known = keys_of_origin(want)
         if known:  # этот артефакт уже разобран: дальше - по ключу, а не новый разбор (иначе круг autotest-plan)

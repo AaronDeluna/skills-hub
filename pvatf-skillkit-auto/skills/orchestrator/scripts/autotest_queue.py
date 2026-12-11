@@ -12,11 +12,14 @@
 todo - не начат, in-progress - есть TC.md или PLAN.md, done - plan_status reviewed, blocked - проверка ТК FAIL
 или разбор не удался (команда block, примечание «разбор: ...»), skipped - пропущен человеком. Ключ у файла ТК находится по строке
 «Файл источника» в TC.md (её пишет tc_convert.py).
-Каталог: каждый файл .md .xml .json .log .txt .java .kt - один пункт; каталог с *-result.json (Allure) -
-один пункт. Файл .txt, где каждая непустая строка - ключ ТК, - список ключей.
+Каталог: каждый файл .md .xml .json .log .txt - один пункт; тест-класс .java .kt - пункт на каждый тест-метод
+(<файл>#<метод>): переносятся все тесты класса, вопроса «какой тест» нет. Каталог с *-result.json (Allure) -
+один пункт. Каталог с кодом тестов - пакет переноса: строка в .gigacode/data/autotest/PACKAGES.md, по ней
+tc_plan.py кладёт новые тесты в <пакет тестов>.<имя каталога>[.<подкаталог>]. Файл .txt, где каждая непустая строка - ключ ТК, - список ключей.
 Повторный add не дублирует пункты. Python 3.8+, только стандартная библиотека.
 Код выхода: 0 - выполнено, 1 - нечего добавить или очереди нет, 2 - неверные аргументы.
 """
+import os
 import re
 import sys
 from datetime import date
@@ -28,6 +31,10 @@ KEY = re.compile(r"[A-Z][A-Z0-9]*-T[0-9]+")
 SUFFIXES = {".md", ".xml", ".json", ".log", ".txt", ".java", ".kt"}
 SKIP_DIRS = {".git", ".gigacode", ".idea", ".gradle", "target", "build", "out", "node_modules"}
 HEADER = "| № | Источник | Ключ | Статус | Примечание |"
+PACKAGES = AUTOTEST / "PACKAGES.md"
+CODE = {".java", ".kt"}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "autotest-plan" / "scripts"))  # tc_convert: что такое тест-метод
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "autotest-plan" / "scripts" / "helpers"))  # tc_common: имя пакета
 
 
 def read(path):
@@ -130,14 +137,15 @@ def collect(target):
     if KEY.fullmatch(target):
         return [target]
     if path.is_dir():
-        return walk(path)
+        return walk(path, code_only=has_code(path))
     if path.is_file():
         return keys_or_file(path)
     return []
 
 
-def walk(folder):
-    """Каталог Allure - один пункт; иначе файлы по расширению и вложенные каталоги по порядку имён."""
+def walk(folder, code_only=False):
+    """Каталог Allure - один пункт; иначе файлы по расширению и вложенные каталоги по порядку имён.
+    code_only - каталог старых тестов: только тест-классы с тест-методами, остальные файлы пропускаются."""
     if is_allure(folder):
         return [norm(folder)]
     items = []
@@ -145,18 +153,71 @@ def walk(folder):
         if sub.name.startswith(".") or sub.name in SKIP_DIRS:
             continue
         if sub.is_dir():
-            items.extend(walk(sub))
+            items.extend(walk(sub, code_only))
+        elif code_only:
+            if sub.suffix.lower() in CODE:
+                items.extend(i for i in keys_or_file(sub) if "#" in i)  # класс без тест-методов - не пункт
+                SKIPPED[0] += 0 if any("#" in i for i in keys_or_file(sub)) else 1
+            else:
+                SKIPPED[0] += 1
         elif sub.suffix.lower() in SUFFIXES:
             items.extend(keys_or_file(sub))
     return items
 
 
+SKIPPED = [0]
+
+
+def has_code(folder):
+    return any(f.suffix.lower() in CODE for f in folder.rglob("*") if not any(p in SKIP_DIRS for p in f.parts))
+
+
 def keys_or_file(path):
+    if path.suffix.lower() in CODE:  # тест-класс: пункт на каждый тест-метод
+        import tc_convert
+        methods = tc_convert.test_methods(read(path))
+        return [norm(path) + "#" + m for m in methods] if methods else [norm(path)]
     if path.suffix.lower() == ".txt":
         lines = [l.strip() for l in read(path).split("\n") if l.strip()]
         if lines and all(KEY.fullmatch(l) for l in lines):
             return lines
     return [norm(path)]
+
+
+def package_name(part):
+    import tc_common
+    return tc_common.package_segment(part)
+
+
+def source_root(folder):
+    """Передан корень исходников (.../src/test/java): общий каталог всех тест-классов внутри и «-» - без своего
+    сегмента пакета; подкаталоги от общего каталога - подпакеты."""
+    parts = folder.resolve().parts
+    if len(parts) < 3 or parts[-1] != "java" or parts[-2] not in ("test", "main"):
+        return None
+    dirs = [f.parent.resolve() for f in folder.rglob("*") if f.suffix.lower() in CODE]
+    if not dirs:
+        return None
+    common = Path(os.path.commonpath([str(d) for d in dirs]))
+    return common
+
+
+def remember_package(folder):
+    """Каталог с кодом тестов -> строка «| <каталог> | <пакет> |» в PACKAGES.md (повтор не дублирует)."""
+    if is_allure(folder) or not has_code(folder):
+        return ""
+    common = source_root(folder)
+    if common is not None:
+        folder, pkg = common, "-"
+    else:
+        pkg = package_name(folder.resolve().name)
+    text = read(PACKAGES) or ("# Пакеты переноса\n\nПишет autotest_queue.py add, читает tc_plan.py: тесты из каталога -"
+                              " в <пакет тестов>.<пакет>[.<подкаталог>] (пакет «-» - без своего сегмента). Руками не правится.\n\n| Каталог | Пакет |\n|---|---|\n")
+    row = "| " + norm(folder.resolve()) + " | " + pkg + " |"
+    if row not in text:
+        PACKAGES.parent.mkdir(parents=True, exist_ok=True)
+        PACKAGES.write_text(text.rstrip("\n") + "\n" + row + "\n", encoding="utf-8")
+    return pkg
 
 
 def cmd_add(targets):
@@ -165,6 +226,12 @@ def cmd_add(targets):
     missing, added = [], 0
     for target in targets:
         items = collect(target)
+        if Path(target).is_dir() and items:
+            pkg = remember_package(Path(target))
+            if pkg:
+                print("ПАКЕТ: " + norm(target) + " -> <пакет тестов>" + ("" if pkg == "-" else "." + pkg) + " (подкаталоги - подпакеты)")
+            if SKIPPED[0]:
+                print("ПРОПУЩЕНО: файлов без тест-методов " + str(SKIPPED[0]) + " (классы шагов, данные) - не пункты очереди")
         if not items:
             missing.append(target)
         for item in items:

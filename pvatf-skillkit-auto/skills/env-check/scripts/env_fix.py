@@ -74,7 +74,7 @@ def cmd_task(key):
         env = {}
     problems = ["ПРОБЛЕМА: %s · %s · %s · %s" % (p.get("severity"), p.get("code"), p.get("message"), p.get("details"))
                 for p in env.get("problems", []) if p.get("severity") in ("critical", "warning")
-                and not str(p.get("code", "")).startswith("COMPILE_")]
+                and not str(p.get("code", "")).startswith("COMPILE_") and p.get("code") != "JAVA_NOT_SET"]  # их чинит человек
     needs = []
     if key:
         needs = tc_needs(key) + run_needs(key)

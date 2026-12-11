@@ -16,8 +16,10 @@
 Печатает короткую сводку (СТАТУС, проверки E1-E6, проблемы) и пишет полный JSON в
 .gigacode/data/autotest/ENV.json.
 Код выхода: 0 - status ok или warning, 1 - status failed, 2 - неверный запуск.
-Код проекта не меняет. Одно исключение: версия Java ниже 17 в файлах сборки - скрипт сам ставит 17
-(scaffold.py java, фрейм требует 17+), без вопроса человеку; в сводке - строка ПРОБЛЕМА info JAVA_RAISED.
+Код проекта не меняет. Одно исключение: версия Java в файлах сборки не 17 - скрипт сам ставит 17
+(scaffold.py java, в проекте ровно Java 17), без вопроса человеку; в сводке - строка ПРОБЛЕМА info JAVA_SET.
+Компиляция упала после этой смены - ещё строка critical COMPILE_AFTER_JAVA_SET; она повторяется на каждом запуске,
+пока компиляция не пройдёт (смена хранится в ENV.json, поле java_set). Версию дописать нельзя - warning JAVA_NOT_SET.
 Нужен Python 3.8+, сторонних библиотек нет.
 """
 import json
@@ -108,10 +110,19 @@ def main():
     else:
         check(report, "E1", "файл сборки", "ok", tool + ": " + ", ".join(report["project"]["build_files"][:5]))
 
-    if tool != "-":  # фрейм требует Java 17+: ниже - скрипт сам ставит 17 до чтения сборки и компиляции
+    try:  # смена версии Java прошлым запуском, после которой компиляция ещё не прошла
+        java_set = list(json.loads(OUT_FILE.read_text(encoding="utf-8")).get("java_set") or [])
+    except (OSError, ValueError, AttributeError):
+        java_set = []
+    if tool != "-":  # в проекте ровно Java 17: другая версия или её нет - скрипт сам ставит 17 до чтения сборки и компиляции
         import scaffold
-        for line in scaffold.java_level():
-            problem(report, "info", "JAVA_RAISED", "Версия Java поднята до 17: " + line, "фрейм требует Java 17 или выше")
+        changed, added, error = scaffold.java_level()
+        now = changed + ([added + ": не было -> 17"] if added else [])
+        java_set += now
+        for line in now:
+            problem(report, "info", "JAVA_SET", "Версия Java поставлена 17: " + line, "в проекте ровно Java 17")
+        if error:
+            problem(report, "warning", "JAVA_NOT_SET", error, "в проекте ровно Java 17")
     build_text = "\n".join(read(f) for f in build_files)
     java_files = find_files(root, ".java") + find_files(root, ".kt")
     test_roots = find_test_roots(root)
@@ -139,10 +150,18 @@ def main():
     else:
         if compile_on:
             run_compile(report, command, timeout)
+            if report["compile"]["status"] == "ok":
+                java_set = []  # компиляция прошла - подсказка больше не нужна
+            if java_set and report["compile"]["status"] == "failed":
+                problem(report, "critical", "COMPILE_AFTER_JAVA_SET",
+                        "Компиляция упала после смены версии Java на 17: " + "; ".join(java_set),
+                        "вероятная причина - код написан под прошлую версию Java. Версию не откатывай: в проекте ровно"
+                        " Java 17, чинится код")
         else:
             check(report, "E6", "компиляция тестов", "warning", "не запускалась (--no-compile)")
             problem(report, "warning", "COMPILE_SKIPPED", "Компиляция не запускалась", "Запусти скрипт без --no-compile")
 
+    report["java_set"] = java_set
     severities = {p["severity"] for p in report["problems"]}
     report["status"] = "failed" if "critical" in severities else ("warning" if "warning" in severities else "ok")
     text = json.dumps(report, ensure_ascii=False, indent=2)
