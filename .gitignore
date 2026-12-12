@@ -27,3 +27,22 @@ pvatf-skillkit/img/
 
 # Локальные черновики (план митапа, правки Confluence, черновик инструкции) - не коммитить
 docs/
+
+# Промежуточные файлы аудитов (отчёты, промпты, переаудиты) - не коммитить
+audit/
+
+# Инструменты разработчиков наборов (селфтест, синхронизация общих файлов, золотые промпты) - потребителю не нужны
+pvatf-skillkit/scripts/
+pvatf-skillkit/shared/
+pvatf-skillkit/tests/
+pvatf-skillkit-auto/scripts/
+pvatf-skillkit-auto/shared/
+pvatf-skillkit-auto/tests/
+__pycache__/
+*.pyc
+
+# Конспект внутрибанковского openspec-de для встраивания наборов - не коммитить
+openspec-de/
+pvatf-openspec/scripts/
+pvatf-openspec/shared/
+pvatf-openspec/tests/

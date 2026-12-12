@@ -1,0 +1,12 @@
+package {{package}};
+
+{{imports}}
+
+public class ApiEnvironmentConfiguration extends DefaultEnvironmentConfiguration {
+
+    @Override
+    public ServiceConfigurationManager getServiceConfigurations() {
+        return super.getServiceConfigurations()
+{{holders}};
+    }
+}
