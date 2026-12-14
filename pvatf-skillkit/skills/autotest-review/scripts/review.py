@@ -51,9 +51,10 @@ MAX_ROUNDS = 3           # кругов check -> исправление; пос�
 # правила кода для агента при правках (выписывает start в rules-now.md)
 REVIEW_RULES = ["MR-1", "MR-2", "MR-4", "MR-5", "MR-7", "MR-9", "MR-10", "MR-11", "MR-12", "MR-13", "MR-14", "MR-15",
                 "MR-18", "MR-19", "MR-21", "MR-22", "MR-29", "MR-33", "MR-39", "MR-40", "MR-41", "MR-42", "MR-43",
-                "MR-45", "MR-47", "MR-48", "MR-57"]
+                "MR-45", "MR-47", "MR-48", "MR-53", "MR-55", "MR-57", "MR-58"]
 # находки правил, которые правит агент; остальные - только в отчёт человеку
-AGENT_RULES = {"MR-4", "MR-14", "MR-15", "MR-29", "MR-33", "MR-41", "MR-42", "MR-43", "MR-45", "MR-47", "MR-48", "MR-57"}
+AGENT_RULES = {"MR-4", "MR-14", "MR-15", "MR-29", "MR-33", "MR-40", "MR-41", "MR-42", "MR-43", "MR-45", "MR-47", "MR-48", "MR-53",
+               "MR-55", "MR-57", "MR-58"}
 EXTRA = [
     ("SQL", r"\"[^\"]*\b(SELECT|INSERT|UPDATE|DELETE|WHERE)\b[^\"]*\"\s*\+|\+\s*\"[^\"]*\b(WHERE|AND|OR|VALUES|SET)\b", "SQL собирается склейкой строк - параметры запроса"),
     ("MR-22", r"catch\s*\([^)]*\)\s*\{\s*\}", "пустой catch глушит ошибку"),
@@ -263,6 +264,8 @@ def cmd_find(target, read_only=False):
 
     rule_lines = set()
     for rule, number, message, code in scan_items(lines, CHECKS + TEST_ONLY + EXTRA):
+        if rule == "MR-15а":  # повтор литерала ведёт пункт CONST ниже: с именем константы и заменой скриптом
+            continue
         rule_lines.add(number)
         who = "agent" if rule in AGENT_RULES or rule in ("SQL", "MR-22") else "human"
         add(rule, rel + ":" + str(number), message + ": `" + code + "`", who)

@@ -90,6 +90,10 @@
   Всё остальное пиши на месте вызова. Это пути эндпоинтов, коды ответа, id, ожидаемые значения ТК,
   имена и значения заголовков, пути JSON, выражения проверки, если каждое встречается один раз.
   Раздел «Константы» плана уже содержит только эти 3 случая. Новых констант сверх плана не заводи.
+  Исключение - находка `MR-15а` от `at_tools.py check`: значение повторяется в одном файле 2 и более
+  раз. Это случай 1: заведи константу в этом классе и подставь её во все места из находки.
+  Нельзя: оставить `"aiv_oper_data_ift"` в 4 методах флоу, потому что константы нет в плане.
+  Нужно: `private static final String DB_ALIAS = "aiv_oper_data_ift";` и `DB_ALIAS` в 4 местах.
   ```java
   // нельзя
   private static final String PATH_PAYMENTS = "/api/v1/payments";
@@ -176,6 +180,11 @@
   строк БД без matcher массива: цикл по строкам, в теле - один вызов `.shouldSoft(...)` с
   matchers для `[i]` прямо внутри, без списка. Самопроверка - команда `MR-48` в конце этого
   файла.
+  Границы проверки диапазона разные. `isBetween` с одинаковыми границами - это точное сравнение,
+  его пишут `equalToText`. Скрипт пишет находку `MR-48`.
+  - нельзя: `haveCellValue("d_birth", isBetween("1994-09-12", "1994-09-12"))` ->
+    нужно: `haveCellValue("d_birth", equalToText("1994-09-12"))`.
+
 - **MR-41 · Ответ не превращается в DTO ради проверки.** Во фрейме запрос возвращает
   валидируемый объект, и проверяется он через `.should(...)`:
   ```java
@@ -536,7 +545,9 @@
   проекта (отличаются только строки: путь, текст ошибки), не пиши второй раз. Вынеси его в
   `<корень пакетов>.utils` как `public static` с параметрами вместо строк и вызывай из обоих мест.
   Готовые утилиты - в строке задания «Утилиты проекта». Скрипт `at_tools.py check` сравнивает тела
-  методов всех классов `src/test/java` и пишет находку `MR-55`. Тело короче 3 строк - не дубль.
+  методов всех классов `src/test/java` и пишет находку `MR-55`. Между разными классами тело короче
+  3 строк - не дубль. Внутри одного класса порога нет: 2 метода, которые отличаются только
+  значениями, - близнецы, даже если в каждом 1 строка.
   ```java
   // нельзя: одинаковые методы в BankInformFlow и RMOCCreateIdocFlow
   private String readRequestBodyTemplate() {
@@ -550,6 +561,18 @@
       public static String read(String path) { ... }
   }
   String body = Resources.read("rm_oc_back/create_request.json");
+  ```
+  В одном классе - то же самое: методы, которые отличаются только значениями (имя колонки, число),
+  - это один метод с параметром. Скрипт сравнивает тела, где числа и строки заменены одним знаком.
+  ```java
+  // нельзя: три метода-близнеца
+  public void validateRejectionMega() { debtor.firstRow().should(haveTypifiedCellValue("rejection_mega", reason("id_mega"))); }
+  public void validateRejectionMajor() { debtor.firstRow().should(haveTypifiedCellValue("rejection_major", reason("id_major"))); }
+  // нужно: один метод, шаги передают значения
+  public void validateRejection(String debtorColumn, String reasonColumn) {
+      debtor.firstRow().should(haveTypifiedCellValue(debtorColumn, reason(reasonColumn)));
+  }
+  .step("Проверить REJECTION_MEGA", f -> f.validateRejection("rejection_mega", "id_mega"))
   ```
 
 - **MR-57 · Готовое ядро не меняется.** Действует, когда в `.gigacode/data/PROJECT.md` стоит
@@ -744,6 +767,11 @@
   (`if`/`for`/`try` друг в друге) не глубже 3 уровней. Длиннее или глубже - вынеси части в
   приватные методы этого же класса с говорящими именами. В одном методе не смешивай
   отправку, ожидание, разбор и проверку, если они читаются как отдельные шаги.
+  Трудно читать и такие конструкции: цепочка `stream` длиннее 3 операций, лямбда внутри лямбды,
+  `?:` внутри `?:`, цепочка `Optional` вместо проверки на `null`. Замени их на обычный `for` или `if`
+  в методе с говорящим именем.
+  Нельзя: `rows.stream().filter(r -> r.get("id") != null).map(r -> r.get("id")).map(String::valueOf).findFirst().orElse("0")`.
+  Нужно: `firstId(rows)` - в нём `for` по строкам и `return` первого `id`.
 - **MR-38 · Класс делает одно дело.** Не складывай в один класс работу с разными
   технологиями (REST, БД, Kafka вместе), не делай классы `Utils`/`Helper`/`Common` с
   несвязанными методами, не раздувай класс больше 500 строк. Новый код так не пиши. Уже
@@ -753,7 +781,31 @@
   местах - вынеси в приватный метод. Приватные методы, поля, параметры и переменные,
   которые никто не использует, - удали.
 - **MR-40 · Имена говорят, что это.** Никаких `tmp`, `data1`, `obj`, имён из одной буквы
-  (кроме счётчика цикла). Метод называется по тому, что он делает.
+  (кроме счётчика цикла). Метод называется по тому, что он делает. Номер шага ТК в имени не нужен:
+  поле называется по тому, что в нём лежит. Скрипт ищет имена с номером на конце.
+  - нельзя: `private ValidatableTable response2;`, `response6`, `response8` ->
+    нужно: `fsspDepart`, `idoc`, `idocDebtor`.
+- **MR-58 · Метод, который возвращает значение, не меняет поля класса.** `createBody()` по имени
+  собирает тело запроса. Если он заодно заполняет поля, на которых держатся проверки дальше, этого
+  никто не ждёт. Поля заполняет метод шага (`void`), а метод с возвратом только считает и возвращает.
+  Исключение - сеттер `set...`. Скрипт `at_tools.py check` пишет находку `MR-58`.
+  ```java
+  // нельзя: тело запроса и заодно поля для проверок
+  private String createBody() {
+      requestTime = LocalDateTime.now();
+      idNumber = requestTime.format(ID_FORMAT);
+      return Resources.read("rm_oc_back/create_request.json").replace("${idNumber}", idNumber);
+  }
+  // нужно: значения готовит шаг, тело запроса их только подставляет
+  public void createIdoc() {
+      requestTime = LocalDateTime.now();
+      idNumber = requestTime.format(ID_FORMAT);
+      createResponse = restClient().post(spec -> spec.body(createBody(idNumber)), url);
+  }
+  private String createBody(String idNumber) {
+      return Resources.read("rm_oc_back/create_request.json").replace("${idNumber}", idNumber);
+  }
+  ```
 - **MR-45 · Имена - по соглашениям Java, без нижнего подчёркивания.** Это Java, а не
   JavaScript и не Python. Имена - английские слова; русские слова латиницей (транслит) не пишешь.
   Нельзя: `PprbDepozitarnyyOtchetVypiska1906Test`, `proverkaStatusa()`. Нужно: `Depoefs1906Test`,

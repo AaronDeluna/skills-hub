@@ -68,8 +68,9 @@ def params(line):
     return len([p for p in inside.split(",") if p.strip()])
 
 
-def scan_items(lines, checks):
-    """Находки по строкам: список (правило, номер строки, что не так, строка)."""
+def scan_items(lines, checks, layer=True):
+    """Находки по строкам: список (правило, номер строки, что не так, строка).
+    layer=False - без проверок слоя шагов (файл человека, в который G дописал метод)."""
     found, comments = [], comment_lines(lines)
     for number, line in enumerate(lines, 1):
         for rule, pattern, message in checks:
@@ -87,6 +88,84 @@ def scan_items(lines, checks):
                 found.append((rule, number, message, line.strip()[:140]))
     if any(rule == "MR-42" for rule, _, _ in checks):  # тест-класс
         found += flow_chains(lines, comments)
+    if layer:
+        found += layer_checks(lines, comments)
+    return found
+
+
+# имя с номером на конце: response2, data1. Не находка: sha256, base64, utf8, md5, v2 - номер часть имени
+NUMBERED = re.compile(r"^\s*(?:(?:private|protected|public|static|final)\s+)*[A-Z][\w<>\[\],.?]*(?:<[^=;()]*>)?\s+([a-z][A-Za-z]*[A-Za-z](\d+))\s*(=|;|,|\))")
+NUMBER_OK = re.compile(r"(?i)(sha|md|base|utf|iso|crc|ipv|http|oauth|x|v|s)\d+$")
+FIELD = re.compile(r"^\s*(?:private|protected|public)\s+(?!static\b)(?:final\s+)?[\w<>\[\],.? ]+\s+(\w+)\s*(=[^=]|;)")
+LITERAL = re.compile(r'"((?:[^"\\]|\\.){4,})"')
+LITERAL_MIN = 2  # MR-15а: значение 2 и более раз в файле - одна константа
+
+
+def code_view(lines, comments):
+    """Строки без комментариев и без содержимого текстовых блоков Java (тройные кавычки): SQL в них - не строки кода."""
+    out, in_text = [], False
+    for number, line in enumerate(lines, 1):
+        if in_text:
+            in_text = '"""' not in line
+            out.append("")
+            continue
+        if '"""' in line and line.count('"""') % 2 == 1:
+            in_text = True
+            out.append(line.split('"""', 1)[0])
+            continue
+        out.append("" if number in comments else line)
+    return out
+
+
+def layer_checks(lines, comments):
+    """Проверки слоя шагов и флоу по всему файлу: имена с номером, повтор строки, одинаковые по смыслу методы,
+    метод с возвратом, который меняет поля, isBetween с одинаковыми границами, время строкой до минуты с contains."""
+    found, code = [], code_view(lines, comments)
+    for number, line in enumerate(code, 1):
+        m = NUMBERED.match(line)
+        if m and not NUMBER_OK.search(m.group(1)) and not re.match(r"\s*(return|new|throw|else)\b", line):
+            found.append(("MR-40", number, "имя с номером " + m.group(1) + ": назови по смыслу - что лежит в переменной"
+                          " (fsspDepart, createResponse), а не номер шага ТК", lines[number - 1].strip()[:140]))
+        if re.search(r'isBetween\(\s*("[^"]*")\s*,\s*\1\s*\)', line):
+            found.append(("MR-48", number, "isBetween с одинаковыми границами - это точное сравнение: equalToText",
+                          lines[number - 1].strip()[:140]))
+    # MR-15а: одна строка 2 и более раз в файле (кроме имён шагов, аннотаций и самих констант) - одна константа
+    places = {}
+    for number, line in enumerate(code, 1):
+        if re.match(r"\s*(@|\.step\s*\(|.*\bstatic final\b)", line):
+            continue
+        for lit in set(LITERAL.findall(line)):  # повтор в одной строке (границы isBetween) - не повтор в файле
+            places.setdefault(lit, []).append(number)
+    for lit, numbers in places.items():
+        if len(numbers) >= LITERAL_MIN:
+            found.append(("MR-15а", numbers[1], "строка \"" + lit[:40] + "\" в файле " + str(len(numbers)) + " раза (строки "
+                          + ", ".join(map(str, numbers[:6])) + "): одна константа в этом классе (MR-15а, случай 1), подставь её во все эти места",
+                          lines[numbers[1] - 1].strip()[:140]))
+    # MR-53: формат времени до минуты в переменной, переменная сравнивается «содержит»
+    for m in re.finditer(r"(\w+)\s*=\s*[^;]*ofPattern\(\s*\"[^\"]*HH:mm\"\s*\)", "\n".join(code)):
+        name = m.group(1)
+        for number, line in enumerate(code, 1):
+            if re.search(r"Contains\w*\([^;]*\b" + re.escape(name) + r"\b", line):
+                found.append(("MR-53", number, "время " + name + " сравнивают строкой до минуты (contains): на смене минуты"
+                              " тест падает - сравни с допуском из ТК (isBetween)", lines[number - 1].strip()[:140]))
+    fields = {m.group(1) for line in code for m in [FIELD.match(line)] if m}
+    shapes = {}
+    for name, line, body, size in methods(lines):
+        signature = lines[line - 1]
+        assigned = [f for f in fields if re.search(r"(?<![\w.])" + re.escape(f) + r"\s*=[^=]", body)]
+        if assigned and not re.search(r"\bvoid\s+" + re.escape(name) + r"\s*\(", signature) and not name.startswith("set"):
+            found.append(("MR-58", line, "метод " + name + " возвращает значение и меняет поля " + ", ".join(sorted(assigned))
+                          + ": скрытый побочный эффект - поля заполняй в своём методе шага, а этот пусть только возвращает",
+                          signature.strip()[:140]))
+        shape = re.sub(r"\b\d+\b", "0", body)
+        if size >= 2 or len(body) >= 80:
+            shapes.setdefault(shape, []).append((name, line))
+    for shape, same in shapes.items():
+        if len(same) >= 2:
+            names = ", ".join(n for n, _ in same)
+            for name, line in same[1:]:
+                found.append(("MR-55", line, "методы " + names + " отличаются только значениями: один метод с параметром,"
+                              " шаги зовут его с разными значениями", lines[line - 1].strip()[:140]))
     return found
 
 
@@ -156,6 +235,43 @@ def methods(lines):
     return out
 
 
+REUSE_MIN = 0.6     # доля общих слов тела: от неё метод проекта - кандидат «та же логика»
+REUSE_LIMIT = 15    # кандидатов в задании агенту ревью слоя
+
+
+def words(body):
+    """Слова тела метода без значений: строки и числа не различают логику."""
+    return set(re.findall(r"[A-Za-z_]\w*", re.sub(r"\b\d+\b", "", body))) - {"return", "new", "final", "var", "this"}
+
+
+def reuse_candidates(touched, others, limit=REUSE_LIMIT):
+    """Пары «метод из touched - похожий метод проекта» по доле общих слов тела (не меньше REUSE_MIN).
+    Строки «<файл>:<строка> <метод> ~ <файл>:<строка> <метод> · сходство <n>%», самые похожие первыми.
+    Их проверяет агент ревью слоя: читать весь проект ему не нужно."""
+    own, rest, seen = [], [], set()
+    touched_real = {Path(t).resolve() for t in touched}
+    for path in list(touched) + list(others):
+        real = Path(path).resolve()
+        if real in seen:
+            continue
+        seen.add(real)
+        for name, line, body, size in methods(read(path).splitlines()):
+            item = (str(path), line, name, words(body))
+            if size >= 2 and len(item[3]) >= 4:
+                (own if real in touched_real else rest).append(item)
+    pairs, done = [], set()
+    for path, line, name, w in own:
+        done.add((path, line))  # пара двух своих методов - 1 раз, не A~B и B~A
+        for opath, oline, oname, ow in own + rest:
+            if (opath, oline) in done:
+                continue
+            share = len(w & ow) / max(len(w | ow), 1)
+            if share >= REUSE_MIN:
+                pairs.append((share, "%s:%d %s ~ %s:%d %s · сходство %d%%" % (path, line, name, opath, oline, oname, round(share * 100))))
+    pairs.sort(key=lambda p: -p[0])
+    return [text for _, text in pairs[:limit]]
+
+
 def duplicates(touched, others):
     """MR-55: метод в файлах теста (touched) с тем же телом, что у другого метода проекта.
 
@@ -184,9 +300,9 @@ def duplicates(touched, others):
     return found
 
 
-def scan(path, lines, checks):
+def scan(path, lines, checks, layer=True):
     """Находки строками «<правило> <файл>:<строка> - <что не так>: <код>»."""
-    return ["%s %s:%d - %s: %s" % (rule, path, number, message, code) for rule, number, message, code in scan_items(lines, checks)]
+    return ["%s %s:%d - %s: %s" % (rule, path, number, message, code) for rule, number, message, code in scan_items(lines, checks, layer)]
 
 
 def compile_project(timeout, env_json=ENV_JSON):

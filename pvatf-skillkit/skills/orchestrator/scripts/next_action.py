@@ -37,7 +37,7 @@ MIGRATION = DATA / "migration"
 AUTOTEST = DATA / "autotest"
 REVIEW = DATA / "autotest-review"
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-checker", "pvatf-code-analyst", "pvatf-docs", "pvatf-env-fixer", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
+AGENT_NAMES = ["pvatf-checker", "pvatf-code-analyst", "pvatf-docs", "pvatf-env-fixer", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer", "pvatf-step-reviewer"]
 BATCH_LIMIT = 5
 STATUSES = map_state.STATUSES
 
@@ -652,7 +652,7 @@ def autotest_step(tc, status, tc_status):
     if status == "assembled":
         return ("autotest-gen " + tc, "тест-класс собран - проверка (at_tools.py check), потом ревью кода агентом pvatf-reviewer")
     if status == "checked":
-        return ("autotest-gen " + tc, "тест-класс прошёл проверку - ревью кода агентом pvatf-reviewer (at_tools.py review)")
+        return ("autotest-gen " + tc, "тест-класс прошёл проверку - ревью кода агентом pvatf-reviewer (at_tools.py review), потом ревью слоя шагов агентом pvatf-step-reviewer (at_tools.py layer)")
     state, reason = queue.readiness(tc)
     if state == "check":
         return "autotest-gen " + tc + " перепроверка", reason
@@ -751,8 +751,30 @@ def valid_command(args):
     return False
 
 
+def split_quoted(args):
+    """Модель взяла запрос в кавычки целиком: ["autotest src/x.java#m"] или ["start", "autotest src/x.java#m"].
+    Остаток после команды - существующий путь -> команда и путь отдельно (пробелы в пути сохраняются).
+    Иначе - None: запрос с флагами в кавычках не угадываем. Без этого запрос уходил в migration."""
+    head = args[:1] if args[:1] in (["start"], ["resume"]) else []
+    rest = args[len(head):]
+    if len(rest) != 1 or " " not in rest[0].strip():
+        return args
+    command, _, tail = rest[0].strip().partition(" ")
+    tail = tail.strip()
+    if command not in REQUEST_TYPES:
+        return args
+    if Path(tail.split("#")[0]).exists() or re.fullmatch(r"\w[\w-]*", tail):
+        return head + [command, tail]
+    return None
+
+
 def resolve_request(args):
     """Только start открывает новую задачу. Вложенный вызов не заменяет цель."""
+    split = split_quoted(args)
+    if split is None:
+        say("нельзя", "проверь аргументы и флаги запроса. В кавычках передавай только путь целиком")
+        return None
+    args = split
     if args == ["resume", "check-migration"]:
         report = read(MIGRATION / "MIGRATION-REVIEW.md")
         if not report:
