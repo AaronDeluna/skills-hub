@@ -20,6 +20,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))
+import map_state  # noqa: E402
+
 MIGRATION = Path(".gigacode") / "data" / "migration"
 MAP = MIGRATION / "MIGRATION-MAP.md"
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -193,13 +196,7 @@ def migrate_techs(text):
 
 
 def open_questions(text):
-    """Вопросы раздела 6 без ответа: (Q-id, текст)."""
-    result = []
-    for block in re.split(r"(?m)^- (?=Q-[0-9]+)", section(text, 6))[1:]:
-        qid = block.split(" ", 1)[0]
-        if re.search(r"(?m)^\s*- ответ:\s*-\s*$", block):
-            result.append((qid, block.split("\n", 1)[0]))
-    return result
+    return map_state.pending_questions(section(text, 6))
 
 
 def gate(stage, text):
@@ -238,6 +235,8 @@ def gate(stage, text):
                 for key in ("regress", "story"):
                     if not re.search(r"\b" + key + r":", markup):
                         p.append("model: testops, но в строке «Разметка» нет " + key + " (Этап 2, шаг 1б)")
+        if len(re.findall(r"(?m)^## 6\.", text)) != 1:
+            p.append("нужен один раздел 6 «Открытые вопросы»")
         for qid, head in open_questions(text):
             if "разметка" in head:
                 p.append(qid + " (разметка) без ответа - Этап 2 не отмечается до ответа")
@@ -269,17 +268,26 @@ def gate(stage, text):
         if not re.search(r"(?m)^\| A-[0-9]+ ", sec3) and not re.search(r"(?m)^-\s*$", sec3):
             p.append("в разделе 3 нет строк A-<n> (проблем нет - напиши `-`)")
     elif stage == 5:
-        units = [cells(l)[0] for l in section(text, 4).split("\n")
-                 if len(cells(l)) >= 8 and re.fullmatch(r"M-[0-9]+", cells(l)[0])]
-        if not units:
+        problem = map_state.header_error(text)
+        if problem:
+            p.append(problem)
+        if len(re.findall(r"(?m)^## 4\.", text)) != 1:
+            p.append("нужен один раздел 4 «Юниты работ»")
+        rows, archive = map_state.units(section(text, 4), p)
+        units = [row[0] for row in rows]
+        if not units and not archive:
             p.append("в разделе 4 нет юнитов")
         for uid in units:
             if not (MIGRATION / "units" / (uid + ".md")).is_file():
                 p.append(uid + ": в разделе 4 юнит есть, карточки units/" + uid + ".md нет")
         if units:
-            run = subprocess.run([sys.executable, str(SKILL_DIR / "scripts" / "card.py"), "all"],
-                                 capture_output=True, text=True, encoding="utf-8")
-            if run.returncode != 0:
+            try:
+                run = subprocess.run([sys.executable, str(SKILL_DIR / "scripts" / "card.py"), "all"],
+                                     capture_output=True, text=True, encoding="utf-8", timeout=120)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                p.append("card.py all: проверка не выполнена - " + str(error))
+                run = None
+            if run and run.returncode != 0:
                 tail = [l for l in run.stdout.strip().split("\n") if l.startswith("ИТОГ")]
                 p.append("card.py all: " + (tail[0] if tail else "ошибка") + " - исправь карточки (card-subagents.md, 5.5)")
         cover = re.search(r"(?m)^Проверка покрытия[^:]*:\s*(.*)$", text)
@@ -308,13 +316,28 @@ def cmd_check(stage, quiet=False):
 
 
 def cmd_done(stage):
+    text = read(MAP)
+    head = re.match(r"\A---[ \t]*\n(.*?)^---[ \t]*$", text, re.S | re.M)
+    fields = head[1] if head else ""
+    current = re.findall(r"(?m)^map_stage:[ \t]*(.*)$", fields)
+    status = re.findall(r"(?m)^map_status:[ \t]*(.*)$", fields)
+    if len(current) != 1 or current[0].strip() not in ("1", "2", "3", "4", "5", "6"):
+        print("ОШИБКА: нужен один map_stage от 1 до 6 в шапке карты")
+        return 1
+    if status and (len(status) != 1 or status[0].strip() != "building"):
+        print("ОШИБКА: этапы можно отмечать только при map_status: building")
+        return 1
+    line = r"(?m)^- \[([ x])\] Этап " + str(stage) + r" "
+    marks = re.findall(line, section(text, 0))
+    if int(current[0]) > stage and marks == ["x"]:
+        print("ОК: Этап " + str(stage) + " уже отмечен. map_stage: " + current[0])
+        return 0
+    if int(current[0]) != stage or marks != [" "]:
+        print("ОШИБКА: map_stage: " + current[0] + ". Нужна одна строка текущего этапа [ ] в разделе 0")
+        return 1
     if cmd_check(stage, quiet=True) != 0:
         return 1
-    text = read(MAP)
     mark = re.compile(r"(?m)^- \[ \] Этап " + str(stage) + r" ")
-    if not mark.search(text) and not re.search(r"(?m)^- \[x\] Этап " + str(stage) + r" ", text):
-        print("ОШИБКА: в разделе 0 нет строки «- [ ] Этап " + str(stage) + " ...»")
-        return 1
     text = mark.sub("- [x] Этап " + str(stage) + " ", text, count=1)
     text = re.sub(r"(?m)^map_stage:.*$", "map_stage: " + str(stage + 1), text, count=1)
     text = re.sub(r"(?m)^updated:.*$", "updated: " + datetime.date.today().isoformat(), text, count=1)

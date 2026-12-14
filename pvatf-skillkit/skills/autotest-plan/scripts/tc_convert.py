@@ -27,6 +27,9 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))
+import code_source as cs  # noqa: E402
+
 DATA = Path(".gigacode") / "data" / "autotest"
 KEY = re.compile(r"\b[A-Z][A-Z0-9]*-T[0-9]+\b")
 FIELDS = [("title", "Название"), ("key", "Ключ"), ("system", "КЭ"), ("priority", "Приоритет"),
@@ -279,26 +282,6 @@ def from_log(source):
 
 # ---------- код автотеста (любой фреймворк) ----------
 
-def body_at(source, start):
-    """Тело метода: от первой «{» после start до парной «}»."""
-    open_at = source.find("{", start)
-    if open_at < 0:
-        return ""
-    depth = 0
-    for index in range(open_at, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[open_at + 1:index]
-    return source[open_at + 1:]
-
-
-METHOD = re.compile(r"((?:\s*@\w+(?:\.\w+)*(?:\((?:[^()]|\([^()]*\))*\))?)+)\s*(?:public\s+|protected\s+|private\s+|static\s+|final\s+)*"
-                    r"(?:fun\s+|void\s+|[\w<>\[\],\s]+?\s+)(\w+)\s*\(", re.S)
-
-
 def code_steps(body, step_names):
     """Шаги из тела метода по порядку появления."""
     events = []
@@ -329,48 +312,55 @@ def code_steps(body, step_names):
     return steps
 
 
-TEST_ANNOTATION = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b")
+def code_entries(source):
+    entries = cs.methods(source)
+    issues = cs.source_issues(source, entries)
+    if issues:
+        raise LookupError("НЕОДНОЗНАЧНО: " + ". ".join(issues) + ". Проверь объявления тестов в исходнике")
+    return entries
 
 
 def test_methods(source):
-    """Имена тест-методов класса по порядку в файле (аннотации @Test, @ParameterizedTest, @RepeatedTest, @TestFactory)."""
-    return [m.group(2) for m in METHOD.finditer(source) if TEST_ANNOTATION.search(m.group(1))]
+    """Имена тест-методов в порядке объявления, как при разборе исходного кода."""
+    return [m["name"] for m in code_entries(source) if m["kind"] == "test"]
 
 
 def from_code(source, method):
     tc = {"steps": [], "source": "code"}
+    source = cs.blank(source, strings=False)
     techs = sorted({tech for prefix, tech in IMPORT_TECH for imp in re.findall(r"(?m)^\s*import\s+([\w.]+)", source) if prefix in imp})
     tc["source_tech"] = ", ".join(techs)
     step_names, tests, before, after = {}, [], [], []
-    for m in METHOD.finditer(source):
-        notes, name = m.group(1), m.group(2)
-        label = re.search(r"@Step\s*\(\s*(?:value\s*=\s*)?\"([^\"]+)\"", notes)
+    for entry in code_entries(source):
+        notes, name = entry["notes"], entry["name"]
+        label = re.search(r'@(?:\w+\.)*Step\s*\(\s*(?:value\s*=\s*)?"([^"]+)"', notes)
         if label:
             step_names[name] = label.group(1)
-        if TEST_ANNOTATION.search(notes):
-            tests.append((name, notes, m.end()))
-        elif re.search(r"@(BeforeEach|BeforeAll|BeforeMethod|BeforeClass|Before)\b", notes):
-            before.append(m.end())
-        elif re.search(r"@(AfterEach|AfterAll|AfterMethod|AfterClass|After)\b", notes):
-            after.append(m.end())
+        body = source[slice(*entry["body"])]
+        if entry["kind"] == "test":
+            tests.append((name, notes, body, entry["class_name"]))
+        elif entry["kind"] == "before":
+            before.append(body)
+        elif entry["kind"] == "after":
+            after.append(body)
     if method:
         tests = [t for t in tests if t[0] == method]
     if not tests:
         raise ValueError("в файле нет тест-метода" + (" " + method if method else " с @Test"))
     if len(tests) > 1:
         raise LookupError("ТЕСТОВ НЕСКОЛЬКО: " + ", ".join(t[0] for t in tests) + " - запусти с --method <имя метода>")
-    name, notes, end = tests[0]
+    name, notes, body, tc["test_class"] = tests[0]
     tc["test_method"] = name
-    shown = re.search(r"@DisplayName\s*\(\s*\"([^\"]+)\"", notes)
-    tms = re.search(r"@TmsLink\s*\(\s*\"([^\"]+)\"", notes)
+    shown = re.search(r"@(?:\w+\.)*DisplayName\s*\(\s*(?:value\s*=\s*)?\"([^\"]+)\"", notes)
+    tms = re.search(r"@(?:\w+\.)*TmsLink\s*\(\s*(?:value\s*=\s*)?\"([^\"]+)\"", notes)
     tc["title"] = KEY.sub("", shown.group(1)).strip(" :-·") if shown else name
     tc["key"] = tms.group(1) if tms else (KEY.search(shown.group(1)).group() if shown and KEY.search(shown.group(1)) else "")
     tc["tags"] = text("; ".join(t for t in TAG.findall(notes) if not re.match(r"@(Test|DisplayName|TmsLink|Step|ParameterizedTest)\b", t)))
-    pre = [s["action"] for e in before for s in code_steps(body_at(source, e), step_names)]
+    pre = [s["action"] for e in before for s in code_steps(e, step_names)]
     tc["precondition"] = text("; ".join(pre))
-    tc["steps"] = code_steps(body_at(source, end), step_names)
+    tc["steps"] = code_steps(body, step_names)
     for e in after:
-        for s in code_steps(body_at(source, e), step_names):
+        for s in code_steps(e, step_names):
             tc["steps"].append(step("Очистить после теста: " + s["action"].replace("<br>", " "), "", s["expected"]))
     return tc
 
@@ -393,27 +383,48 @@ def next_no_tc_key():
     return NO_TC + "-" + str(max(used, default=0) + 1)
 
 
+def source_id(origin):
+    """Относительная и абсолютная запись одного файла обозначают один источник."""
+    path, sep, method = str(origin).partition("#")
+    return Path(path).resolve().as_posix() + sep + method
+
+
+def original(text):
+    m = re.search(r"(?m)^- Файл источника: (.+?)\s*$", text)
+    return source_id(m.group(1)) if m and m.group(1) != "-" else ""
+
+
 def key_of_origin(origin):
-    """Ключ, под которым этот же старый тест уже разобран: повторный запуск не плодит NOTC-ключи."""
+    wanted = source_id(origin)
     for tc in sorted(DATA.glob("*/TC.md")) if DATA.is_dir() else []:
-        if re.search(r"(?m)^- Файл источника: " + re.escape(origin) + r"\s*$", tc.read_text(encoding="utf-8")):
+        if original(tc.read_text(encoding="utf-8")) == wanted:
             return tc.parent.name
     return ""
 
 
-def option(args, name):
-    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else ""
+def usage():
+    print("Использование: tc_convert.py <файл ТК (.md .xml .json), лог (.log .txt), тест (.java .kt) или каталог allure-results> "
+          "[--key <ключ>] [--method <тест-метод>] [--name <имя теста>]")
+    return 2
 
 
 def main(args):
-    if not args or args[0].startswith("-"):
-        print("Использование: tc_convert.py <файл ТК (.md .xml .json), лог (.log .txt), тест (.java .kt) или каталог allure-results> "
-              "[--key <ключ>] [--method <тест-метод>] [--name <имя теста>]")
-        return 2
+    if not args or args[0].startswith("-") or len(args) % 2 == 0:
+        return usage()
+    options = {}
+    for flag, value in zip(args[1::2], args[2::2]):
+        if flag not in ("--key", "--method", "--name") or flag in options or not value.strip() or value.startswith("--"):
+            return usage()
+        options[flag] = value
     path = Path(args[0])
-    key_arg, method, name = option(args, "--key"), option(args, "--method"), option(args, "--name")
-    if "#" in args[0] and not path.exists():  # «файл#метод»: один тест из класса с несколькими тестами
-        path, method = Path(args[0].split("#", 1)[0]), method or args[0].split("#", 1)[1]
+    key_arg, method, name = (options.get(flag, "") for flag in ("--key", "--method", "--name"))
+    if "#" in args[0] and not path.exists():
+        target, selected = args[0].split("#", 1)
+        if not selected or (method and method != selected):
+            return usage()
+        path, method = Path(target), selected
+    if method and not cs.is_code(path):
+        return usage()
     suffix = path.suffix.lower()
     try:
         source = "" if path.is_dir() else path.read_text(encoding="utf-8-sig")
@@ -434,7 +445,7 @@ def main(args):
         else:
             tc = from_markdown(source)
     except LookupError as error:
-        print(str(error))
+        print(str(error) + (" (" + str(path) + ")" if str(error).startswith("НЕОДНОЗНАЧНО") else ""))
         return 1
     except (ET.ParseError, ValueError) as error:
         print("ФОРМАТ НЕ РАСПОЗНАН: " + str(error))
@@ -443,7 +454,7 @@ def main(args):
     is_code = suffix in (".java", ".kt")
     tc["origin"] = path.as_posix().rstrip("/") + ("#" + tc["test_method"] if is_code else "")  # по нему очередь находит ключ ТК
     if is_code:
-        tc["test_class"] = path.stem  # имя класса старого теста - один в один
+        tc["test_class"] = tc.get("test_class") or path.stem  # имя класса старого теста - один в один
         tc["analysis"] = "нужен"  # шаги из регулярных выражений - черновик, их заменит разбор агентом (code_read.py)
     if key_arg:
         tc["key"] = key_arg
@@ -455,13 +466,24 @@ def main(args):
     if not tc.get("key"):
         print("КЛЮЧА НЕТ: в файле нет ключа тест-кейса вида CODE-T123 - запусти с --key <ключ>")
         return 1
-    tc["key"] = re.sub(r"[^A-Za-z0-9_-]", "", tc["key"])
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", tc["key"]):
+        print("НЕВЕРНЫЙ КЛЮЧ: укажи ключ из букв, цифр, дефиса и подчёркивания")
+        return 1
     steps = [s for s in tc["steps"] if s["action"] or s["expected"]]
     tc["steps"] = steps
     if not steps and not is_code:
         print("ШАГОВ НЕТ: в файле не найдено ни одного шага (таблица «Шаги выполнения», steps, testScript)")
         return 1
     target = DATA / tc["key"] / "TC.md"
+    if target.exists():
+        previous = target.read_text(encoding="utf-8")
+        stored = original(previous)
+        if stored and stored != source_id(tc["origin"]):
+            print("КОНФЛИКТ КЛЮЧА: " + tc["key"] + " уже занят другим источником " + stored + ". TC.md не изменён")
+            return 1
+        if is_code and (target.parent / "PLAN.md").exists():
+            print("ТК: " + tc["key"] + " · план уже есть, повторно не конвертируй")
+            return 0
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(render(tc), encoding="utf-8")
     print("ТК: " + tc["key"] + " · " + (tc.get("title") or "-"))

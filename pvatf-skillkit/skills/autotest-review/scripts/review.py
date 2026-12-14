@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Проверка и оптимизация существующего автотеста (скилл autotest-review). Запуск из корня проекта:
 
+  python3 <скилл>/scripts/review.py find <файл теста> --read-only     - только вывод, без записи плана и компиляции
   python3 <скилл>/scripts/review.py find <файл теста>                 - находки и план правок REVIEW-PLAN.md
   python3 <скилл>/scripts/review.py approve <файл> all|none|R-1,R-3 [--target-only] - какие правки делать
   python3 <скилл>/scripts/review.py start <файл> [--no-compile]       - компиляция до правок, копия, правки скрипта
   python3 <скилл>/scripts/review.py next <файл>                       - задание агенту pvatf-generator на следующую правку
-  python3 <скилл>/scripts/review.py mark <файл> <R-n> <статус>         - статус правки: done / failed / blocked
+  python3 <скилл>/scripts/review.py mark <файл> <R-n|FIX> <статус> [пути] - статус правки: done / failed / blocked
   python3 <скилл>/scripts/review.py check <файл> [--no-compile]       - проверка после правок, компиляция, REVIEW.md
-  python3 <скилл>/scripts/review.py rollback <файл>                   - вернуть все файлы к копии до правок
+  python3 <скилл>/scripts/review.py rollback <файл>                   - откат подтверждённых правок без конфликтов
 
-Файлы - в .gigacode/data/autotest-review/<имя класса>/: REVIEW-PLAN.md (план и статусы),
+Файлы - в .gigacode/data/autotest-review/<класс-хеш>/: REVIEW-PLAN.md (план и статусы),
 backup/ (копия исходников до правок), rules-now.md, docs-now.md, REVIEW.md (итог).
-Повторный запуск любой команды ничего не ломает. Python 3.8+, только стандартная библиотека.
+Повторный find создаёт новый план, для просмотра используй --read-only. Python 3.8+, только стандартная библиотека.
 Код выхода: 0 - выполнено, 1 - есть находки или нельзя по состоянию, 2 - неверные аргументы.
 """
+import hashlib
 import json
 import re
 import shutil
@@ -72,7 +74,8 @@ def norm(path):
 
 
 def folder(target):
-    return DATA / Path(target).stem
+    relative = Path(target).resolve().relative_to(Path.cwd().resolve()).as_posix()
+    return DATA / (Path(target).stem + "-" + hashlib.sha256(relative.encode()).hexdigest()[:16])
 
 
 def head_of(text):
@@ -112,7 +115,7 @@ def load(target):
 
 def walk(root, suffixes):
     for path in sorted(Path(root).rglob("*")):
-        if path.is_file() and path.suffix in suffixes and not (set(path.parts) & SKIP_DIRS):
+        if not path.is_symlink() and path.is_file() and path.suffix in suffixes and not (set(path.parts) & SKIP_DIRS):
             yield path
 
 
@@ -123,7 +126,7 @@ def test_files():
 def source_roots():
     roots = set()
     for path in Path(".").rglob("src"):
-        if path.is_dir() and not (set(path.parts) & SKIP_DIRS):
+        if not path.is_symlink() and path.is_dir() and not (set(path.parts) & SKIP_DIRS):
             roots.add(path)
     return sorted(roots)
 
@@ -239,7 +242,7 @@ def windows(lines, skip):
 
 # ---------- find ----------
 
-def cmd_find(target):
+def cmd_find(target, read_only=False):
     target = Path(target)
     if not target.is_file() or target.suffix != ".java":
         return fail("НЕТ ФАЙЛА: " + str(target) + " - нужен путь к .java тест-классу от корня проекта")
@@ -247,7 +250,7 @@ def cmd_find(target):
     if "@Test" not in text:
         return fail("НЕ ТЕСТ: в " + str(target) + " нет @Test - проверяются только тест-классы", 1)
     path, old, head = load(target)
-    if old is not None and head.get("review_status") == "fixing":
+    if not read_only and old is not None and head.get("review_status") == "fixing":
         return fail("ПРАВКИ ИДУТ: review_status fixing - сначала check или rollback", 1)
     lines = text.splitlines()
     rel = norm(target)
@@ -307,14 +310,15 @@ def cmd_find(target):
         add("DUP", rel + ":" + ",".join(str(s) for s in starts), "блок из " + str(DUP_LINES) + "+ строк, повторов "
             + str(len(starts) + len(deps)) + " - метод в классе шагов: `" + block.split("\n")[0][:80] + "`",
             "agent", "; ".join(deps[:10]) or "-")
-    plan = ["---", "review_status: found", "file: " + rel, "class: " + target.stem, "target_only: no",
-            "compile_before: -", "compile_after: -", "check_rounds: 0", "---", "", "# План проверки " + target.stem, "",
+    plan = ["---", "review_status: " + ("found" if items else "checked"), "file: " + rel, "class: " + target.stem, "target_only: no",
+            "source_sha256: " + digest(target), "compile_before: -", "compile_after: -", "check_rounds: 0", "---", "", "# План проверки " + target.stem, "",
             "## Правки", "", "| R | Тип | Где | Что сделать | Кто | Зависимые тесты | Статус |",
             "|---|-----|-----|-------------|-----|-----------------|--------|"]
     plan += ["| " + " | ".join(esc(c) for c in item) + " |" for item in items] or ["| - | нет | - | находок нет | - | - | - |"]
     plan += ["", "## Журнал", "", "| Кто | Что |", "|-----|-----|", "| review | find -> находок " + str(len(items)) + " |", ""]
-    folder(target).mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(plan), encoding="utf-8")
+    if not read_only:
+        folder(target).mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(plan), encoding="utf-8")
     counts = {}
     for item in items:
         counts[item[4]] = counts.get(item[4], 0) + 1
@@ -322,7 +326,7 @@ def cmd_find(target):
           + str(counts.get("agent", 0)) + " · человеку " + str(counts.get("human", 0)))
     for item in items:
         print(" | ".join(item[:6]))
-    print("ПЛАН: " + str(path))
+    print("ТОЛЬКО ЧТЕНИЕ: план, исходники и сборка не менялись" if read_only else "ПЛАН: " + str(path))
     print(json.dumps({"file": rel, "items": len(items), "by": counts}, ensure_ascii=False))
     return 0 if items else 1
 
@@ -335,13 +339,22 @@ def cmd_approve(target, choice, target_only):
         return fail("НЕТ REVIEW-PLAN.md: сначала find")
     if head.get("review_status") not in ("found", "approved"):
         return fail("review_status " + head.get("review_status", "-") + " - выбор правок только до start", 1)
+    if choice != "none" and (head.get("file") != target or not Path(target).is_file()
+                             or head.get("source_sha256") != digest(Path(target))):
+        return fail("ТЕСТ ИЗМЕНИЛСЯ: повтори find и согласуй правки по новым строкам", 1)
     items = rows_of(text, "Правки")
+    if not items or any(len(i) != 7 or not re.fullmatch(r"R-[0-9]+", i[0]) for i in items):
+        return fail("ПОВРЕЖДЁН ПЛАН: проверь таблицу и повтори find", 1)
     ids = {i[0] for i in items}
+    if len(ids) != len(items):
+        return fail("ПОВРЕЖДЁН ПЛАН: повторяются номера правок", 1)
     if choice == "all":
         wanted = ids
     elif choice == "none":
         wanted = set()
     else:
+        if not re.fullmatch(r"R-[0-9]+(?:,\s*R-[0-9]+)*", choice):
+            return fail("выбор правок: all, none или номера через запятую")
         wanted = {c.strip() for c in choice.split(",") if c.strip()}
         unknown = wanted - ids
         if unknown:
@@ -369,7 +382,7 @@ def snapshot(dest):
     manifest = []
     for root in source_roots():
         for path in root.rglob("*"):
-            if path.is_file() and not (set(path.parts) & SKIP_DIRS):
+            if not path.is_symlink() and path.is_file() and not (set(path.parts) & SKIP_DIRS):
                 copy = dest / "files" / path.as_posix()
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, copy)
@@ -378,19 +391,66 @@ def snapshot(dest):
     return manifest
 
 
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def record_edits(target, paths, validate=False, require_change=False):
+    """Фиксировать результат сразу после правки. check не присваивает чужие изменения."""
+    dest = folder(target) / "backup"
+    log = dest / "edits.json"
+    edits = json.loads(read(log) if log.exists() or validate else "{}")
+    if not isinstance(edits, dict) or not all(isinstance(pair, list) and len(pair) == 2 for pair in edits.values()):
+        raise ValueError("повреждён журнал правок")
+    modified = False
+    for value in paths:
+        path = Path(value)
+        if path.is_absolute() or ".." in path.parts or "src" not in path.parts or path.suffix not in (".java", ".kt"):
+            raise ValueError("Нужен путь к исходнику от корня проекта: " + value)
+        if path.resolve() != Path.cwd() / path or not path.is_file():
+            raise ValueError("Нет обычного файла проекта: " + value)
+        name = path.as_posix()
+        before = digest(dest / "files" / name)
+        after = digest(path)
+        previous = edits.get(name, [before, before])
+        if before != previous[0]:
+            raise ValueError("повреждена резервная копия: " + name)
+        modified = modified or previous[1] != after
+        if before != after:
+            edits[name] = [before, after]
+        else:
+            edits.pop(name, None)
+    if require_change and not modified:
+        raise ValueError("нет новых изменений в указанных файлах. Уточни результат у агента")
+    if validate:
+        changed, created = changed_files(target)
+        missing = [n for n in changed + created if n.endswith((".java", ".kt"))
+                   and (n not in edits or digest(Path(n)) != edits[n][1])]
+        if missing:
+            raise ValueError("изменения вне журнала, сверь с ответом агента: " + ", ".join(missing))
+    log.write_text(json.dumps(edits, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def changed_files(target):
     dest = folder(target) / "backup"
     try:
-        manifest = json.loads(read(dest / "manifest.json") or "[]")
+        manifest = json.loads(read(dest / "manifest.json"))
     except ValueError:
-        return [], []
+        raise ValueError("список резервных копий повреждён или отсутствует")
+    if not isinstance(manifest, list) or not manifest or not all(isinstance(n, str) for n in manifest):
+        raise ValueError("некорректный список резервных копий")
+    for name in manifest:
+        path, copy = Path(name), dest / "files" / name
+        if (path.is_absolute() or ".." in path.parts or "src" not in path.parts or set(path.parts) & SKIP_DIRS
+                or path.resolve() != Path.cwd() / path or copy.resolve() != Path.cwd() / copy or not copy.is_file()):
+            raise ValueError("исходная копия отсутствует или путь некорректен: " + name)
     known = set(manifest)
     changed = [p for p in manifest
                if not Path(p).is_file() or Path(p).read_bytes() != (dest / "files" / p).read_bytes()]
     created = []
     for root in source_roots():
         for path in root.rglob("*"):
-            if path.is_file() and path.as_posix() not in known and not (set(path.parts) & SKIP_DIRS):
+            if not path.is_symlink() and path.is_file() and path.as_posix() not in known and not (set(path.parts) & SKIP_DIRS):
                 created.append(path.as_posix())
     return changed, sorted(created)
 
@@ -487,6 +547,11 @@ def cmd_start(target, compile_on):
         return 0
     if status != "approved":
         return fail("review_status " + str(status) + " - сначала approve", 1)
+    source = Path(target)
+    if "src" not in source.parts or set(source.parts) & SKIP_DIRS:
+        return fail("НЕТ ИСХОДНИКА ДЛЯ КОПИИ: нужен тест в каталоге src проекта", 1)
+    if head.get("file") != source.as_posix() or not source.is_file() or head.get("source_sha256") != digest(source):
+        return fail("ТЕСТ ИЗМЕНИЛСЯ или план старого формата. Повтори find и согласуй правки по новым строкам", 1)
     import scaffold
     scaffold.core_decide()
     scaffold.core_snapshot(folder(target) / "CORE-BASE.json")  # MR-57: check сравнит готовое ядро с этим снимком
@@ -500,12 +565,20 @@ def cmd_start(target, compile_on):
         for d in details:
             print("КОМПИЛЯЦИЯ " + d)
         return fail("ПРОЕКТ НЕ КОМПИЛИРУЕТСЯ ДО ПРАВОК - правки не начинаю", 1)
+    if head["source_sha256"] != digest(source):
+        return fail("ТЕСТ ИЗМЕНИЛСЯ во время компиляции. Повтори find и согласуй правки по новым строкам", 1)
     dest = folder(target) / "backup"
+    if dest.resolve() != Path.cwd() / dest:
+        return fail("ОТКАЗ: каталог резервной копии перенаправлен", 1)
     if dest.exists():
         shutil.rmtree(dest)
     files = snapshot(dest)
+    record_edits(target, [])
+    (folder(target) / "errors.md").unlink(missing_ok=True)  # ошибки предыдущей проверки не относятся к новой
     found, count = write_rules(target)
     done, after, count = apply_constants(head["file"], items)
+    if done:
+        record_edits(target, [head["file"]])
     text = shift_lines(text, head["file"], after, count)
     for rid in done:
         text = re.sub(r"(?m)^(\| " + re.escape(rid) + r" \|(?:(?:[^|\n\\]|\\.)*\|){5}) *\w+ *\|$",
@@ -552,21 +625,42 @@ def cmd_next(target):
              "- Конспект документации: " + root + "/" + str(folder(target) / "docs-now.md"),
              "- Как писать проверки: " + str(SKILL / "references" / "matchers.md"),
              "- Зависимые тесты, которые эта правка тоже меняет (больше никакие): " + deps]
+    lines.append("- В ответе перечисли все изменённые и созданные файлы от корня проекта в строке «Файлы».")
+    if head.get("target_only") == "yes":
+        lines.append("- Не изменяй другие тест-классы, в том числе при исправлении ошибок check.")
     if head.get("target_only") == "yes" and item[5] != "-":
         lines.append("- Зависимые тесты НЕ меняй, даже если там тот же код: " + item[5])
     print("\n".join(lines))
     return 0
 
 
-def cmd_mark(target, rid, status):
+def cmd_mark(target, rid, status, files):
     path, text, head = load(target)
     if text is None:
         return fail("НЕТ REVIEW-PLAN.md")
-    if status not in ("done", "failed", "blocked", "approved"):
-        return fail("статус - один из: done, failed, blocked, approved")
+    if head.get("review_status") != "fixing":
+        return fail("mark только после start", 1)
+    if status == "done" and not files:
+        return fail("НЕ ОТМЕЧЕНО: для done нужны пути от корня проекта", 1)
+    if status not in ("done", "failed", "blocked"):
+        return fail("статус - один из: done, failed, blocked")
+    if head.get("target_only") == "yes":
+        for name in files:
+            file = Path(name)
+            if file.is_absolute() or file.resolve() != Path.cwd() / file or ".." in file.parts:
+                return fail("НЕ ОТМЕЧЕНО: нужен путь к исходнику от корня проекта", 1)
+            if file.as_posix() != head["file"] and file.suffix in (".java", ".kt"):
+                original = folder(target) / "backup" / "files" / file
+                if "@Test" in read(file) or "@Test" in read(original):
+                    return fail("НЕ ОТМЕЧЕНО: изменение зависимых тестов не одобрено, остановись и покажи пути", 1)
+    if rid == "FIX" and (folder(target) / "errors.md").is_file():
+        record_edits(target, files, validate=True, require_change=status == "done")
+        print("ОТМЕЧЕНО: FIX " + status + " - дальше check")
+        return 0
     pattern = re.compile(r"(?m)^(\| " + re.escape(rid) + r" \|(?:(?:[^|\n\\]|\\.)*\|){5}) *\w+ *\|$")
-    if not pattern.search(text):
-        return fail("в плане нет правки " + rid, 1)
+    if not any(row[0] == rid and row[-1] == "approved" for row in rows_of(text, "Правки")):
+        return fail("нет одобренной правки " + rid, 1)
+    record_edits(target, files, validate=True, require_change=status == "done")
     text = pattern.sub(lambda m: m.group(1) + " " + status + " |", text, count=1)
     path.write_text(journal(text, rid + " -> " + status), encoding="utf-8")
     left = [i[0] for i in rows_of(text, "Правки") if i[-1] == "approved"]
@@ -604,11 +698,18 @@ def cmd_check(target, compile_on):
     path, text, head = load(target)
     if text is None:
         return fail("НЕТ REVIEW-PLAN.md")
-    if head.get("review_status") not in ("fixing", "checked"):
+    if head.get("review_status") == "checked":
+        print("ПРОВЕРКА ЗАВЕРШЕНА: см. " + ("REVIEW-PLAN.md" if head.get("compile_before") == "-" else "REVIEW.md"))
+        return 0
+    if head.get("review_status") != "fixing":
         return fail("review_status " + head.get("review_status", "-") + " - check только после start", 1)
     left = [i[0] for i in rows_of(text, "Правки") if i[-1] == "approved"]
     if left:
         return fail("НЕ СДЕЛАНЫ: " + ", ".join(left) + " - сначала next/mark по каждой", 1)
+    try:
+        record_edits(target, [], validate=True)
+    except ValueError as error:
+        return fail("НЕ ОТМЕЧЕНО: " + str(error), 1)
     changed, created = changed_files(target)
     findings = []
     backup = folder(target) / "backup" / "files"
@@ -656,14 +757,34 @@ def cmd_rollback(target):
     dest = folder(target) / "backup"
     if not (dest / "manifest.json").is_file():
         return fail("НЕТ КОПИИ: правки не начинались (start не запускался) - откатывать нечего", 1)
-    changed, created = changed_files(target)
-    # откатываются только файлы этой проверки: тест-класс и файлы, названные в REVIEW-PLAN.md (правки,
-    # «Где», ответы агента); остальные изменения сделал человек или другой процесс - их не трогаем
-    plan_text = read(path) + "\n" + "\n".join(read(f) for f in sorted(folder(target).glob("*.md")))
-    own = lambda p: p == Path(target).as_posix() or p in plan_text or Path(p).name in plan_text
-    foreign = [p for p in changed + created if not own(p)]
-    changed = [p for p in changed if own(p)]
-    created = [p for p in created if own(p)]
+    try:
+        changed, created = changed_files(target)
+    except (ValueError, OSError) as error:
+        return fail("ОТКАТ НЕ ВЫПОЛНЕН: " + str(error), 1)
+    log = dest / "edits.json"
+    if (not log.is_file() or head.get("review_status") not in ("fixing", "checked")
+            or head.get("compile_before") not in ("ok", "skipped") or head.get("file") != Path(target).as_posix()):
+        return fail("ОТКАТ НЕ ВЫПОЛНЕН: нет подтверждённых правок этой проверки", 1)
+    try:
+        edits = json.loads(read(log))
+    except ValueError:
+        return fail("ОТКАТ НЕ ВЫПОЛНЕН: повреждён журнал правок", 1)
+    if not isinstance(edits, dict):
+        return fail("ОТКАТ НЕ ВЫПОЛНЕН: повреждён журнал правок", 1)
+    foreign = [n for n in changed + created if n not in edits]
+    conflicts = []
+    for name, pair in edits.items():
+        file, copy = Path(name), dest / "files" / name
+        if (name not in changed + created or not file.is_file() or file.resolve() != Path.cwd() / file
+                or file.stat().st_nlink > 1 or pair != [digest(copy), digest(file)]
+                or (name in created and pair[0] is not None) or (name in changed and pair[0] is None)):
+            conflicts.append(name)
+    if not edits and foreign:
+        return fail("ОТКАТ НЕ ВЫПОЛНЕН: нет подтверждённых правок, файлы не тронуты", 1)
+    if conflicts:
+        return fail("КОНФЛИКТ ОТКАТА: файлы изменились после правки, ничего не тронуто: " + ", ".join(conflicts), 1)
+    changed = [p for p in changed if p in edits]
+    created = [p for p in created if p in edits]
     for p in changed:
         Path(p).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(dest / "files" / p, p)
@@ -679,23 +800,41 @@ def cmd_rollback(target):
     for p in created:
         print("  удалён " + p)
     for p in foreign:
-        print("  НЕ ТРОНУТ " + p + " - изменён не этой проверкой (нет в плане проверки): решить человеку")
+        print("  НЕ ТРОНУТ " + p + " - изменён не этой проверкой (нет подтверждённой правки): решить человеку")
     return 0
 
 
 def main(args):
     commands = ("find", "approve", "start", "next", "mark", "check", "rollback")
     if len(args) < 2 or args[0] not in commands:
-        print("Использование: review.py find|start|next|check|rollback <файл теста> | approve <файл> all|none|R-1,R-3 [--target-only] | mark <файл> <R-n> <статус>")
+        print("Использование: review.py find <файл теста> [--read-only] | start|next|check|rollback <файл теста> | approve <файл> all|none|R-1,R-3 [--target-only] | mark <файл> <R-n> <статус>")
         return 2
     command, target = args[0], args[1]
+    if "--read-only" in args and (command != "find" or args[2:] != ["--read-only"]):
+        return fail("ТОЛЬКО ЧТЕНИЕ: используй review.py find <файл> --read-only")
+    try:
+        target = Path(target).resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return fail("Нужен путь внутри проекта", 1)
     if command == "approve":
-        return cmd_approve(target, args[2], "--target-only" in args) if len(args) >= 3 else fail("approve <файл> all|none|R-1,R-3")
+        if len(args) < 3 or args[3:] not in ([], ["--target-only"]):
+            return fail("approve <файл> all|none|R-1,R-3 [--target-only]")
+        return cmd_approve(target, args[2], "--target-only" in args)
     if command == "mark":
-        return cmd_mark(target, args[2], args[3]) if len(args) >= 4 else fail("mark <файл> <R-n> <статус>")
+        if len(args) < 4:
+            return fail("mark <файл> <R-n|FIX> <статус> [пути]")
+        try:
+            return cmd_mark(target, args[2], args[3], args[4:])
+        except (ValueError, OSError) as error:
+            return fail("НЕ ОТМЕЧЕНО: " + str(error), 1)
+    allowed = {"find": ["--read-only"], "start": ["--no-compile"], "check": ["--no-compile"]}
+    if args[2:] and args[2:] != allowed.get(command):
+        return fail("НЕВЕРНО: проверь флаги команды " + command)
     if command in ("start", "check"):
         return {"start": cmd_start, "check": cmd_check}[command](target, "--no-compile" not in args)
-    return {"find": cmd_find, "next": cmd_next, "rollback": cmd_rollback}[command](target)
+    if command == "find":
+        return cmd_find(target, "--read-only" in args)
+    return {"next": cmd_next, "rollback": cmd_rollback}[command](target)
 
 
 if __name__ == "__main__":

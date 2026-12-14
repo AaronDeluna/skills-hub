@@ -18,6 +18,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))
+import map_state  # noqa: E402
+
 MIGRATION = Path(".gigacode") / "data" / "migration"
 SKILL_DIR = Path(__file__).resolve().parent.parent
 EMPTY_WORDS = re.compile(
@@ -341,15 +344,15 @@ def check_doc_refs(text):
             problems.append("ссылка " + ref.group() + " - такой записи нет в doc-notes/" + tech + ".md")
 
 
-def unit_order(map_text):
-    """ID юнитов раздела 4 карты сверху вниз."""
+def unit_rows(map_text, errors):
+    """Строки юнитов раздела 4 в порядке выполнения."""
     m = re.search(r"(?m)^## 4\.[^\n]*\n", map_text)
     if not m:
         return []
     body = map_text[m.end():]
     nxt = re.search(r"(?m)^## ", body)
     body = body[:nxt.start()] if nxt else body
-    return [row[0] for row in (cells(l) for l in body.split("\n")) if len(row) >= 8 and re.fullmatch(r"M-[0-9]+", row[0])]
+    return map_state.units(body, errors)[0]
 
 
 def created_by(text):
@@ -473,8 +476,12 @@ def main(args):
         return cmd_new(args)
     map_text = read(MIGRATION / "MIGRATION-MAP.md")
     units = MIGRATION / "units"
-    order = unit_order(map_text)
-    total = 0
+    errors = []
+    by_id = {row[0]: row for row in unit_rows(map_text, errors)}
+    order = list(by_id)
+    for problem in errors:
+        print("Карта: " + problem)
+    total = len(errors)
     if args[0] == "all":
         if not units.is_dir() and not order:
             print("Карточек нет: папки " + str(units) + " нет. Запускай из корня проекта, где лежит .gigacode/")
@@ -500,7 +507,12 @@ def main(args):
         pos = order.index(path.stem) if path.stem in order else len(order)
         for uid in order[:pos]:
             created_earlier.update(created_by(read(units / (uid + ".md"))))
-        if args[0] == "all" and front(text, "status") != "todo":
+        row = by_id.get(path.stem)
+        status = front(text, "status")
+        if row and (front(text, "id") != path.stem or front(text, "type") != row[2] or status != row[7]):
+            print("шапка " + path.stem + ": проверь id, type, status. В карте " + row[0] + ", " + row[2] + ", " + row[7])
+            total += 1
+        if args[0] == "all" and status != "todo":
             continue
         if front(text, "type") == "tech":
             check_tech(text, map_text)
