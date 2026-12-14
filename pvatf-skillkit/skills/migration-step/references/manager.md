@@ -55,7 +55,8 @@ git status --short
 ## Цикл подшага
 
 Для каждого подшага по порядку (как в `references/tech-flow.md`, п.2; подшаги `разбор` и
-`review` делаешь сам, как раньше):
+`review` ведёшь сам, как раньше; правку кода по находкам `review` делает агент `pvatf-executor` -
+`references/review-subagent.md`, п.4):
 
 1. **Пакет.** `unit.py recite M-<nnn> S-<nn>` и `unit.py rules M-<nnn> S-<nn>`. Подшагу
    статус `in-progress`.

@@ -34,7 +34,7 @@ MIGRATION = DATA / "migration"
 AUTOTEST = DATA / "autotest"
 REVIEW = DATA / "autotest-review"
 AGENTS = Path(".gigacode") / "agents"
-AGENT_NAMES = ["pvatf-checker", "pvatf-code-analyst", "pvatf-docs", "pvatf-env-fixer", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer"]
+AGENT_NAMES = ["pvatf-checker", "pvatf-code-analyst", "pvatf-docs", "pvatf-env-fixer", "pvatf-examples", "pvatf-executor", "pvatf-generator", "pvatf-judge", "pvatf-manager", "pvatf-marker", "pvatf-markup-analyst", "pvatf-reviewer", "pvatf-runner"]
 BATCH_LIMIT = 5
 STATUSES = ["todo", "in-progress", "done", "blocked"]
 
@@ -449,7 +449,7 @@ def autotest(args):
             want = known[0]
             print("ЗАМЕТКА: " + args[0] + " уже разобран под ключом " + want + " - дальше Шаг 2 с аргументом «autotest " + want + "»")
         else:
-            say("autotest-plan", "новый тест-кейс из артефакта " + want + " - разбор, проверка, план")
+            say("autotest-plan " + want, "новый тест-кейс из артефакта " + want + " - разбор, проверка, план")
             return
     rows = []
     for plan in sorted(AUTOTEST.glob("*/PLAN.md")) if AUTOTEST.is_dir() else []:
