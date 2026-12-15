@@ -1,7 +1,7 @@
-# Версия пакета pvatf-openspec: 0.4.0
+# Версия пакета pvatf-openspec: 0.5.0
 # Единственная схема набора pvatf-openspec для проекта автотестов на фрейме PVATF.
 # Вид изменения - ключ `x-pvatf-kind` в .openspec.yaml изменения: autotest, autotest-class, env-setup,
-# frame-update, de-pvatf-autotest-review, markup, deps-review. Миграции здесь нет: её ведёт набор pvatf-skillkit.
+# frame-update, pvatf-kit-autotest-review, markup, deps-review. Миграции здесь нет: её ведёт набор pvatf-skillkit.
 # Содержимое артефактов пишут скрипты: у автотеста - os_artifacts.py, у других работ - os_work.py
 # (os_artifacts.py передаёт ему команду сам). Модель артефакты руками не пишет и не правит.
 name: pvatf-autotests
@@ -16,7 +16,7 @@ artifacts:
       Не создавай и не меняй файл сам. Запусти команду. Таймаут - 600 секунд:
 
       ```
-      python3 .gigacode/skills/de-pvatf-autotest-plan/scripts/os_artifacts.py proposal <имя изменения>
+      python3 .gigacode/skills/pvatf-kit-autotest-plan/scripts/os_artifacts.py proposal <имя изменения>
       ```
 
       Выполни действие по коду:
@@ -41,7 +41,7 @@ artifacts:
       Не создавай и не меняй файл сам. Запусти команду. Таймаут - 600 секунд:
 
       ```
-      python3 .gigacode/skills/de-pvatf-autotest-plan/scripts/os_artifacts.py tc <имя изменения>
+      python3 .gigacode/skills/pvatf-kit-autotest-plan/scripts/os_artifacts.py tc <имя изменения>
       ```
 
       Выполни действие по коду:
@@ -64,7 +64,7 @@ artifacts:
       Не создавай и не меняй файл сам. Запусти команду. Таймаут - 600 секунд:
 
       ```
-      python3 .gigacode/skills/de-pvatf-autotest-plan/scripts/os_artifacts.py design <имя изменения>
+      python3 .gigacode/skills/pvatf-kit-autotest-plan/scripts/os_artifacts.py design <имя изменения>
       ```
 
       Выполни действие по коду:
@@ -72,13 +72,13 @@ artifacts:
       | Код | Что делаешь |
       |-----|-------------|
       | 0 | Покажи строки `ИТОГ` и `ФАЙЛ` |
-      | 1 | Выполни строки `НУЖНО` через скилл `de-pvatf-autotest-plan`. В его таблице найди шаг для каждой строки. Снова запусти команду |
+      | 1 | Выполни строки `НУЖНО` через скилл `pvatf-kit-autotest-plan`. В его таблице найди шаг для каждой строки. Снова запусти команду |
       | 2 | Покажи вывод и остановись |
 
       У другого вида работы `design.md` - состояние проекта и план работ по данным скиллов набора.
       Если код 1, запусти скилл из строки `НУЖНО`, выполни его `SKILL.md` и снова запусти команду.
 
-      Если скрипт требует окружение, запусти `de-pvatf-env-check` в режиме из строки.
+      Если скрипт требует окружение, запусти `pvatf-kit-env-check` в режиме из строки.
       Если окружение не настроилось, остановись.
       Если одна и та же строка `НУЖНО` появилась 3 раза подряд без ответа человека, покажи её и остановись.
 
@@ -101,7 +101,7 @@ artifacts:
       Не создавай и не меняй файл сам. Запусти команду. Таймаут - 600 секунд:
 
       ```
-      python3 .gigacode/skills/de-pvatf-autotest-plan/scripts/os_artifacts.py tasks <имя изменения>
+      python3 .gigacode/skills/pvatf-kit-autotest-plan/scripts/os_artifacts.py tasks <имя изменения>
       ```
 
       Если код 0, покажи строки `ИТОГ` и `ФАЙЛ`.
@@ -126,7 +126,7 @@ apply:
 
     Автотест.
 
-    Запусти скилл `de-pvatf-autotest-gen` с ключом ТК этого изменения.
+    Запусти скилл `pvatf-kit-autotest-gen` с ключом ТК этого изменения.
     Если `os_work.py next` напечатал строку `ТЕСТ`, используй ключ из неё. Сделай только этот тест.
     Выполни его шаги 1-9. Порядок G, повторы, сборка, проверка и запуск описаны только там.
 
@@ -139,7 +139,7 @@ apply:
     После работы скилла запусти:
 
     ```
-    python3 .gigacode/skills/de-pvatf-orchestrator/scripts/os_work.py next <имя изменения>
+    python3 .gigacode/skills/pvatf-kit-orchestrator/scripts/os_work.py next <имя изменения>
     ```
 
     Для изменения с одним тестом архив разрешён в двух случаях:
@@ -154,7 +154,7 @@ apply:
 
     1. Возьми первую задачу без отметки.
     2. Запусти скилл из задачи. Передай ему данные задачи.
-       Если скилл задачи - `de-pvatf-orchestrator`, открой его файл из задачи и выполни этот файл.
+       Если скилл задачи - `pvatf-kit-orchestrator`, открой его файл из задачи и выполни этот файл.
     3. Выполни `SKILL.md` этого скилла только для этой задачи.
     4. Выбери действие по итогу:
 

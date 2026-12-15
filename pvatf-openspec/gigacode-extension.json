@@ -1,6 +1,6 @@
 {
   "name": "pvatf-openspec",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Скиллы PVATF поверх OpenSpec: автотесты, окружение и обновление фрейма, ревью, разметка, зависимости",
   "contextFileName": "GIGACODE.md",
   "skills": "skills",

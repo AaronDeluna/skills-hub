@@ -39,7 +39,7 @@
 |---|---|---|---|
 | `de-workflow` | proposal → specs → design → tasks | Разработка без встроенного QA-этапа | `openspec/config.yaml` как есть |
 | `de-workflow-with-qa` | proposal → specs → specs-validation → design → tasks; test-coverage параллельно с design | Тестирование встроено в флоу: валидация спеки, ручные тест-кейсы по чек-листу проверок (параллельно с design, не блокируют его), мастер ТК `openspec/testcases/` | `openspec/config-qa-change-name-to-config-when-use.yaml`, скопированный как `openspec/config.yaml` |
-| `pvatf-autotests` | proposal → tc → design → tasks | Автотесты на фрейме PVATF по тест-кейсам из TMS: отдельный проект автотестов. Вызов - `/opsx-de-pvatf` | `openspec/config-example/config.yaml`, скопированный как `openspec/config.yaml` |
+| `pvatf-autotests` | proposal → tc → design → tasks | Автотесты на фрейме PVATF по тест-кейсам из TMS: отдельный проект автотестов. Вызов - `/opsx-pvatf-kit` | `openspec/config-example/config.yaml`, скопированный как `openspec/config.yaml` |
 
 Не копируйте в проект вторую основную схему и не задавайте основную схему для отдельного изменения (`openspec new change --schema ...`): QA-шаги скиллов включаются по файлам проекта, а не по схеме изменения, поэтому проект с двумя основными схемами будет работать неправильно. Набор скиллов и команд один на все схемы.
 Исключение - `pvatf-autotests`. В отдельном проекте автотестов она единственная основная схема. В репозитории сервиса, где уже стоит de-workflow, скопируйте только каталог `openspec/schemas/pvatf-autotests/`, `schema:` в `config.yaml` не меняйте: изменения набора создаются с явной схемой (`openspec new change --schema pvatf-autotests`), это делает скрипт набора `os_work.py`.
@@ -63,7 +63,7 @@
    gigacode --version
    ```
 
-3. Для `de-workflow-with-qa` и `pvatf-autotests`: Python 3.8+ — гейт-скрипты схемы (`check_gate.py`, `check_context_usage.py`, `check_tc_uniqueness.py`) и скрипты библиотечных скиллов. Базовой и лёгкой схемам Python не нужен (кроме `openspec-de-audit-change`, у которого свои скрипты). Для `pvatf-autotests` Python нужен скриптам скиллов `de-pvatf-*`.
+3. Для `de-workflow-with-qa` и `pvatf-autotests`: Python 3.8+ — гейт-скрипты схемы (`check_gate.py`, `check_context_usage.py`, `check_tc_uniqueness.py`) и скрипты библиотечных скиллов. Базовой и лёгкой схемам Python не нужен (кроме `openspec-de-audit-change`, у которого свои скрипты). Для `pvatf-autotests` Python нужен скриптам скиллов `pvatf-kit-*`.
 
 ---
 
@@ -81,14 +81,14 @@
 | `commands/opsx-de-*.md` (16) | `.gigacode/commands/opsx-de-*.md` | всегда | слияние |
 | `skills/de-qa-*/` (6) | `.gigacode/skills/de-qa-*/` | схема with-qa; `de-qa-testcase-gen` — пока `testgen_skill` в конфиге называет его | слияние |
 | `skills/de-dev-subagent-apply/` | `.gigacode/skills/de-dev-subagent-apply/` | если `apply` будет в режиме `subagents` (README, «Режим реализации») | слияние |
-| `skills/de-pvatf-*/` (7) | `.gigacode/skills/de-pvatf-*/` | схема `pvatf-autotests` | слияние |
-| `commands/opsx-de-pvatf.md` | `.gigacode/commands/opsx-de-pvatf.md` | схема `pvatf-autotests` | слияние |
+| `skills/pvatf-kit-*/` (7) | `.gigacode/skills/pvatf-kit-*/` | схема `pvatf-autotests` | слияние |
+| `commands/opsx-pvatf-kit.md` | `.gigacode/commands/opsx-pvatf-kit.md` | схема `pvatf-autotests` | слияние |
 
 Агенты `pvatf-autotests` расширение не ставит - копируйте их всегда, и при расширении, и при ручном копировании:
 
 | Источник в пакете | В проекте | Нужен | Обновление |
 |---|---|---|---|
-| `agents/*.md` (10) | `.gigacode/agents/` | схема `pvatf-autotests` | слияние |
+| `agents/*.md` (11) | `.gigacode/agents/` | схема `pvatf-autotests` | слияние |
 
 ### Каталог `openspec/` — всегда
 
@@ -248,7 +248,7 @@ openspec schema validate de-workflow-lite
 python3 openspec/schemas/de-workflow-with-qa/scripts/check_gate.py --help
 # pvatf-autotests:
 openspec schema validate pvatf-autotests
-python3 .gigacode/skills/de-pvatf-orchestrator/scripts/os_work.py next
+python3 .gigacode/skills/pvatf-kit-orchestrator/scripts/os_work.py next
 ```
 
 Скиллы:
@@ -262,21 +262,22 @@ python3 .gigacode/skills/de-pvatf-orchestrator/scripts/os_work.py next
   # with-qa:
   ls .gigacode/skills/{de-qa-quality-gate,de-qa-validation-loop,de-qa-checklist,de-qa-testcase-gen,de-qa-spec-coverage,de-qa-gap-closer}/SKILL.md
   # pvatf-autotests:
-  ls .gigacode/skills/de-pvatf-*/SKILL.md | wc -l      # 7
-  ls .gigacode/agents/pvatf-*.md | wc -l               # 10
+  ls .gigacode/skills/pvatf-kit-*/SKILL.md | wc -l      # 7
+  ls .gigacode/agents/pvatf-*.md | wc -l               # 11
+  grep -h -A1 '^metadata:' .gigacode/skills/pvatf-kit-*/SKILL.md | grep version   # версия каждого скилла, 7 строк
   ```
 
 Ошибки валидации схемы обычно означают, что `config.yaml` повреждён или шаблоны скопированы не полностью — повторите копирование `openspec/`.
 
 Быстрая проверка в агенте: `/opsx-de-explore` — он ничего не создаёт. Полный старт: `/opsx-de-propose` с кодом задачи в имени изменения (`<код>-<описание>`, lowercase).
 
-Для `pvatf-autotests`: `os_work.py next` печатает `ИЗМЕНЕНИЯ: нет` и `ДЕЙСТВИЕ: создай изменение ...`. Старт работы - `/opsx-de-pvatf <просьба>`, например `/opsx-de-pvatf сгенерируй автотест по CMN-T120`.
+Для `pvatf-autotests`: `os_work.py next` печатает `ИЗМЕНЕНИЯ: нет` и `ДЕЙСТВИЕ: создай изменение ...`. Старт работы - `/opsx-pvatf-kit <просьба>`, например `/opsx-pvatf-kit сгенерируй автотест по CMN-T120`.
 
 ---
 
 ## pvatf-autotests: как пользоваться
 
-В чате GigaCode: `/opsx-de-pvatf <просьба>` (или команда `/pvatf <просьба>`).
+В чате GigaCode: `/opsx-pvatf-kit <просьба>` (или команда `/pvatf <просьба>`).
 
 | Просьба | Изменение |
 |---------|-----------|
@@ -380,6 +381,21 @@ gigacode extensions update openspec-de
 3. Ссылки на старые пути: поиск `integration/` и `-plan.md` по `openspec/specs/` и `openspec/changes/` (кроме `archive/`), в with-qa — ещё по `openspec/testcases/` (поле `**Источник:**`).
 
 Активное изменение, не переведённое на новые пути, при архивации создаст в мастере второй каталог `integration/` рядом с `integrations/`.
+
+### pvatf-autotests: с 0.4 на 0.5
+
+- Префикс скиллов `de-pvatf-` заменён на `pvatf-kit-`, команда `/opsx-de-pvatf` - на `/opsx-pvatf-kit`.
+  Удалите из `.gigacode/skills/` каталоги `de-pvatf-*` и файл `.gigacode/commands/opsx-de-pvatf.md`.
+  Потом скопируйте `skills/pvatf-kit-*/` и `commands/opsx-pvatf-kit.md` (раздел «Установка», шаг 1).
+- Новый агент `pvatf-step-reviewer` (ревью слоя шагов). Скопируйте `agents/pvatf-*.md` целиком: агентов 11.
+- Метки в тест-классах `// Сгенерировано de-pvatf-autotest-gen ...` и `// de-pvatf-autotest-gen: ...` скрипт
+  `at_tools.py` сам меняет на `pvatf-kit-autotest-gen` при первой команде по этому тесту. Руками их не правьте.
+- Незаконченное ревью автотеста (вид `de-pvatf-autotest-review` в `.openspec.yaml`, без OpenSpec - папка
+  `.gigacode/data/de-pvatf-autotest-review/`) скрипты сами переводят на `pvatf-kit-autotest-review`.
+- Незаконченное изменение: запустите `python3 .gigacode/skills/pvatf-kit-orchestrator/scripts/os_work.py tasks <имя изменения>`.
+  Скрипт перепишет `tasks.md` с задачей «ревью слоя шагов» и сам отметит уже сделанные задачи.
+  Без ревью слоя шагов `run` тест не запустит.
+- У каждого скилла в шапке `SKILL.md` есть версия (`metadata:` -> `version:`). Что поменялось - в `CHANGELOG.md` пакета.
 
 ### pvatf-autotests: с 0.3 на 0.4
 
