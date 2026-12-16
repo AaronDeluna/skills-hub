@@ -412,8 +412,12 @@ def check_boundaries(step):
     """Изменённые файлы вне списка подшага."""
     # -z: пути как есть (пробелы, кириллица); --untracked-files=all: новые файлы поимённо
     try:
-        output = subprocess.run(["git", "status", "--porcelain", "-z", "--untracked-files=all"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60).stdout.decode("utf-8", "replace")
+        result = subprocess.run(["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        if result.returncode:
+            print("ГРАНИЦЫ не проверены: git status завершился с кодом " + str(result.returncode))
+            return 1
+        output = result.stdout.decode("utf-8", "replace")
     except (OSError, subprocess.TimeoutExpired) as error:
         print("ГРАНИЦЫ не проверены: git status не выполнился (" + str(error) + ")")
         return 1
@@ -426,14 +430,18 @@ def check_boundaries(step):
         if len(entry) < 4:
             continue
         status, path = entry[:2], entry[3:]
+        paths = [path]
         if "R" in status or "C" in status:
-            i += 1  # следующая запись - старый путь переименования
-        if path.startswith(".gigacode/"):
-            continue
-        if path not in step.files:
-            print("ГРАНИЦЫ " + path + " - изменён, но его нет в файлах подшага: верни (git checkout -- " + path
-                  + ") или допиши в карточку с пометкой «добавлен по ходу»")
-            count += 1
+            if i >= len(entries) or not entries[i]:
+                print("ГРАНИЦЫ не проверены: git status не вернул исходный путь " + path)
+                return count + 1
+            if "R" in status:  # переименование удаляет исходник, копирование его не меняет
+                paths.append(entries[i])
+            i += 1
+        for changed in paths:
+            if not changed.startswith(".gigacode/") and changed not in step.files:
+                print("ГРАНИЦЫ " + changed + " - путь вне подшага. Не откатывай файл. Сверь изменения с карточкой и остановись до разбора")
+                count += 1
     return count
 
 
@@ -470,12 +478,12 @@ def check(card, step):
         for item in scaffold.core_changes(core_base(card)):
             print(item)
             findings += 1
-    print("ИТОГ: находок " + str(findings) + (" - чисто" if findings == 0 else " - исправь и запусти снова"))
+    print("ИТОГ: находок " + str(findings) + (" - чисто" if findings == 0 else " - разбери по references/check.md"))
     return 0 if findings == 0 else 1
 
 
 def main(args):
-    if len(args) < 2:
+    if len(args) not in (2, 3) or any(v.startswith("-") for v in args[1:]):
         print("Использование: unit.py <recite|rules|check> M-<nnn> [S-<nn>]")
         return 2
     command = args[0]

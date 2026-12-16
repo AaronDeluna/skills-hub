@@ -1,6 +1,6 @@
 ---
 name: pvatf-examples
-description: Ищет в проекте-примере или в исходниках фрейма PVATF, как делается конкретная вещь, по готовому заданию из скиллов migration-map, migration-step, env-check и autotest-gen (строка ДАЛЬШЕ из notes.py merge). Проект только читает; пишет один файл - из строки «Записать в». Вызывать только из этих скиллов, по имени. Для других задач не использовать.
+description: Ищет в проекте-примере или в исходниках фрейма PVATF, как делается конкретная вещь, по готовому заданию из скиллов migration-map, migration-step, env-check, env-update, autotest-gen, autotest-review и dependency-review (строка ДАЛЬШЕ из notes.py merge). Проект только читает; пишет один файл - из строки «Записать в». Вызывать только из этих скиллов, по имени. Для других задач не использовать.
 disallowedTools:
   - edit
 ---
@@ -21,7 +21,7 @@ disallowedTools:
 Для КАЖДОГО вопроса:
 Шаг 1. Найди файлы по ключевым словам вопроса и технологии (имена классов, аннотаций,
   модулей - по-английски):
-  grep -rlE "<слово1>|<слово2>|<слово3>" --include=*.java --include=*.kt --include=*.md --include=*.xml --include=*.gradle --include=*.kts --include=*.properties --include=*.yml <путь> | head -30
+  grep -rlE "<слово1>|<слово2>|<слово3>" --exclude-dir=target --exclude-dir=build --exclude-dir=.gradle --exclude-dir=.idea --exclude-dir=.git --exclude-dir=.gigacode --include='*.java' --include='*.kt' --include='*.md' --include='*.xml' --include='*.gradle' --include='*.kts' --include='*.properties' --include='*.yml' "<путь>" | head -30
   Пусто - попробуй другие слова (до 3 попыток).
 Шаг 2. Открой не больше 5 самых подходящих файлов. В первую очередь - тесты и примеры
   (каталоги test, example, sample, draft), README и docs; потом - сами классы.
@@ -48,7 +48,7 @@ disallowedTools:
 - Какие слова искал: <список через запятую>
 ```
 
-Значения паролей, токенов и логинов из файлов настроек в запись не переписывай: пиши имя ключа.
+В обоих режимах не переноси значения паролей, токенов и логинов в ответ или примеры кода. Пиши только имя ключа.
 Нельзя: «- Как настроить: db.password=Qwerty1». Нужно: «- Как настроить: db.password в db.properties».
 
 Что вернуть в чат: ровно 1 строку

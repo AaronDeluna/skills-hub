@@ -58,7 +58,10 @@ def option(args, name):
 
 
 def main(args):
-    if not args or args[0] not in ("defaults", "create"):
+    flags, values = args[1::2], args[2::2]
+    if args != ["defaults"] and (args[:1] != ["create"] or len(flags) != len(values)
+            or len(flags) != len(set(flags)) or set(flags) - {"--group", "--artifact", "--style", "--package"}
+            or any(not v.strip() or v.startswith("--") for v in values)):
         print("Использование: env_init.py defaults | create --group <groupId> --artifact <artifactId> --style <steps | flow>")
         return 2
     existing = [b for b in BUILD if Path(b).is_file()]
@@ -109,7 +112,8 @@ def main(args):
     for item in created:
         print("СОЗДАНО: " + item)
     print("КОРЕНЬ ПАКЕТОВ: " + package + " · тесты " + package + ".tests · стиль шагов " + style)
-    print("ДАЛЬШЕ: режим setup - зависимости фрейма; класс конфигурации и BaseTest скрипт создал, строки ЗАПОЛНИ: import - по конспекту")
+    print("ДАЛЬШЕ: режим setup - зависимости фрейма, строки ЗАПОЛНИ: import - по конспекту."
+          + (" После заполнения импортов повтори scaffold.py base." if error else " Базовый класс: " + base))
     return 0
 
 

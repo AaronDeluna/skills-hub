@@ -81,7 +81,7 @@ def tag_findings(tags):
 
 
 def main(args):
-    if not args:
+    if len(args) != 1 or args[0].startswith("-"):
         print("Использование: tc_check.py <ключ ТК>")
         return 2
     path = tcc.DATA / args[0] / "TC.md"

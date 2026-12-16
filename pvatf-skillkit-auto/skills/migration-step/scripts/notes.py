@@ -136,6 +136,7 @@ def cmd_task(tech, folder):
               + base + " <слова>; нет ответа - notes.py task " + base + " <тот же каталог>")
         return 2
     inbox = folder / "inbox" / (tech + ".md")
+    inbox.parent.mkdir(parents=True, exist_ok=True)
     # полный путь: инструмент записи файла у агентов принимает только абсолютный
     print("- Записать в: " + (Path.cwd() / inbox).as_posix())
     print("- Номер первой записи: " + next_id(tech))
@@ -181,14 +182,17 @@ def check_records(tech, records, words, first):
             errors.append(rid + ": в заголовке нет вопроса после «·»")
         body = "\n".join(lines)
         for field in FIELDS:
-            if not re.search(r"(?m)^- " + field + ":", body):
+            count = len(re.findall(r"(?m)^- " + field + ":", body))
+            if not count:
                 errors.append(rid + ": нет поля «- " + field + ":»")
+            elif count > 1:
+                errors.append(rid + ": повтор поля «- " + field + ":»")
         if not any(re.search(r"(?m)^- " + q + ":", body) for q in QUERIES):
             errors.append(rid + ": нет поля «- Формулировки запросов:» (pvatf-docs) или «- Какие слова искал:» (pvatf-examples)")
-        status = re.search(r"(?m)^- Статус:\s*(.+?)\s*$", body)
+        status = re.search(r"(?m)^- Статус:[ \t]*(.*?)[ \t]*$", body)
         if status and status.group(1) not in STATUSES:
             errors.append(rid + ": статус «" + status.group(1) + "», можно только: " + " | ".join(STATUSES))
-        use = re.search(r"(?m)^- Что использовать:\s*(.*?)\s*$", body)
+        use = re.search(r"(?m)^- Что использовать:[ \t]*(.*?)[ \t]*$", body)
         if status and status.group(1) == "найден" and use and use.group(1) in ("", "-"):
             errors.append(rid + ": статус «найден», а «Что использовать» пусто")
     found_any = any(re.search(r"(?m)^- Статус:\s*найден", "\n".join(r[2])) and re.search(r"(?m)^- Формулировки запросов:", "\n".join(r[2]))

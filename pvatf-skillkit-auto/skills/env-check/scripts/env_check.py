@@ -60,7 +60,8 @@ def main():
         print("СТОП: выдано задание агенту pvatf-env-fixer (" + str(env_fix.TASK).replace("\\", "/") + "), его ответ не принят."
               " Сначала агент и env_fix.py merge (агент 2 раза не ответил - env_fix.py drop). Файлы окружения сам не правь")
         return 1
-    compile_on = True
+    read_only = "--read-only" in args
+    compile_on = not read_only
     as_json = False
     timeout = DEFAULT_TIMEOUT
     notes = None
@@ -68,7 +69,7 @@ def main():
     examples = []
     i = 0
     while i < len(args):
-        if args[i] == "--no-compile":
+        if args[i] in ("--no-compile", "--read-only"):
             compile_on = False
         elif args[i] == "--json":
             as_json = True
@@ -84,7 +85,7 @@ def main():
             timeout = int(args[i + 1])
             i += 1
         else:
-            print("Использование: env_check.py [--no-compile] [--timeout <секунды>] [--json] [--release-notes <файл> | --offline [--example <путь>]]")
+            print("Использование: env_check.py [--no-compile | --read-only] [--timeout <секунды>] [--json] [--release-notes <файл> | --offline [--example <путь>]]")
             return 2
         i += 1
 
@@ -116,8 +117,14 @@ def main():
         java_set = []
     if tool != "-":  # в проекте ровно Java 17: другая версия или её нет - скрипт сам ставит 17 до чтения сборки и компиляции
         import scaffold
-        changed, added, error = scaffold.java_level()
-        now = changed + ([added + ": не было -> 17"] if added else [])
+        changed, added, error = scaffold.java_level(dry=read_only)
+        if read_only:
+            now = changed if added else ["версия не задана"]
+        else:
+            now = changed + ([added + ": не было -> 17"] if added else [])
+        if read_only and now:
+            problem(report, "warning", "JAVA_NOT_SET", "Требуется Java 17: " + ", ".join(now), "Диагностика, сборка не менялась")
+            now = []
         java_set += now
         for line in now:
             problem(report, "info", "JAVA_SET", "Версия Java поставлена 17: " + line, "в проекте ровно Java 17")
@@ -165,6 +172,9 @@ def main():
     severities = {p["severity"] for p in report["problems"]}
     report["status"] = "failed" if "critical" in severities else ("warning" if "warning" in severities else "ok")
     text = json.dumps(report, ensure_ascii=False, indent=2)
+    if read_only:
+        out(text if as_json else summary(report))
+        return 1 if report["status"] == "failed" else 0
     try:
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         OUT_FILE.write_text(text + "\n", encoding="utf-8")
@@ -288,7 +298,7 @@ def check_offline(report, examples):
     report["latest_version"] = best[2]
     report["latest_source"] = "без MCP: " + best[0] + " " + best[1] + " (" + best[3] + ")"
     key = frame_versions_module.version_key
-    current = [v["value"] for v in report["frame_versions"] if frame_versions_module.VERSION.match(str(v["value"]))]
+    current = [v["value"] for v in frame_versions_module.primary_declarations(report["frame_versions"]) if frame_versions_module.VERSION.match(str(v["value"]))]
     unknown = sorted({v for v in current if key(v) > key(best[2])})
     if unknown:
         problem(report, "warning", "FRAME_VERSION_UNKNOWN", "Версии фрейма " + ", ".join(unknown)
@@ -304,7 +314,7 @@ def check_outdated(report, notes):
     if not latest:
         problem(report, "info", "RELEASE_NOTES_EMPTY", "В release notes нет номеров версий", notes)
         return
-    current = [v["value"] for v in report["frame_versions"] if frame_versions_module.VERSION.match(str(v["value"]))]
+    current = [v["value"] for v in frame_versions_module.primary_declarations(report["frame_versions"]) if frame_versions_module.VERSION.match(str(v["value"]))]
     key = frame_versions_module.version_key
     unknown = sorted({v for v in current if v not in known and key(v) > key(latest)})
     if unknown:

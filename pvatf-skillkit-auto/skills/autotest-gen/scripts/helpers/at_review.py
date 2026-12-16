@@ -4,9 +4,8 @@
 Код G пишет pvatf-generator, проверяет другой агент: весь тест после чистого check (plan_status checked).
 Задание: review/TASK.md. Ответ агента: review/answer.md. Состояние: review/state.md (отпечаток кода, итог, круг).
 Все находки - в REVIEW.md со статусом. Находка уходит в fix/<G-n>.md: её исправляет pvatf-generator в задании
-своего G (раздел ИСПРАВЬ), без вопроса человеку. Круги считает скрипт: третье ревью с находками подряд - СТОП.
-Находка «ПЛАН» или место вне кода агента - СТОП сразу. Ревью ok или принято -> plan_status reviewed.
-Вместо вопроса человеку скрипт принимает код сам, находки - «решить человеку» в разделе 7 плана.
+своего G (раздел ИСПРАВЬ). После 3 кругов, для «ПЛАН» или места вне кода агента - «решить человеку»
+в разделе 7 плана. Неверный ответ агента и устаревший результат не дают plan_status reviewed.
 """
 import hashlib
 import re
@@ -19,8 +18,8 @@ ROUNDS = 3
 STEPS = ["Шаг", "Источник", "Код", "Итог"]
 FINDS = ["№", "Правило", "Где", "Что сейчас", "Как должно быть", "Основание"]
 RULE = re.compile(r"^(MR-\d+а?|ИСТОЧНИК|ДОГОВОР|ПЛАН)$")
-VERDICTS = ("ok", "находка", "заглушка")
-WHERE = re.compile(r"^`?([^`\s:]+):(\d+)(?:-(\d+))?`?$")
+VERDICTS = ("ok", "находка", "заглушка", "настройки")
+WHERE = re.compile(r"^`?([^`\r\n]+?):(\d+)(?:-(\d+))?`?$")
 REVIEW_HEAD = ["№", "Круг", "Правило", "Где", "Что сейчас", "Как должно быть", "Основание", "Статус"]
 STEP_MARK = re.compile(r"^\s*//\s*Шаг\s+([0-9]+(?:\.[0-9]+)?)\s*:")
 TOOL = "python3 .gigacode/skills/autotest-gen/scripts/at_tools.py"
@@ -63,8 +62,7 @@ def step_files(key, text):
     files = {}
     for gid in generated(text):
         frag = at.fragment(at.folder(key) / "fragments" / (gid + ".md"))
-        for item in re.findall(r"`?([\w./\\-]+\.(?:java|kt))`?", frag["files"]):
-            item = item.replace("\\", "/")
+        for item in at.fragment_sources(frag["files"]):
             if Path(item).is_file():
                 files.setdefault(item, []).append(gid)
     return files
@@ -102,18 +100,28 @@ def save_state(key, fp, verdict, number):
                     + "\n- Круг: " + str(number) + "\n", encoding="utf-8")
 
 
-def reviewed_ok(key, text=None, head=None):
-    """Ревью этого кода пройдено: итог из PASSED и отпечаток совпадает с кодом сейчас."""
-    if text is None:
-        _, text, head = at.plan(key)
-        if text is None:
-            return False
+def code_ok(key, text, head):
+    """Ревью теста (pvatf-reviewer) пройдено: итог из PASSED и отпечаток совпадает с кодом сейчас."""
     state = load_state(key)
     return state.get("Итог") in PASSED and state.get("Отпечаток") == stamp(key, text, head)
 
 
+def reviewed_ok(key, text=None, head=None):
+    """Оба ревью этого кода пройдены: ревью теста и ревью слоя шагов (если у теста есть файлы шагов)."""
+    if text is None:
+        _, text, head = at.plan(key)
+        if text is None:
+            return False
+    return code_ok(key, text, head) and layer_ok(key, text, head)
+
+
 def set_reviewed(key, what):
+    """Ревью теста пройдено. plan_status reviewed - только когда пройдено и ревью слоя шагов."""
     path, text, head = at.plan(key)
+    if not layer_ok(key, text, head):
+        path.write_text(at.journal(text, what), encoding="utf-8")
+        print("ДАЛЬШЕ: " + TOOL + " layer " + key + " - ревью слоя шагов агентом pvatf-step-reviewer, без вопроса человеку")
+        return
     path.write_text(at.journal(at.set_head(text, "plan_status", "reviewed"), what), encoding="utf-8")
     print("plan_status: reviewed")
 
@@ -142,10 +150,11 @@ def save_log(key, rows):
     log_path(key).write_text(text, encoding="utf-8")
 
 
-def close_found(key, status):
+def close_found(key, status, layer=False):
+    """Открытые находки ревью теста (layer=False) или ревью слоя шагов (layer=True, круг «слой n») - в status."""
     rows = log_rows(key)
     for r in rows:
-        if r[7] == "открыта":
+        if r[7] == "открыта" and r[1].startswith("слой") == layer:
             r[7] = status
     if rows:
         save_log(key, rows)
@@ -175,6 +184,14 @@ def add_decisions(key, lines):
 
 # ---------- задание ----------
 
+def checked(key, text, head):
+    if head.get("plan_status") not in ("checked", "reviewed") or not Path(head.get("test_file", "-")).is_file():
+        return False
+    report = at.read(at.folder(key) / "CHECK.md")
+    # Старые проекты без отпечатка не требуют повторной проверки готовых тестов.
+    return "- Отпечаток:" not in report or "- Отпечаток: " + stamp(key, text, head) in report.splitlines()
+
+
 def cmd_review(key):
     path, text, head = at.plan(key)
     if text is None:
@@ -182,7 +199,9 @@ def cmd_review(key):
     if head.get("plan_status") not in ("checked", "reviewed"):
         return at.fail("ТЕСТ НЕ ПРОВЕРЕН: plan_status " + head.get("plan_status", "-") + " - сначала assemble и check " + key
                        + " (ИТОГ: находок 0), потом review " + key, 1)
-    if reviewed_ok(key, text, head):
+    if not checked(key, text, head):
+        return at.fail("СНАЧАЛА check " + key + " и review " + key + " - код изменился после проверки", 1)
+    if code_ok(key, text, head):
         print("РЕВЬЮ: ok · этот код уже прошёл ревью - агента не запускай")
         if head.get("plan_status") != "reviewed":
             set_reviewed(key, "review -> код уже прошёл ревью")
@@ -204,16 +223,20 @@ def cmd_review(key):
              "- Круг: " + str(number) + " из " + str(ROUNDS),
              "- Отпечаток: " + fp,
              "- Тест-кейс: " + root + "/" + show(folder / "TC.md"),
-             "- План (подтверждён человеком): " + root + "/" + show(path),
+             "- План: " + root + "/" + show(path),
              "- Правила кода: " + root + "/" + show(folder / "rules-now.md"),
              "- Конспект документации: " + root + "/" + show(folder / "docs-now.md"),
              "- Код на ревью (только он; находка - только в нём):",
-             "  - " + head.get("test_file", "-") + " - тест-класс, весь файл"]
-    lines += ["  - " + p + " - файл шагов (" + ", ".join(g) + "): только методы, которые вызывает тест-класс" for p, g in sorted(files.items())]
+             "  - " + head.get("test_file", "-") + " - метод " + at.method_of(head) +
+             "() и относящиеся к нему поля, импорты, подготовка и очистка. Другие тесты не проверяй"]
+    lines += ["  - " + p + " - файл шагов (" + ", ".join(g) + "): только методы, которые вызывает этот тест" for p, g in sorted(files.items())]
     lines.append("- Шаги на ревью (одна строка «Сверки шагов» на каждый):")
     lines += ["  - Шаг " + s + (" · " + r[3] + ": " + r[1] + " · ожидается: " + r[2] if len(r) > 3 else "") for s, r in steps.items()]
-    humans = [g[0] + " " + g[7] for g in gens(text) if g[7] != "ok"]
+    humans = [g[0] + " " + g[7] for g in gens(text) if g[7] not in ("ok", "config")]
     lines.append("- Заглушки и код человека (находки в нём не пиши, итог шага - «заглушка»): " + (", ".join(humans) or "нет"))
+    configs = [g[0] + " (шаги " + g[1] + "): " + at.config_reason(key, g[0]) for g in gens(text) if g[7] == "config"]
+    lines.append("- Шаги, которые выполняют настройки проекта (кода нет и не нужно; итог шага - «настройки», в «Код» -"
+                 " строка «// НАСТРОЙКИ» в тест-классе): " + ("; ".join(configs) or "нет"))
     lines.append("- Решения по тесту (раздел 7 плана; находку против решения человека не пиши):")
     lines += ["  - " + d for d in decisions(text)] or ["  - нет"]
     lines.append("- Прошлые находки ревью этого теста (не пиши находку, которая им противоречит; исправленную находку пиши снова,"
@@ -222,7 +245,12 @@ def cmd_review(key):
     lines.append("- Ответ записать в: " + root + "/" + show(path_of(key, "answer.md")))
     task = path_of(key, "TASK.md")
     task.parent.mkdir(parents=True, exist_ok=True)
-    task.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    payload = "\n".join(lines) + "\n"
+    answer = at.read(path_of(key, "answer.md"))
+    if answer and at.read(task) == payload and (not path_of(key, "bad.txt").exists() or not problems(key, text, head, answer)):
+        print("ОТВЕТ УЖЕ ЕСТЬ: " + TOOL + " review-merge " + key + " - агента не запускай")
+        return 0
+    task.write_text(payload, encoding="utf-8")
     for old in (path_of(key, "answer.md"), path_of(key, "bad.txt")):
         if old.is_file():
             old.unlink()  # ответ прошлого круга не принимается за новый
@@ -236,13 +264,16 @@ def cmd_review(key):
 # ---------- приём ответа ----------
 
 def table_rows(text, title, head):
-    sect = re.search(r"(?ms)^## " + re.escape(title) + r"\s*\n(.*?)(?=^## |\Z)", text)
-    found = []
-    for line in (sect.group(1) if sect else "").splitlines():
-        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
-        if cells and cells[0] != "нет" and not set("".join(cells)) <= set("-: ") and cells != head:
-            found.append(cells)
-    return found if sect else None
+    sections = re.findall(r"(?ms)^## " + re.escape(title) + r"[ \t]*\n(.*?)(?=^## |\Z)", text)
+    if len(sections) != 1:
+        return None
+    lines = [line.strip() for line in sections[0].splitlines() if line.strip()]
+    if any(not line.startswith("|") or not line.endswith("|") for line in lines):
+        return None
+    rows = [[c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]] for line in lines]
+    if len(rows) < 3 or rows[0] != head or len(rows[1]) != len(head) or not all(re.fullmatch(r":?-+:?", c) for c in rows[1]):
+        return None
+    return [] if rows[2:] == [["нет"]] else rows[2:]
 
 
 def locate(name, known):
@@ -275,7 +306,7 @@ def problems(key, text, head, answer):
         found.append("отпечаток не равен отпечатку кода сейчас (код меняли после задания - снова review)")
     steps, finds = table_rows(answer, "Сверка шагов", STEPS), table_rows(answer, "Находки", FINDS)
     if steps is None or finds is None:
-        return found + ["нужны разделы «## Сверка шагов» и «## Находки»"]
+        return found + ["нужны таблицы по шаблону в «## Сверка шагов» и «## Находки», без находок - строка | нет |"]
     found += ["колонок должно быть " + str(len(h)) + ": " + " | ".join(r)[:80] for rr, h in ((steps, STEPS), (finds, FINDS))
               for r in rr if len(r) != len(h)]
     if found:
@@ -287,6 +318,19 @@ def problems(key, text, head, answer):
     if any(r[3] == "находка" for r in steps) and not finds:
         found.append("у шага итог «находка», а таблица «Находки» пустая")
     known = code(key, text, head)
+    own_steps = {s.strip() for g in gens(text) if g[7] == "ok" for s in g[1].split(",")}
+    config_steps = {s.strip() for g in gens(text) if g[7] == "config" for s in g[1].split(",")}
+    for step, source, cell, verdict in steps:
+        if source in ("", "-", "нет"):
+            found.append("шаг " + step + ": заполни «Источник»")
+        if verdict == "заглушка" and step in own_steps:
+            found.append("шаг " + step + ": G со статусом ok не заглушка")
+        if (verdict == "настройки") != (step in config_steps):
+            found.append("шаг " + step + ": итог «настройки» - только для шагов из строки «Шаги, которые выполняют настройки проекта»")
+        if cell != "нет" or verdict == "ok":
+            place = place_of(cell, known)
+            if isinstance(place, str):
+                found.append("шаг " + step + ": " + place)
     for n in finds:
         if not RULE.match(n[1]):
             found.append("находка " + n[0] + ": правило «" + n[1] + "» - нужно MR-<n>, ИСТОЧНИК, ДОГОВОР или ПЛАН")
@@ -325,18 +369,12 @@ def owner(key, text, head, finding):
     return gs[0] if gs else ""
 
 
-def place_file(place):
-    """Место находки без номера строки: «Flow1.java:120» -> «Flow1.java»."""
-    return re.sub(r":\[?\d+.*$", "", place.strip().strip("`").replace("\\", "/"))
-
-
 def finding_line(n):
     return n[1] + " " + n[2] + ": " + n[3] + ". Нужно: " + n[4] + " [" + n[5] + "]"
 
 
-def stop(key, fp, number, what, question):
-    """Агент сам не исправит (находка без хозяина, ПЛАН, 3 круга, ответ не по шаблону): человека не спрашиваем -
-    код принят как есть, находки - «решить человеку» в разделе 7 плана, дальше запуск."""
+def defer_findings(key, fp, what):
+    """Только содержательные находки из проверенного ответа передаются человеку в разделе 7."""
     save_state(key, fp, "решить человеку", 0)
     close_found(key, "решить человеку")
     drop_fixes(key)
@@ -351,10 +389,12 @@ def cmd_merge(key):
     path, text, head = at.plan(key)
     if text is None:
         return at.fail("НЕТ PLAN.md")
+    fp = stamp(key, text, head)
+    if not checked(key, text, head) or "- Отпечаток: " + fp not in at.read(path_of(key, "TASK.md")).splitlines():
+        return at.fail("СНАЧАЛА check и review " + key + " - нет задания для текущего кода", 1)
     answer = at.read(path_of(key, "answer.md"))
     if not answer:
         return at.fail("НЕТ ОТВЕТА АГЕНТА: " + show(path_of(key, "answer.md")) + " - агента pvatf-reviewer ещё раз с промптом из review " + key, 1)
-    fp = stamp(key, text, head)
     number = int(load_state(key).get("Круг", "0") or 0)
     bad = problems(key, text, head, answer)
     if bad:
@@ -364,17 +404,15 @@ def cmd_merge(key):
         count = int(at.read(tries).strip() or "0") + 1
         tries.write_text(str(count) + "\n", encoding="utf-8")
         if count >= 2:
-            return stop(key, fp, number, ["агент pvatf-reviewer 2 раза ответил не по шаблону"],
-                        "агент pvatf-reviewer 2 раза ответил не по шаблону. Покажи человеку строки ОТВЕТ НЕ ПРИНЯТ и спроси одной строкой"
-                        " «Ревью " + key + ": агент не дал ответ по шаблону. Повторить ревью или принять код без ревью?»; «повторить» -> "
-                        + TOOL + " review " + key)
-        print("НУЖНО: агента pvatf-reviewer ещё раз с тем же промптом (ответ - строго по шаблону агента); код меняли - снова review " + key)
+            return at.fail("СТОП: два некорректных ответа pvatf-reviewer. Ревью не пройдено, тест не запускай."
+                           " Для новой попытки: " + TOOL + " review " + key, 1)
+        print("НУЖНО: агента pvatf-reviewer ещё раз с тем же заданием (ответ - строго по шаблону агента)")
         return 1
     number += 1
     finds = table_rows(answer, "Находки", FINDS)
-    taken = {(r[2], place_file(r[3])) for r in log_rows(key) if len(r) >= 8 and r[7] in ("принята человеком", "решить человеку")}
-    again = [n for n in finds if (n[1], place_file(n[2])) in taken]
-    for n in again:  # человек уже принял это правило в этом файле - второй раз не спрашиваем
+    taken = {tuple(r[2:7]) for r in log_rows(key) if r[7] in ("принята человеком", "решить человеку")}
+    again = [n for n in finds if tuple(n[1:]) in taken]
+    for n in again:  # Та же ошибка. Одного совпадения файла и номера правила недостаточно.
         print("ПРИНЯТО РАНЕЕ (не находка): " + finding_line(n))
     finds = [n for n in finds if n not in again]
     if not finds:
@@ -392,14 +430,8 @@ def cmd_merge(key):
         print("НАХОДКА РЕВЬЮ " + finding_line(n))
     routed = [(n, owner(key, text, head, n)) for n in finds if n[1] != "ПЛАН"]
     hard = [n for n in finds if n[1] == "ПЛАН"] + [n for n, g in routed if not g]
-    if hard:
-        return stop(key, fp, number, [finding_line(n) for n in hard],
-                    "ревью нашло то, что агент сам не исправит (план расходится с ТК или место не в коде агента). Покажи человеку"
-                    " строки выше и спроси одной строкой «Ревью " + key + ": <находка>. Принять код как есть или исправите сами?»")
-    if number >= ROUNDS:
-        return stop(key, fp, number, [finding_line(n) for n in finds],
-                    "ревью не сошлось за " + str(ROUNDS) + " круга - находки выше остались после исправлений. Спроси одной строкой"
-                    " «Ревью " + key + ": находки остались после " + str(ROUNDS) + " кругов. Принять код как есть или исправите сами?»")
+    if hard or number >= ROUNDS:
+        return defer_findings(key, fp, [finding_line(n) for n in finds])
     save_state(key, fp, "находки", number)
     groups = {}
     for n, g in routed:
@@ -416,12 +448,195 @@ def cmd_merge(key):
     return 1
 
 
+# ---------- ревью слоя шагов (pvatf-step-reviewer) ----------
+
+LAYER_ROUNDS = 2      # кругов «находки слоя -> исправление»; после - решить человеку
+LAYER_MAX = 10        # находок за круг: больше - агент пишет вкус, а не нарушения
+LAYER_RULES = re.compile(r"^MR-(11|13|15а?|30|37|38|39|40|48|53|55|58)$")
+
+
+def layer_state_path(key):
+    return path_of(key, "layer-state.md")
+
+
+def layer_state(key):
+    return dict(re.findall(r"(?m)^- (Отпечаток|Итог|Круг):\s*(.*)$", at.read(layer_state_path(key))))
+
+
+def save_layer_state(key, fp, verdict, number):
+    path = layer_state_path(key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# Ревью слоя шагов\n\nПишет скрипт, руками не правится.\n\n- Отпечаток: " + fp + "\n- Итог: " + verdict
+                    + "\n- Круг: " + str(number) + "\n", encoding="utf-8")
+
+
+def layer_ok(key, text, head):
+    """Ревью слоя шагов пройдено или не нужно: у теста нет файлов шагов, которые писал агент.
+    Тест, который уже запускали до появления ревью слоя (есть RUN.md, нет layer-state.md), не возвращается на ревью."""
+    if not step_files(key, text):
+        return True
+    if not layer_state_path(key).is_file() and (at.folder(key) / "RUN.md").is_file():
+        return True
+    state = layer_state(key)
+    return state.get("Итог") in PASSED and state.get("Отпечаток") == stamp(key, text, head)
+
+
+def cmd_layer(key):
+    path, text, head = at.plan(key)
+    if text is None:
+        return at.fail("НЕТ PLAN.md")
+    if not checked(key, text, head) or not code_ok(key, text, head):
+        return at.fail("СНАЧАЛА check и review " + key + " - ревью слоя шагов идёт после ревью теста на том же коде", 1)
+    files = step_files(key, text)
+    if layer_ok(key, text, head):
+        if files:
+            print("СЛОЙ: ok · этот код уже прошёл ревью слоя шагов - агента не запускай")
+        else:
+            print("СЛОЙ НЕ НУЖЕН: у теста нет файлов шагов, которые писал агент")
+        set_reviewed(key, "layer -> ok")
+        return 0
+    number = int(layer_state(key).get("Круг", "0") or 0) + 1
+    fp = stamp(key, text, head)
+    root = str(Path(".").resolve())
+    folder = at.folder(key)
+    lines = ["ЗАДАНИЕ для агента pvatf-step-reviewer (файл пишет at_tools.py layer; руками не правится):", "",
+             "- Проект: " + root,
+             "- Тест: " + key + " · ревью слоя шагов: классы шагов, флоу и утилит этого теста",
+             "- Круг: " + str(number) + " из " + str(LAYER_ROUNDS),
+             "- Отпечаток: " + fp,
+             "- Тест-кейс: " + root + "/" + show(folder / "TC.md"),
+             "- Правила кода: " + root + "/" + show(folder / "rules-now.md"),
+             "- Код на ревью (только он; находка - только в нём; тест-класс не проверяй, его проверил pvatf-reviewer):"]
+    lines += ["  - " + p + " (" + ", ".join(g) + "): методы, которые вызывает тест " + head.get("test_file", "-")
+              for p, g in sorted(files.items())]
+    utils = at.project_utils(head)
+    lines.append("- Утилиты проекта (готовые методы; повтор их логики - находка MR-55):")
+    lines += ["  - " + u for u in utils] or ["  - нет"]
+    test_root = Path("src") / "test" / "java"
+    project_java = sorted(str(f) for f in test_root.rglob("*.java")) if test_root.is_dir() else []
+    lines.append("- Похожие методы (нашёл скрипт; открой оба места и реши: та же логика - находка MR-55, другая - не находка;"
+                 " другие классы проекта не читай):")
+    lines += ["  - " + c for c in at.reuse_candidates(sorted(files), project_java)] or ["  - нет"]
+    lines.append("- Решения по тесту (раздел 7 плана; находку против решения человека не пиши):")
+    lines += ["  - " + d for d in decisions(text)] or ["  - нет"]
+    lines.append("- Прошлые находки ревью этого теста (исправленную находку пиши снова, только если код снова нарушает то же правило):")
+    lines += ["  " + h for h in history(key)] or ["  - нет"]
+    lines.append("- Ответ записать в: " + root + "/" + show(path_of(key, "layer-answer.md")))
+    task = path_of(key, "LAYER-TASK.md")
+    task.parent.mkdir(parents=True, exist_ok=True)
+    payload = "\n".join(lines) + "\n"
+    answer = at.read(path_of(key, "layer-answer.md"))
+    if answer and at.read(task) == payload and not layer_problems(key, text, head, answer):
+        print("ОТВЕТ УЖЕ ЕСТЬ: " + TOOL + " layer-merge " + key + " - агента не запускай")
+        return 0
+    task.write_text(payload, encoding="utf-8")
+    for old in (path_of(key, "layer-answer.md"), path_of(key, "layer-bad.txt")):
+        if old.is_file():
+            old.unlink()
+    print("ЗАДАНИЕ: " + show(task) + " · круг " + str(number) + " из " + str(LAYER_ROUNDS))
+    print("ПРОМПТ агенту pvatf-step-reviewer (передай дословно, одной строкой, ничего не добавляя): Выполни задание из файла "
+          + root + "/" + show(task) + " - прочитай его целиком и следуй ему дословно")
+    print("Дальше: " + TOOL + " layer-merge " + key + "; файл задания руками не правишь")
+    return 0
+
+
+def layer_problems(key, text, head, answer):
+    found = []
+    if not re.search(r"(?m)^- Отпечаток:\s*" + stamp(key, text, head) + r"\s*$", answer):
+        found.append("отпечаток не равен отпечатку кода сейчас (код меняли после задания - снова layer)")
+    finds = table_rows(answer, "Находки", FINDS)
+    if finds is None:
+        return found + ["нужна таблица по шаблону в «## Находки», без находок - строка | нет |"]
+    found += ["колонок должно быть " + str(len(FINDS)) + ": " + " | ".join(r)[:80] for r in finds if len(r) != len(FINDS)]
+    if found:
+        return found
+    if len(finds) > LAYER_MAX:
+        found.append("находок " + str(len(finds)) + " - не больше " + str(LAYER_MAX) + ": оставь самые важные")
+    known = sorted(step_files(key, text))
+    for n in finds:
+        if not LAYER_RULES.match(n[1]):
+            found.append("находка " + n[0] + ": правило «" + n[1] + "» - ревью слоя пишет только MR-11, 13, 15а, 30, 37, 38, 39, 40, 48, 53, 55, 58")
+        place = place_of(n[2], known)
+        if isinstance(place, str):
+            found.append("находка " + n[0] + ": " + place + " (место - в файле шагов из задания, не в тест-классе)")
+        if not n[5] or n[5] == "-":
+            found.append("находка " + n[0] + ": нет основания - цитата кода или путь к готовому методу")
+        if not n[3] or not n[4] or n[3] == "-" or n[4] == "-":
+            found.append("находка " + n[0] + ": заполни «Что сейчас» и «Как должно быть»")
+    return found
+
+
+def cmd_layer_merge(key):
+    path, text, head = at.plan(key)
+    if text is None:
+        return at.fail("НЕТ PLAN.md")
+    fp = stamp(key, text, head)
+    if not code_ok(key, text, head) or "- Отпечаток: " + fp not in at.read(path_of(key, "LAYER-TASK.md")).splitlines():
+        return at.fail("СНАЧАЛА check, review и layer " + key + " - нет задания для текущего кода", 1)
+    answer = at.read(path_of(key, "layer-answer.md"))
+    if not answer:
+        return at.fail("НЕТ ОТВЕТА АГЕНТА: " + show(path_of(key, "layer-answer.md")) + " - агента pvatf-step-reviewer ещё раз"
+                       " с промптом из layer " + key, 1)
+    bad = layer_problems(key, text, head, answer)
+    if bad:
+        for b in bad:
+            print("ОТВЕТ НЕ ПРИНЯТ: " + b)
+        tries = path_of(key, "layer-bad.txt")
+        count = int(at.read(tries).strip() or "0") + 1
+        tries.write_text(str(count) + "\n", encoding="utf-8")
+        if count >= 2:
+            return at.fail("СТОП: два некорректных ответа pvatf-step-reviewer. Ревью слоя не пройдено, тест не запускай."
+                           " Для новой попытки: " + TOOL + " layer " + key, 1)
+        print("НУЖНО: агента pvatf-step-reviewer ещё раз с тем же заданием (ответ - строго по шаблону агента)")
+        return 1
+    number = int(layer_state(key).get("Круг", "0") or 0) + 1
+    finds = table_rows(answer, "Находки", FINDS)
+    taken = {tuple(r[2:7]) for r in log_rows(key) if r[7] in ("принята человеком", "решить человеку")}
+    finds = [n for n in finds if tuple(n[1:]) not in taken]
+    if not finds:
+        save_layer_state(key, fp, "ok", 0)
+        close_found(key, "исправлена", layer=True)
+        print("СЛОЙ: ok · находок 0")
+        set_reviewed(key, "layer -> ok")
+        return 0
+    rows = log_rows(key)
+    for n in finds:
+        rows.append([str(len(rows) + 1), "слой " + str(number), n[1], n[2], n[3], n[4], n[5], "открыта"])
+    save_log(key, rows)
+    for n in finds:
+        print("НАХОДКА СЛОЯ " + finding_line(n))
+    routed = [(n, owner(key, text, head, n)) for n in finds]
+    if any(not g for _, g in routed) or number >= LAYER_ROUNDS:
+        save_layer_state(key, fp, "решить человеку", 0)
+        close_found(key, "решить человеку", layer=True)
+        add_decisions(key, ["ревью слоя: решить человеку - " + finding_line(n) for n in finds])
+        print("СЛОЙ: решить человеку · находки - в раздел 7 плана, код принят как есть. Человека не спрашивай: дальше запуск")
+        set_reviewed(key, "layer -> решить человеку")
+        return 0
+    save_layer_state(key, fp, "находки", number)
+    groups = {}
+    for n, g in routed:
+        groups.setdefault(g, []).append(n)
+    drop_fixes(key)
+    for g, items in groups.items():
+        fix = fix_path(key, g)
+        fix.parent.mkdir(parents=True, exist_ok=True)
+        fix.write_text(at.fix_head(key, g, "Находки ревью слоя шагов") + "\n".join("- СЛОЙ " + finding_line(n) for n in items) + "\n",
+                       encoding="utf-8")
+        at.cmd_mark(key, g, "todo")
+    print("НАХОДКИ СЛОЯ: " + str(len(finds)) + " · круг " + str(number) + " из " + str(LAYER_ROUNDS) + " · вернул в todo: " + ", ".join(groups))
+    print("НУЖНО: " + TOOL + " next " + key + " (находки уже в задании, раздел ИСПРАВЬ) -> агент pvatf-generator -> mark ok;"
+          " потом assemble, check, review и layer " + key + ". Человека не спрашиваешь, находки сам не правишь")
+    return 1
+
+
 def cmd_accept(key):
     """Человек принял код как есть после СТОП ревью."""
     path, text, head = at.plan(key)
     if text is None:
         return at.fail("НЕТ PLAN.md")
-    if load_state(key).get("Итог") not in ("вопрос", "находки"):
+    state = load_state(key)
+    if state.get("Итог") != "вопрос" or not checked(key, text, head) or state.get("Отпечаток") != stamp(key, text, head):
         return at.fail("ПРИНИМАТЬ НЕЧЕГО: у ревью нет СТОП - review-accept только по ответу человека на СТОП", 1)
     save_state(key, stamp(key, text, head), "принято человеком", 0)
     close_found(key, "принята человеком")
