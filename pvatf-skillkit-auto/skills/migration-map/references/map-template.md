@@ -15,7 +15,7 @@ project: <имя проекта>
 map_status: building | review | approved
 scope: full | core | tests
 map_stage: <номер этапа, который сейчас в работе: 1-6>
-review_status: <заполняет migration-review: clean | findings | incomplete; пока проверки не было - `-`>
+review_status: <заполняет migration-review: clean | findings | manual | incomplete; пока проверки не было - `-`>
 review_round: <заполняет migration-review: номер круга проверки; пока не было - 0>
 created: <ГГГГ-ММ-ДД>
 updated: <ГГГГ-ММ-ДД>
@@ -124,9 +124,9 @@ updated: <ГГГГ-ММ-ДД>
 | ID    | Фаза | Тип   | Технология | Название | Зависит от | Файлов | Статус |
 |-------|------|-------|------------|----------|------------|--------|--------|
 | M-001 | 1    | env   | common | <что делаем> | -   | <n>    | todo   |
-| M-003 | 2    | tech  | rest | Миграция технологии rest (подшагов: <n>) | M-002 | <n> | todo |
+| M-002 | 2    | tech  | rest | Миграция технологии rest (подшагов: <n>) | M-001 | <n> | todo |
 
-Типы: `env`, `arch`, `cleanup`, `fix`, `review` - маленькие юниты на один чат; `tech` - вся
+Типы: `env`, `arch`, `cleanup`, `markup`, `fix`, `review` - маленькие юниты на один чат; `tech` - вся
 технология одним юнитом, внутри подшаги `S-<nn>` (их статусы - в карточке юнита).
 
 ## 5. Входящие (найдено по ходу, ещё не разложено по юнитам)

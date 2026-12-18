@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Ключи тест-кейсов (<КОД>-T<цифры>) в тест-методах - для разметки (markup-rules.md, разделы 2а и 6).
 
+python3 markup_keys.py resume - проверить план самостоятельной разметки и назвать следующую часть
 python3 markup_keys.py missing <каталог тестов>...  - ключ есть, @TmsLink нет; у метода без ключа -
     значения вида <КОД>-<цифры> без T (CLI-1244): "похоже на ключ без T, решить человеку"
 python3 markup_keys.py dup <каталог тестов>...      - один ключ у разных тест-методов
@@ -15,8 +16,8 @@ python3 markup_keys.py classes [--need stage,layer,system,team,regress,story] <�
 Для dup считаются все ключи метода: из @DisplayName, из name и из @TmsLink. @DisplayName над классом не считается.
 Файл разбирается по символам: комментарии и строки не путаются с кодом, аннотации могут быть многострочными,
 с пробелами и переводами строки перед "(", полным именем и на одной строке с объявлением.
-Последняя строка вывода - всегда "итого: N". Строки до неё - находки; "итого: 0" - находок нет.
-Python 3.8+, только стандартная библиотека. Код выхода: 0 - выполнено, 2 - неверные аргументы.
+Для missing, dup и classes последняя строка вывода - "итого: N". Строки до неё - находки; "итого: 0" - находок нет.
+Python 3.8+, только стандартная библиотека. Код выхода: 0 - выполнено, 1 - остановка resume, 2 - неверные аргументы или ошибка чтения.
 """
 import os
 import re
@@ -40,6 +41,33 @@ CLASS_WORDS = {"class", "interface", "object", "enum"}
 HEADER_STOP = {"class", "interface", "object", "fun", "val", "var", "enum"}
 
 DECLS = []  # (file, line, name, parent, marks) - классы верхнего уровня
+NAMESPACES = {}  # файл -> (пакет, явные импорты, пакеты со звёздочкой)
+
+
+def namespace(code):
+    package = re.search(r"\bpackage\s+([\w.]+)", code)
+    imports, stars = {}, []
+    for path, alias in re.findall(r"\bimport\s+([\w.]+(?:\*)?)(?:[ \t]+as[ \t]+(\w+))?", code):
+        if path.endswith(".*"):
+            stars.append(path[:-1])
+        else:
+            imports[alias or path.split(".")[-1]] = path
+    return (package.group(1) + "." if package else ""), imports, stars
+
+
+def parent_class(declaration, index):
+    """Не наследуй разметку одноимённого класса из другого пакета или модуля."""
+    name = declaration[3]
+    package, imports, stars = NAMESPACES[declaration[0]]
+    if "." in name:
+        choices = index.get(name, [])
+    elif name in imports:
+        choices = index.get(imports[name], [])
+    elif package + name in index:
+        choices = index[package + name]
+    else:
+        choices = [c for prefix in stars for c in index.get(prefix + name, [])]
+    return choices[0] if len(choices) == 1 else None
 
 
 def ident_part(c):
@@ -232,13 +260,14 @@ class Pending:
         if name in TESTS:
             self.test = True
 
-    def declare(self, place, method, result):
+    def declare(self, place, method, result, owner):
         all_keys = list(self.keys)
         for key in self.link_keys:
             self._add(all_keys, key)
         if all_keys or self.test or self.unknown:
             result.append(Method(place, method, self.keys, all_keys, self.has_link, self.test, self.unknown, self.sources))
             result[-1].near = self.near
+            result[-1].owner = owner
 
     def value(self, source, args, code):
         """Значение единственного аргумента (или value = ...) аннотации."""
@@ -341,8 +370,6 @@ def declare_class(path, text, code, after_word, pending):
     if parent is None and str(path).endswith(".kt"):
         m = KOTLIN_SUPER.search(h)
         parent = m.group(1) if m else None
-    if parent is not None:
-        parent = parent[parent.rfind(".") + 1:]
     DECLS.append((str(path), text.count("\n", 0, s) + 1, name, parent, pending.marks))
 
 
@@ -351,6 +378,8 @@ def parse(path):
     text = Path(path).read_text(encoding="utf-8")
     code = mask(text, True)
     no_comments = mask(text, False)
+    NAMESPACES[str(path)] = namespace(code)
+    owner = None
     result = []
     p = Pending()
     i, n, depth = 0, len(code), 0
@@ -385,6 +414,7 @@ def parse(path):
             if word in CLASS_WORDS:
                 if depth == 0 and (i == 0 or code[i - 1] != "@"):
                     declare_class(path, text, code, j, p)
+                    owner = len(DECLS) - 1 if DECLS and DECLS[-1][0] == str(path) else None
                 p = Pending()
             elif word in ("void", "fun"):
                 k = skip_space(code, j)
@@ -396,9 +426,13 @@ def parse(path):
                     while k < n and ident_part(code[k]):
                         k += 1
                 if k > s:
-                    p.declare(str(path) + ":" + str(text.count("\n", 0, s) + 1), code[s:k].replace("`", ""), result)
+                    p.declare(str(path) + ":" + str(text.count("\n", 0, s) + 1), code[s:k].replace("`", ""), result, owner)
                     p = Pending()
                     j = k
+            elif p.test and depth > 0 and code.startswith("(", skip_space(code, j)):
+                # У @TestFactory тип возврата, например Stream<DynamicTest>, вместо void.
+                p.declare(str(path) + ":" + str(text.count("\n", 0, i) + 1), word, result, owner)
+                p = Pending()
             i = j
             continue
         if c in ";{}=":
@@ -409,25 +443,22 @@ def parse(path):
 
 def classes(methods, need):
     """Режим classes: строка на тест-класс, НЕТ - нужной аннотации нет ни над ним, ни над его предками из проекта."""
-    by_name, main_of = {}, {}
+    index = {}
     for d in DECLS:
-        by_name.setdefault(d[2], d)
-        main_of.setdefault(d[0], d)
-    test_files = sorted({m.place[:m.place.rfind(":")] for m in methods if m.test})
+        index.setdefault(NAMESPACES[d[0]][0] + d[2], []).append(d)
+    owners = sorted({m.owner for m in methods if m.test and m.owner is not None})
     bad = 0
-    for f in test_files:
-        d = main_of.get(f)
-        if d is None:
-            continue
-        chain, bases, cur, outside, seen = [d], [], d, None, {d[2]}
+    for owner in owners:
+        d = DECLS[owner]
+        chain, bases, cur, outside, seen = [d], [], d, None, {d[:3]}
         while cur[3] is not None:
-            up = by_name.get(cur[3])
+            up = parent_class(cur, index)
             if up is None:
                 outside = cur[3]
                 break
-            if up[2] in seen:
+            if up[:3] in seen:
                 break
-            seen.add(up[2])
+            seen.add(up[:3])
             chain.append(up)
             bases.append(up[2])
             cur = up
@@ -454,7 +485,7 @@ def classes(methods, need):
         print(line)
         if missing:
             bad += 1
-    print("тест-классов: " + str(len(test_files)) + ", с НЕТ: " + str(bad))
+    print("тест-классов: " + str(len(owners)) + ", с НЕТ: " + str(bad))
     return bad
 
 
@@ -471,7 +502,65 @@ def source_files(root):
     return sorted(result, key=str)
 
 
+def resume():
+    """В диагностике и таблице проблем тоже есть [ ]. Продолжать можно только строки плана."""
+    report = Path(".gigacode/data/markup/MARKUP-REPORT.md")
+    if not report.is_file():
+        print("НЕТ ПЛАНА: сначала /orchestrator Настрой разметку")
+        return 1
+    try:
+        text = report.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        print("НЕПОЛНЫЙ ПЛАН: " + str(error))
+        return 1
+    mode = re.search(r"(?m)^Дата: .*?режим: (разметка|исправление|проверка)[ \t]*$", text)
+    if not mode:
+        print("НЕПОЛНЫЙ ПЛАН: в отчёте нет режима")
+        return 1
+    if mode.group(1) == "проверка":
+        print("НЕТ ПЛАНА: проверка не разрешает правки")
+        return 1
+    if re.search(r"(?m)^[ \t]*- Ответ:[ \t]*-?[ \t]*$", text):
+        print("РАСХОЖДЕНИЯ: раздел 4, сначала получи ответы")
+        return 1
+    plan, end, summary = text.partition("\n## План разметки\n")[2].partition("\n## Итог\n")
+    if end and "ждёт ответов на расхождения" in plan:
+        print("АНАЛИЗ: ответы получены, перестрой план в режиме " + mode.group(1))
+        return 1
+    if end and plan.strip() in ("не нужен: всё размечено", "Частей: не нужен: всё размечено"):
+        print("ПЛАН НЕ НУЖЕН: всё размечено, сразу итог")
+        return 0
+    count = re.search(r"(?m)^Частей: (\d+) · строк: (\d+)", plan)
+    parts = re.findall(r"(?ms)^### Часть (\d+) из (\d+)[ \t]*\n(.*?)(?=^### Часть |\Z)", plan)
+    indices, pending = [], []
+    valid = end and count and parts and len(parts) == int(count.group(1))
+    for pos, (number, total, body) in enumerate(parts, 1):
+        rows = [line for line in body.splitlines() if re.match(r"^\|\s*\d+\s*\|", line)]
+        valid = valid and int(number) == pos and int(total) == len(parts) and 1 <= len(rows) <= 15
+        for line in rows:
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if len(cells) != 7 or not all(cells) or not re.fullmatch(r"\[[ xX!]\](?: .*)?", cells[-1]):
+                valid = False
+                break
+            indices.append(int(cells[0]))
+            if cells[-1].startswith("[ ]"):
+                pending.append(pos)
+    if not valid or indices != list(range(1, len(indices)+1)) or int(count.group(2)) != len(indices):
+        print("НЕПОЛНЫЙ ПЛАН: проверь отчёт, не начинай правки")
+        return 1
+    if mode.group(1) == "исправление" and "- План исправления подтверждён: да" not in summary.splitlines():
+        print("НУЖНО ПОДТВЕРЖДЕНИЕ: раздел 8, пункт 5")
+        return 1
+    if pending:
+        print("ЧАСТЬ: %d из %d · режим: %s" % (pending[0], len(parts), mode.group(1)))
+    else:
+        print("ПЕРЕПРОВЕРКА: нет незавершённых строк плана · режим: " + mode.group(1))
+    return 0
+
+
 def main(args):
+    if args == ["resume"]:
+        return resume()
     usage = "использование: markup_keys.py missing|dup|count|classes [--need stage,layer,system,team,regress,story] <каталог тестов>..."
     if len(args) < 2 or args[0] not in ("missing", "dup", "count", "classes"):
         print(usage)
@@ -491,10 +580,23 @@ def main(args):
             if k and k not in need:
                 need.append(k)
         first = 3
-    methods = []
+    DECLS.clear()
+    NAMESPACES.clear()
+    methods, visited = [], set()
     for root in args[first:]:
+        if not Path(root).exists():
+            print("НЕТ ПУТИ: " + root)
+            return 2
         for path in source_files(root):
-            methods.extend(parse(path))
+            real = path.resolve()
+            if real in visited:
+                continue
+            visited.add(real)
+            try:
+                methods.extend(parse(path))
+            except (OSError, UnicodeError) as error:
+                print("ФАЙЛ НЕ ПРОЧИТАН: " + str(path) + " - " + str(error))
+                return 2
     found = 0
     if args[0] == "missing":
         for m in methods:

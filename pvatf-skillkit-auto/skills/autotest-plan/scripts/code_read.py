@@ -216,6 +216,13 @@ def rounds_of(path):
     return int(m.group(1)) if m else 0
 
 
+def response_id(key):
+    path = folder(key) / "CODE.md"
+    if not path.is_file():
+        return "-"
+    return str(path.stat().st_mtime_ns) + "-" + hashlib.sha1(read(path).encode("utf-8")).hexdigest()[:12]
+
+
 def cmd_task(key, adds):
     tc = read(folder(key) / "TC.md")
     if not field(tc, "Разбор кода"):
@@ -227,8 +234,21 @@ def cmd_task(key, adds):
             + " - покажи человеку эту строку и остановись")
         return 1
     target = folder(key) / "tasks" / "CODE.md"
-    number = 1 if adds else rounds_of(target) + 1  # ответ человека начинает счёт заново
-    errors = re.findall(r"(?m)^- ОШИБКА: (.+)$", read(folder(key) / "tasks" / "CODE-ERRORS.md"))
+    previous, mark = read(target), code_mark(key)
+    journal = target.with_name("CODE-ERRORS.md")
+    same = not adds and field(previous, "Отпечаток") == mark
+    status = read(journal) if same else ""
+    if field(status, "Вопрос"):
+        out("НУЖНО: спроси человека одной строкой «" + field(status, "Вопрос") + "». Ответ -> "
+            + SELF + " task " + key + ' --add "<ответ дословно>"')
+        return 1
+    errors = re.findall(r"(?m)^- ОШИБКА: (.+)$", status)
+    # Круг расходует только отказ merge. Повторный task при обрыве не меняет счётчик.
+    current = response_id(key)
+    if same and current != "-" and current != (field(status, "Отклонён ответ") or field(previous, "До выдачи")):
+        out("ОТВЕТ УЖЕ ЕСТЬ: " + SELF + " merge " + key + " - агента не запускай")
+        return 0
+    number = (rounds_of(journal) + 1 if errors else max(rounds_of(target), 1)) if same else 1
     if number > ROUNDS:
         out("СТОП: " + str(ROUNDS) + " задания агенту pvatf-code-analyst не помогли. Покажи человеку строки ОШИБКА и спроси одной"
             " строкой «Код теста " + test["name"] + " не разобран: как понять эти строки?». Свой ответ не придумывай;"
@@ -237,7 +257,7 @@ def cmd_task(key, adds):
     place = lambda m: m["name"] + "() - строки " + str(m["first"]) + "-" + str(m["end"])
     lines = ["ЗАДАНИЕ для агента pvatf-code-analyst (файл пишет code_read.py task; руками не правится):", "",
              "- Проект: " + Path(".").resolve().as_posix(), "- Круг: " + str(number),
-             "- Ключ: " + key, "- Отпечаток: " + code_mark(key),
+             "- Ключ: " + key, "- Отпечаток: " + mark, "- До выдачи: " + current,
              "- Файл теста: " + Path(path).resolve().as_posix(), "- Имя файла в ссылках: " + show(path),
              "- Тест-метод: " + place(test) + " · @" + test["mark"]]
     if test["mark"] != "Test":
@@ -262,6 +282,8 @@ def cmd_task(key, adds):
         lines.append("- Слова человека (дословно, они главнее твоего вывода из кода):")
         lines += ["  - " + a for a in told]
     target.parent.mkdir(parents=True, exist_ok=True)
+    if not same and journal.exists():
+        journal.write_text("", encoding="utf-8")
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     if adds:
         (folder(key) / "tasks" / "CODE-WORDS.md").write_text("".join("- " + a + "\n" for a in told), encoding="utf-8")
@@ -386,9 +408,19 @@ def cmd_merge(key):
     if not text:
         out("НЕТ ОТВЕТА АГЕНТА: " + show(answer) + " - сначала " + SELF + " task " + key + " и агент pvatf-code-analyst")
         return 1
+    journal, target = tasks / "CODE-ERRORS.md", tasks / "CODE.md"
+    question = field(read(journal), "Вопрос")
+    if question:
+        out("НУЖНО: спроси человека одной строкой «" + question + "». Ответ -> "
+            + SELF + " task " + key + ' --add "<ответ дословно>"')
+        return 1
+    if field(read(target), "До выдачи") == response_id(key):
+        out("НЕТ ОТВЕТА АГЕНТА на новое задание: " + SELF + " task " + key)
+        return 1
     errors, data = check_answer(key, text)
     tasks.mkdir(parents=True, exist_ok=True)
-    (tasks / "CODE-ERRORS.md").write_text("".join("- ОШИБКА: " + e + "\n" for e in errors), encoding="utf-8")
+    rejected = "- Круг: " + str(rounds_of(target)) + "\n- Отклонён ответ: " + response_id(key) + "\n"
+    journal.write_text(rejected + "".join("- ОШИБКА: " + e + "\n" for e in errors) if errors else "", encoding="utf-8")
     if errors:
         out(*["ОШИБКА: " + e for e in errors], "ИТОГ: разбор не принят, ошибок " + str(len(errors)),
             "НУЖНО: " + SELF + " task " + key + " -> агент pvatf-code-analyst -> " + SELF + " merge " + key)
@@ -397,6 +429,7 @@ def cmd_merge(key):
     lost = [r for r in data["Не найдено"] if r[0] not in told]
     if lost:
         question = "Не нашёл код: " + ", ".join(r[0] for r in lost) + ". Дайте путь к файлам или ответьте «не знаю»"
+        journal.write_text("- Вопрос: " + question + "\n", encoding="utf-8")
         (tasks / "CODE-ASKED.md").write_text("".join("- " + c + "\n" for c in told + [r[0] for r in lost]), encoding="utf-8")
         out(*["НЕ НАЙДЕН КОД: " + r[0] + " (" + r[1] + ")" for r in lost],
             "НУЖНО: спроси человека одной строкой «" + question + "». Свой ответ не придумывай; ответ человека -> " + SELF
@@ -434,12 +467,14 @@ def cmd_merge(key):
 
 
 def main(args):
-    if len(args) < 2 or args[0] not in ("task", "merge"):
+    if (len(args) < 2 or args[0] not in ("task", "merge") or args[1].startswith("-")
+            or args[0] == "merge" and len(args) != 2 or len(args) % 2
+            or any(flag != "--add" for flag in args[2::2]) or any(not v.strip() or v == "--add" for v in args[3::2])):
         out("Использование: code_read.py task <ключ> [--add \"<слова человека>\"] | merge <ключ>")
         return 2
     if args[0] == "merge":
         return cmd_merge(args[1])
-    return cmd_task(args[1], [b for a, b in zip(args, args[1:]) if a == "--add"])
+    return cmd_task(args[1], args[3::2])
 
 
 if __name__ == "__main__":

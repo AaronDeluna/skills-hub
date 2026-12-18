@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))  # модули скилла
+import code_source as cs  # noqa: E402
 import tc_common as tcc  # noqa: E402
 import frame_versions  # noqa: E402 - копия shared/scripts
 import scaffold  # noqa: E402 - копия shared/scripts: стандартные пакеты проекта
@@ -46,7 +47,6 @@ TRANSLIT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъы�
                     ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f",
                      "h", "ts", "ch", "sh", "sch", "", "y", "", "e", "yu", "ya"]))
 JAVA_NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
-JAVA_METHOD = re.compile(r"[a-z][A-Za-z0-9_]*")
 PROJECT = Path(".gigacode") / "data" / "PROJECT.md"
 PROJECT_HEAD = ("# Проект автотестов\n\nОбщие решения для всех тестов этого проекта. Их читают скрипты набора при каждом тесте.\n"
                 "Файл не удалять. Каталоги .gigacode/data/autotest/<ключ>/ - рабочие файлы одного теста, их можно удалить.\n\n")
@@ -179,7 +179,8 @@ def esc(value):
 
 def load_env():
     try:
-        return json.loads((tcc.DATA / "ENV.json").read_text(encoding="utf-8"))
+        env = json.loads((tcc.DATA / "ENV.json").read_text(encoding="utf-8"))
+        return env if isinstance(env, dict) and isinstance(env.get("project", {}), dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -357,7 +358,7 @@ def class_name(tc):
     """Имя тест-класса. Источник - код старого теста -> имя его класса один в один. Иначе - из ключа ТК: DEPOEFS-T1906 -> Depoefs1906Test. Русские слова латиницей (транслит) в имена
     не попадают: это нарушает соглашения Java проекта."""
     own = tc["fields"].get("Класс теста", "-")
-    if JAVA_NAME.fullmatch(own):
+    if cs.IDENTIFIER.fullmatch(own):
         return own
     parts = re.findall(r"[A-Za-z]+|[0-9]+", tc["key"])
     code = next((p for p in parts if p.isalpha() and p.upper() != "T"), "Case")
@@ -381,7 +382,7 @@ def tests_package(project):
     """Пакет тест-класса (autotest-rules.md, правило 13). Тест-классы в проекте есть - их пакет; нет -
     <корень>.tests, корень - scaffold.project_root (ru.sber.<artifactId>). Человека не спрашивает."""
     init = (Path(".gigacode") / "data" / "autotest" / "ENV-INIT.md").is_file()
-    if not init and str(project.get("test_classes", "0")).isdigit() and int(project.get("test_classes")) > 0:
+    if not init and str(project.get("test_classes", 0)).isdecimal() and int(project.get("test_classes", 0)) > 0:
         found = project.get("test_package") or project.get("base_package") or ""
         if JAVA_PACKAGE.fullmatch(found):
             return found
@@ -425,7 +426,7 @@ def render(tc, check, env, rows, groups, consts, vars_, index, needs):
             base_fqn = bases[0][len(prefix):].rsplit(".", 1)[0].replace("/", ".")
     out = ["---", "tc: " + tc["key"], "plan_status: draft", "tc_status: " + check["status"], "class: " + name,
            "package: " + package, "test_file: " + test_file, "base_class: " + base, "base_fqn: " + base_fqn,
-           "method: " + (tc["fields"].get("Метод теста", "-") if JAVA_METHOD.fullmatch(tc["fields"].get("Метод теста", "-")) else "-"),
+           "method: " + (tc["fields"].get("Метод теста", "-") if cs.IDENTIFIER.fullmatch(tc["fields"].get("Метод теста", "-")) else "-"),
            "ui_lib: " + project.get("ui_lib", "-"), "step_style: " + (project_style() or "-"),
            "step_logic: " + logic_of(tc), "---", "",
            "# План автотеста " + tc["key"] + " · " + tc["title"], "",
@@ -559,11 +560,17 @@ def validate(key):
     problems = []
     if head.get("tc_status") == "FAIL":
         problems.append("tc_status FAIL - тест-кейс не прошёл проверку, нужен исправленный ТК")
-    old_class = re.search(r"(?m)^- Класс теста: (\S+)\s*$", (plan.parent / "TC.md").read_text(encoding="utf-8") if (plan.parent / "TC.md").is_file() else "")
-    keeps_old = bool(old_class) and old_class.group(1) == head.get("class", "")  # перенос: имя старого класса один в один
-    if not JAVA_NAME.fullmatch(head.get("class", "")) or not (head.get("class", "").endswith("Test") or keeps_old):
-        problems.append("class «" + head.get("class", "") + "» - нужно имя Java с большой буквы и окончанием Test"
-                        " (перенос старого теста - имя старого класса без изменений)")
+    tc_text = (plan.parent / "TC.md").read_text(encoding="utf-8") if (plan.parent / "TC.md").is_file() else ""
+    old_class = re.search(r"(?m)^- Класс теста: (\S+)\s*$", tc_text)
+    old_method = re.search(r"(?m)^- Метод теста: (\S+)\s*$", tc_text)
+    if old_class and old_class.group(1) != "-":
+        if not cs.IDENTIFIER.fullmatch(head.get("class", "")) or old_class.group(1) != head.get("class"):
+            problems.append("class - при переносе нужно сохранить имя класса " + old_class.group(1))
+    elif not JAVA_NAME.fullmatch(head.get("class", "")) or not head.get("class", "").endswith("Test"):
+        problems.append("class «" + head.get("class", "") + "» - нужно имя Java с большой буквы и окончанием Test")
+    if old_method and old_method.group(1) != "-":
+        if old_method.group(1) != head.get("method") or not cs.IDENTIFIER.fullmatch(old_method.group(1)):
+            problems.append("method - при переносе нужно сохранить имя метода " + old_method.group(1))
     if not JAVA_PACKAGE.fullmatch(head.get("package", "")):
         problems.append("package «" + head.get("package", "") + "» - нужен пакет Java, например ru.sber.demo.tests")
     if not head.get("test_file", "").endswith("/" + head.get("class", "") + ".java"):
@@ -615,7 +622,8 @@ def validate(key):
 
 
 def main(args):
-    if len(args) < 2 or args[0] not in ("build", "validate", "style"):
+    if (len(args) < 2 or args[0] not in ("build", "validate", "style") or args[1].startswith("-")
+            or len(args) != 2 and not (args[0] == "build" and args[2:] == ["--force"])):
         print("Использование: tc_plan.py build <ключ ТК> [--force] | validate <ключ ТК> | style <steps | flow>")
         return 2
     if args[0] == "style":

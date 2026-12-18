@@ -1078,9 +1078,41 @@ def core_snapshot(base):
     Path(base).write_text(json.dumps({f: read(f).split("\n") for f in core_files(packages)}, ensure_ascii=False), encoding="utf-8")
 
 
+def allowed_core_insert(old, start, extra):
+    """Вставки допустимы только между членами класса и в разделе импортов."""
+    def clean(lines):
+        return re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\'[^\']*\'|//[^\n]*|/\*[\s\S]*?\*/', '', "\n".join(lines))
+
+    code = clean(extra).strip()
+    if not code:
+        return not any(x in "\n".join(extra) for x in ("/*", "*/", '"""'))
+    prefix = clean(old[:start]).rstrip()
+    depth = prefix.count("{") - prefix.count("}")
+    if depth == 0:
+        return all(re.fullmatch(r"import\s+(?:static\s+)?[\w.*]+\s*;?", line.strip())
+                   for line in code.splitlines() if line.strip())
+    if depth != 1 or not prefix.endswith(("{", "}", ";")):
+        return False
+    # Целые новые методы, без начатого тела, закрытия класса или аннотации старого метода.
+    level = 0
+    begin = 0
+    for pos, char in enumerate(code):
+        if char == "{":
+            if level == 0 and not re.search(r"\w+\s*\([^;{}]*\)\s*(?:throws\s+[\w.,\s]+)?$", code[begin:pos].strip()):
+                return False
+            level += 1
+        elif char == "}":
+            level -= 1
+            if level < 0:
+                return False
+            if level == 0:
+                begin = pos + 1
+    return level == 0 and not code[begin:].strip()
+
+
 def core_changes(base):
-    """Находки MR-57 по снимку base: строки ядра, которых больше нет на своём месте (изменены или удалены).
-    Добавленные строки и новые файлы - не находка: старые строки должны идти в файле в прежнем порядке."""
+    """MR-57 по снимку base. Изменения старых строк и вставки внутрь методов запрещены.
+    Отдельный метод между членами класса и импорты проверяет allowed_core_insert."""
     if project_core()[0] != "проект" or not Path(base).is_file():
         return []
     found = []
@@ -1095,7 +1127,13 @@ def core_changes(base):
                 found.append("MR-57 %s:%d - строка готового ядра изменена или удалена: «%s». Нужно: верни строку как была;"
                              " новое - отдельным методом рядом по образцу" % (file, number, line.strip()[:80]))
                 break  # одна находка на файл: после возврата строки check покажет следующую
+            if hit > at and not allowed_core_insert(old, number - 1, new[at:hit]):
+                found.append("MR-57 %s:%d - вставка меняет готовый код. Добавь отдельный метод рядом" % (file, at + 1))
+                break
             at = hit + 1
+        else:
+            if at < len(new) and not allowed_core_insert(old, len(old), new[at:]):
+                found.append("MR-57 %s:%d - лишний код после класса" % (file, at + 1))
     return found
 
 
@@ -1135,7 +1173,50 @@ def cmd_core(args=()):
     return say({"core": kind, "packages": packages, "sample": sample}, 0)
 
 
+def valid_args(command, args):
+    """Отсеять лишние флаги и неполные пары до создания файлов или правки сборки."""
+    if command == "java":
+        return args in ([], ["--dry-run"])
+    if command in ("rest-config", "base"):
+        return not args
+    if command == "core":
+        return (args in ([], ["--write"]) or len(args) >= 2 and args[0] == "--set"
+                and all(a.strip() and not a.startswith("--") for a in args[1:]))
+    if command == "check":
+        return bool(args) and not any(a.startswith("--") for a in args)
+    options = {
+        "test": {"--flow", "--method", "--env", "--style", "--logic", "--steps", "--plan"},
+        "flow": {"--implements"},
+        "properties": {"--keys", "--from-old"},
+        "env-config": {"--tech"},
+        "packages": {"--root", "--style"},
+    }
+    if command not in options:
+        return False
+    if command in ("test", "flow", "properties"):
+        if not args or not args[0].strip() or args[0].startswith("--"):
+            return False
+        args = args[1:]
+    seen = set()
+    while args:
+        flag = args[0]
+        if flag in seen or flag not in options[command]:
+            return False
+        seen.add(flag)
+        values = option(args, flag, many=True)
+        if not values or any(not v.strip() for v in values):
+            return False
+        if flag not in ("--steps", "--keys", "--tech") and len(values) != 1:
+            return False
+        args = args[len(values)+1:]
+    return True
+
+
 def main(args):
+    if not args or not valid_args(args[0], args[1:]):
+        print("Использование: scaffold.py test|flow|properties|check|packages|base|env-config|java|rest-config|core"
+              " (аргументы команд - в начале файла). Для просмотра версии Java используй java --dry-run")
+        return 2
     if args and args[0] == "core":
         return cmd_core(args[1:])
     if len(args) >= 2 and args[0] == "test":
@@ -1158,9 +1239,6 @@ def main(args):
         name, line = rest_config()
         print(line)
         return say({"rest_config": name}, 0)
-    print("Использование: scaffold.py test <путь .java> [--flow X] [--method m] [--env E] [--steps ... | --plan <ключ>]"
-          " | flow <путь .java> [--implements A,B] | properties <путь> [--keys ...] [--from-old <ключ>] | check <файлы...>"
-          " | packages [--root <пакет>] [--style steps|flow] | base | env-config [--tech <метка> ...] | java [--dry-run] | rest-config | core [--write | --set проект|библиотека <пакет> | --set нет]")
     return 2
 
 

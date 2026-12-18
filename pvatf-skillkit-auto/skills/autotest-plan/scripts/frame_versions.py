@@ -54,6 +54,8 @@ def walk(root):
         except OSError:
             continue
         for entry in entries:
+            if entry.is_symlink():
+                continue
             if entry.is_dir():
                 if entry.name not in SKIP_DIRS:
                     stack.append(entry)
@@ -83,123 +85,134 @@ def rel(root, path):
         return str(path)
 
 
-def maven_properties(files):
-    """Свойства <имя>значение</имя> из блоков <properties> всех pom.xml: имя -> (файл, строка, значение)."""
-    props = {}
-    for f in files:
-        if f.name != "pom.xml":
-            continue
-        text = read(f)
-        for block in re.finditer(r"<properties>(.*?)</properties>", text, re.S):
-            for prop in re.finditer(r"<([\w.\-]+)>\s*([^<\s]+)\s*</\1>", block.group(1)):
-                offset = block.start(1) + prop.start()
-                props.setdefault(prop.group(1), (f, line_of(text, offset), prop.group(2)))
-    return props
+def build_text(path):
+    """Замаскировать комментарии без сдвига координат значений."""
+    text = read(path)
+    if path.name == "pom.xml":
+        pattern = r"<!--[\s\S]*?-->"
+    elif path.name.startswith("build.gradle"):
+        pattern = r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|//[^\n]*|/\*[\s\S]*?\*/'''
+    elif path.name == "libs.versions.toml":
+        pattern = r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|#[^\n]*'''
+    else:
+        return text
+
+    def blank(match):
+        if match.lastindex:
+            return match.group()
+        return re.sub(r"[^\n]", " ", match.group())
+    return re.sub(pattern, blank, text)
 
 
-def gradle_properties(files):
+def property_locations(texts):
+    """Значение и точная позиция в своём модуле. Одноимённые свойства соседей независимы."""
     props = {}
-    for f in files:
-        text = read(f)
-        if f.name == "gradle.properties":
-            for number, line in enumerate(text.splitlines(), 1):
-                kv = re.match(r"\s*([\w.\-]+)\s*[=:]\s*([^\s#]+)\s*$", line)
-                if kv:
-                    props.setdefault(kv.group(1), (f, number, kv.group(2)))
-        elif f.name.startswith("build.gradle"):
+    for path, text in texts.items():
+        def save(name, value, offset):
+            props.setdefault((path, name), (path, offset, value))
+
+        if path.name == "pom.xml":
+            for block in re.finditer(r"<properties>(.*?)</properties>", text, re.S):
+                for m in re.finditer(r"<([\w.\-]+)>\s*([^<\s]+)\s*</\1>", block[1]):
+                    save(m[1], m[2], block.start(1) + m.start(2))
+        elif path.name == "gradle.properties":
+            for m in re.finditer(r"(?m)^[ \t]*([\w.\-]+)[ \t]*[=:][ \t]*([^\s#]+)[ \t]*$", text):
+                save(m[1], m[2], m.start(2))
+        elif path.name.startswith("build.gradle"):
             for m in re.finditer(r"(?:set\(\s*|ext\.|val\s+|def\s+)?['\"]?([\w.\-]+)['\"]?\s*(?:=|,)\s*['\"]([0-9][\w.\-]*)['\"]", text):
-                props.setdefault(m.group(1), (f, line_of(text, m.start()), m.group(2)))
+                save(m[1], m[2], m.start(2))
+        elif path.name == "libs.versions.toml":
+            versions = re.search(r"(?ms)^[ \t]*\[versions\][^\n]*\n(.*?)(?=^[ \t]*\[|\Z)", text)
+            if versions:
+                for m in re.finditer(r"(?m)^[ \t]*([\w.\-]+)[ \t]*=[ \t]*['\"]([^'\"]+)['\"]", versions[1]):
+                    save(m[1], m[2], versions.start(1) + m.start(2))
     return props
 
 
-def toml_versions(files):
-    versions = {}
-    for f in files:
-        if f.name != "libs.versions.toml":
-            continue
-        section = ""
-        for number, line in enumerate(read(f).splitlines(), 1):
-            head = re.match(r"\s*\[([\w\-]+)\]", line)
-            if head:
-                section = head.group(1)
-                continue
-            kv = re.match(r"\s*([\w.\-]+)\s*=\s*['\"]([^'\"]+)['\"]", line)
-            if kv and section == "versions":
-                versions.setdefault(kv.group(1), (f, number, kv.group(2)))
-    return versions
-
-
-def declarations(root):
-    """Список объявлений версии фрейма: file, line, kind, name, value, via."""
-    files = build_files(root)
+def declarations(root, positions=False):
+    """Версии фрейма. Для точечной замены positions добавляет столбец (с нуля)."""
+    texts = {f: build_text(f) for f in build_files(root)}
+    props = property_locations(texts)
     found = {}
 
-    def add(f, number, kind, name, value, via):
-        if not VERSION.match(value):
+    def add(f, offset, value, kind, name, via):
+        if not VERSION.fullmatch(value):
             return
-        key = (rel(root, f), number)
+        text = texts[f]
+        key = (rel(root, f), offset)
         if key not in found:
-            found[key] = {"file": key[0], "line": number, "kind": kind, "name": name, "value": value, "via": via}
+            row = {"file": key[0], "line": line_of(text, offset), "kind": kind, "name": name, "value": value, "via": via}
+            if positions:
+                row["column"] = offset - text.rfind("\n", 0, offset) - 1
+            found[key] = row
 
-    mprops, gprops, tversions = maven_properties(files), gradle_properties(files), toml_versions(files)
-    for f in files:
-        text = read(f)
+    def property_ref(f, name, coords):
+        if f.name == "libs.versions.toml":
+            if (f, name) in props:
+                add(*props[f, name], "свойство", name, coords)
+            return
+        names = ("pom.xml",) if f.name == "pom.xml" else (f.name, "gradle.properties", "build.gradle", "build.gradle.kts")
+        for folder in f.parents:
+            for filename in names:
+                match = props.get((folder / filename, name))
+                if match:
+                    add(*match, "свойство", name, coords)
+                    return
+
+    for f, text in texts.items():
         if f.name == "pom.xml":
             for block in re.finditer(r"<(dependency|parent|plugin)>(.*?)</\1>", text, re.S):
-                body = block.group(2)
+                body = block[2]
                 group = re.search(r"<groupId>\s*([^<\s]+)\s*</groupId>", body)
                 artifact = re.search(r"<artifactId>\s*([^<\s]+)\s*</artifactId>", body)
                 version = re.search(r"<version>\s*([^<\s]+)\s*</version>", body)
-                coords = (group.group(1) if group else "") + ":" + (artifact.group(1) if artifact else "")
+                coords = (group[1] if group else "") + ":" + (artifact[1] if artifact else "")
                 if not version or not has_marker(coords):
                     continue
-                ref = re.fullmatch(r"\$\{([\w.\-]+)\}", version.group(1))
+                ref = re.fullmatch(r"\$\{([\w.\-]+)\}", version[1])
                 if ref:
-                    prop = mprops.get(ref.group(1))
-                    if prop:
-                        add(prop[0], prop[1], "свойство", ref.group(1), prop[2], coords)
+                    property_ref(f, ref[1], coords)
                 else:
-                    add(f, line_of(text, block.start(2) + version.start()), block.group(1), coords, version.group(1), coords)
-            for name, (pf, number, value) in mprops.items():
-                if pf == f and has_marker(name) and "version" in name.lower():
-                    add(pf, number, "свойство", name, value, name)
+                    add(f, block.start(2) + version.start(1), version[1], block[1], coords, coords)
         elif f.name.startswith("build.gradle"):
             for m in re.finditer(r"['\"]([\w.\-]+):([\w.\-]+):([^'\"]+)['\"]", text):
-                coords = m.group(1) + ":" + m.group(2)
+                coords = m[1] + ":" + m[2]
                 if not has_marker(coords):
                     continue
-                value = m.group(3)
-                ref = re.fullmatch(r"\$\{?([\w.\-]+)\}?", value)
+                ref = re.fullmatch(r"\$\{?([\w.\-]+)\}?", m[3])
                 if ref:
-                    prop = gprops.get(ref.group(1)) or gprops.get(ref.group(1).replace("project.", ""))
-                    if prop:
-                        add(prop[0], prop[1], "свойство", ref.group(1), prop[2], coords)
+                    property_ref(f, re.sub(r"^project\.", "", ref[1]), coords)
                 else:
-                    add(f, line_of(text, m.start()), "артефакт", coords, value, coords)
+                    add(f, m.start(3), m[3], "артефакт", coords, coords)
         elif f.name == "libs.versions.toml":
-            for number, line in enumerate(text.splitlines(), 1):
-                lib = re.search(r"(?:module\s*=\s*['\"]|group\s*=\s*['\"]|['\"])([\w.\-]+:[\w.\-]+)", line)
-                if not lib or not has_marker(lib.group(1) + line):
+            for line_match in re.finditer(r"(?m)^.+$", text):
+                line = line_match[0]
+                lib = re.search(r"['\"]([\w.\-]+:[\w.\-]+)", line)
+                group = re.search(r"\bgroup\s*=\s*['\"]([\w.\-]+)['\"]", line)
+                name = re.search(r"\bname\s*=\s*['\"]([\w.\-]+)['\"]", line)
+                coords = lib[1] if lib else (group[1] + ":" + name[1] if group and name else "")
+                if not has_marker(coords):
                     continue
                 ref = re.search(r"version\.ref\s*=\s*['\"]([\w.\-]+)['\"]", line)
                 literal = re.search(r"version\s*=\s*['\"]([0-9][^'\"]*)['\"]|['\"][\w.\-]+:[\w.\-]+:([0-9][^'\"]*)['\"]", line)
-                if ref and ref.group(1) in tversions:
-                    tf, tn, tv = tversions[ref.group(1)]
-                    add(tf, tn, "свойство", ref.group(1), tv, lib.group(1))
+                if ref:
+                    property_ref(f, ref[1], coords)
                 elif literal:
-                    add(f, number, "артефакт", lib.group(1), literal.group(1) or literal.group(2), lib.group(1))
-            for name, (tf, number, value) in tversions.items():
-                if tf == f and has_marker(name):
-                    add(tf, number, "свойство", name, value, name)
-        elif f.name == "gradle.properties":
-            for name, (pf, number, value) in gprops.items():
-                if pf == f and has_marker(name):
-                    add(pf, number, "свойство", name, value, name)
-    return sorted(found.values(), key=lambda d: (d["file"], d["line"]))
+                    part = literal.lastindex
+                    add(f, line_match.start() + literal.start(part), literal[part], "артефакт", coords, coords)
+    for (f, name), place in props.items():
+        if has_marker(name) and (f.name != "pom.xml" or "version" in name.lower()):
+            add(*place, "свойство", name, name)
+    return [found[key] for key in sorted(found)]
 
 
-# дата 20.10.2025 / 20.1.25 - не версия
-DATE = re.compile(r"(?<![\w.])[0-9]{1,2}\.[0-9]{1,2}\.(?:[0-9]{4}|[0-9]{2})(?![\w.])")
+def primary_declarations(rows):
+    """У Perfeccionista своя версия. Совпадение числа с PVATF не объединяет линейки."""
+    return [d for d in rows if "perfeccionista" not in (d["name"] + " " + d["via"]).lower()]
+
+
+# Убираем календарные даты. Двузначный патч в номере релиза (3.10.17) сохраняем.
+DATE = re.compile(r"(?<![\w.])(?:[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}|(?:от\s+|dated\s+|\()[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{2}\)?)(?![\w.])", re.I)
 # строка-заголовок релиза: markdown-заголовок, жирный текст или слово «версия / version / релиз / release»
 HEADING = re.compile(r"^\s*(#{1,6}\s|[-*]?\s*\*\*|(версия|version|релиз|release)\b)", re.I)
 
@@ -237,7 +250,8 @@ def version_key(value):
         rank = 0
     else:
         rank = 1
-    return numbers, rank, suffix
+    parts = tuple((1, int(x)) if x.isdigit() else (0, x.upper()) for x in re.findall(r"[0-9]+|[^0-9]+", suffix))
+    return numbers, rank, parts
 
 
 # ---------- версия без MCP ----------
@@ -312,7 +326,7 @@ def offline(paths):
             rows.append((kind, str(path), version, where))
         elif kind == "проект-пример":
             decl = [d for d in declarations(path) if "SNAPSHOT" not in d["value"].upper()]
-            frame = [d for d in decl if "perfeccionista" not in d["name"].lower()] or decl
+            frame = primary_declarations(decl) or decl
             if frame:
                 best = max(frame, key=lambda d: version_key(d["value"]))
                 rows.append((kind, str(path), best["value"], best["file"] + ":" + str(best["line"])))

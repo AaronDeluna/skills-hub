@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Тест-методы и места в коде старого теста (.java, .kt). Общий модуль (копия из shared/scripts), сам не запускается. Нужен code_read.py и tc_convert.py (скилл autotest-plan).
+"""Тест-методы и места в коде старого теста (.java, .kt). Общий модуль (копия из shared/scripts), сам не запускается. Нужен для переноса тестов, составления очереди и сборки класса.
 
 Комментарии и строки не мешают: перед поиском они заменяются пробелами той же длины, номера строк не сдвигаются.
 Python 3.8+, только стандартная библиотека.
@@ -7,6 +7,7 @@ Python 3.8+, только стандартная библиотека.
 import re
 from pathlib import Path
 
+IDENTIFIER = re.compile(r"[^\W\d]\w*")
 TEST = ("Test", "ParameterizedTest", "RepeatedTest", "TestFactory", "TestTemplate")
 BEFORE = ("BeforeEach", "BeforeAll", "BeforeMethod", "BeforeClass", "Before")
 AFTER = ("AfterEach", "AfterAll", "AfterMethod", "AfterClass", "After")
@@ -48,7 +49,7 @@ def line_at(text, pos):
 def methods(source):
     """Методы с аннотациями по порядку: name, notes (аннотации дословно), kind (test, before, after, other),
     mark (аннотация теста), first, start, end - строки: первая аннотация, объявление, конец тела;
-    body - (начало, конец) тела в исходном тексте, owner - вложенный класс или пусто."""
+    note_at - смещение первой аннотации, body - (начало, конец) тела в исходном тексте, class_name - класс метода, owner - вложенный класс или пусто."""
     text, found, pos = blank(source), [], 0
     classes = [(m.start(), pair(text, m.end() - 1, "{", "}"), m.group(1))
                for m in re.finditer(r"\bclass\s+(\w+)[^;{}]*\{", text)]
@@ -93,8 +94,9 @@ def methods(source):
         kind = "test" if mark else "before" if set(names) & set(BEFORE) else "after" if set(names) & set(AFTER) else "other"
         inside = [c for c in classes if c[0] < first < c[1]]
         found.append({"name": decl.group(1), "notes": source[first:notes_end], "kind": kind, "mark": mark,
-                      "first": line_at(text, first), "start": line_at(text, decl.start()), "end": line_at(text, body[1]),
-                      "body": body, "owner": inside[-1][2] if len(inside) > 1 else ""})
+                      "note_at": first, "first": line_at(text, first), "start": line_at(text, decl.start()), "end": line_at(text, body[1]),
+                      "body": body, "class_name": inside[-1][2] if inside else "",
+                      "owner": inside[-1][2] if len(inside) > 1 else ""})
 
 
 def read(path):
@@ -111,8 +113,14 @@ def tests(path):
 
 def unclear(path):
     """Почему тесты файла нельзя перенести с теми же именами: [строка]. Пусто - можно."""
-    found, names, source = [], {}, read(path)
-    for m in methods(source):
+    source = read(path)
+    return source_issues(source, methods(source))
+
+
+def source_issues(source, entries):
+    """Проверка до записи очереди или ТК, в том числе для уже прочитанного файла."""
+    found, names = [], {}
+    for m in entries:
         if m["kind"] == "test":
             names.setdefault(m["name"], []).append((m["owner"] + " " if m["owner"] else "") + "строка " + str(m["start"]))
     found += ["имя " + n + " у тестов: " + "; ".join(places) for n, places in names.items() if len(places) > 1]

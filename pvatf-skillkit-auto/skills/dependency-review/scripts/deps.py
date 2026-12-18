@@ -2,7 +2,7 @@
 """
 Проверка управления зависимостями проекта автотестов (скилл dependency-review). Запуск из корня проекта:
 
-  python3 <каталог скилла>/scripts/deps.py scan
+  python3 <каталог скилла>/scripts/deps.py scan [--no-build]
       - система сборки, модули, тип проекта, проверки правил D-* по файлам сборки;
         пишет .gigacode/data/dependency/DEPS.json и FINDINGS.md (deps_status: scanned)
   python3 <каталог скилла>/scripts/deps.py tree [--timeout 540] [--no-build]
@@ -446,7 +446,23 @@ def is_autotests(root, info):
     return bool(markers)
 
 
-def cmd_scan(root):
+def no_build_request():
+    """Запрет в текущей просьбе действует даже если агент не перенёс флаг из оркестратора."""
+    try:
+        request = json.loads((DATA.parent / "REQUEST.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        print("ЗАМЕТКА: не удалось прочитать REQUEST.json, сборка пропущена")
+        return True
+    return request == ["deps", "--no-build"]
+
+
+def tree_command(meta):
+    return "deps.py tree" + (" --no-build" if meta.get("no_build") or no_build_request() else "")
+
+
+def cmd_scan(root, no_build=False):
     systems = []
     if Path("pom.xml").is_file():
         systems.append("Maven")
@@ -510,7 +526,7 @@ def cmd_scan(root):
             na = (rid == "D-09" and not multi) or (rid == "D-12" and not multi) or (rid in ("D-P1", "D-P2") and not decl)
             f.add(rid, "N/A" if na else "PASS", "-", "одномодульный проект" if rid in ("D-09", "D-12") and na
                   else ("фрейм в сборке не найден" if na else "нарушений нет"))
-    meta = {"deps_status": "scanned", "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    meta = {"deps_status": "scanned", "no_build": no_build or no_build_request(), "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "build": " + ".join(systems), "structure": "мультимодуль, модулей: %d" % len(info["modules"]) if multi else "монолит",
             "type": "автотесты" if autotests else "приложение или библиотека", "files": len(info["modules"]),
             "frame": ", ".join(values) or "не найден", "tree": "не запускался", "edges": info["module_edges"]}
@@ -518,7 +534,7 @@ def cmd_scan(root):
     print("СБОРКА: " + meta["build"] + " · СТРУКТУРА: " + meta["structure"] + " · ТИП: " + meta["type"])
     print("ФРЕЙМ: " + meta["frame"])
     summary(f.rows)
-    print("ДАЛЬШЕ: deps.py tree")
+    print("ДАЛЬШЕ: " + tree_command(meta))
     return 0
 
 
@@ -569,14 +585,20 @@ def major(v):
 
 def cmd_tree(args):
     meta, rows = load()
-    timeout = int(args[args.index("--timeout") + 1]) if "--timeout" in args else 540
+    options = [a for a in args if a != "--no-build"]
+    if options and (len(options) != 2 or options[0] != "--timeout" or not re.fullmatch(r"[0-9]{1,3}", options[1])
+                    or not 1 <= int(options[1]) <= 540):
+        print("НЕВЕРНО: deps.py tree [--timeout 540] [--no-build], таймаут от 1 до 540 секунд")
+        return 2
+    timeout = int(options[1]) if options else 540
+    meta["no_build"] = "--no-build" in args or bool(meta.get("no_build")) or no_build_request()
     rows = [r for r in rows if r["id"] not in ("D-10", "D-22")]  # строки D-10 и D-22 ставит только tree: повтор не дублирует
     added = []
 
     def add(rid, status, where, note, level=None):
         added.append({"n": "", "id": rid, "level": level or RULES[rid][0], "status": status, "where": where, "note": note})
 
-    if "--no-build" in args:
+    if meta["no_build"]:
         add("D-10", "NEEDS-HUMAN", "-", "сборщик не запускали (--no-build): транзитивные конфликты не проверены; "
             "команда: mvn dependency:tree -Dverbose или ./gradlew dependencies")
         add("D-22", "TODO", "-", "дерева нет: проверь по references/rules.md, раздел D-22, по файлам")
@@ -735,6 +757,9 @@ def analyze_rows(code, out, add):
 
 def cmd_next():
     meta, rows = load()
+    if meta["deps_status"] == "scanned":
+        print("СНАЧАЛА: " + tree_command(meta))
+        return 1
     row = next((r for r in rows if r["status"] in ("TODO", "CANDIDATE")), None)
     if not row:
         print("ВСЁ ПРОВЕРЕНО: строк TODO и CANDIDATE нет")
@@ -762,6 +787,10 @@ def cmd_mark(args):
     row = next((r for r in rows if r["n"] == args[0]), None)
     if not row:
         print("НЕТ СТРОКИ: " + args[0])
+        return 1
+    current = next((r for r in rows if r["status"] in ("TODO", "CANDIDATE")), None)
+    if meta["deps_status"] != "tree-done" or row is not current:
+        print("СТОП: строка " + args[0] + " не выдана текущим next. Сначала deps.py next")
         return 1
     row["status"], row["note"] = args[1], option(args, "--note").replace("|", "/")
     row["where"] = option(args, "--where") or row["where"]
@@ -865,10 +894,13 @@ def cmd_report(args):
 
 
 def main(args):
-    commands = {"scan": lambda: cmd_scan("."), "tree": lambda: cmd_tree(args[1:]), "next": cmd_next,
+    if args[:1] == ["scan"] and args[1:] not in ([], ["--no-build"]):
+        print("Использование: deps.py scan [--no-build]")
+        return 2
+    commands = {"scan": lambda: cmd_scan(".", "--no-build" in args), "tree": lambda: cmd_tree(args[1:]), "next": cmd_next,
                 "mark": lambda: cmd_mark(args[1:]), "add": lambda: cmd_add(args[1:]), "report": lambda: cmd_report(args[1:])}
     if not args or args[0] not in commands:
-        print("Использование: deps.py scan | tree [--timeout 540] [--no-build] | next | mark <N-n> <статус> --note ... | "
+        print("Использование: deps.py scan [--no-build] | tree [--timeout 540] [--no-build] | next | mark <N-n> <статус> --note ... | "
               "add <D-id> --where ... --note ... | report --summary ...")
         return 2
     return commands[args[0]]()
